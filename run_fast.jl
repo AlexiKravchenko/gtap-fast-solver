@@ -1,0 +1,429 @@
+# The launcher of the fast Julia GTAP solver.  Julia only: nothing else has to be installed.
+#
+#   julia run_fast.jl --name eu_tha_standard --scenario ..\scenarios\eu_tha_standard.cmf
+#   julia run_fast.jl --name eu_tha_rigid --scenario ..\scenarios\eu_tha_rigid.cmf `
+#                     --closure C:\temp\gtap12b_try\julia_12b\closure_eu_tha_rigid --setting fast
+#   julia run_fast.jl --name eu_tha gbr_ind --scenario ..\scenarios\eu_tha_standard.cmf `
+#                     ..\scenarios\gbr_ind_standard.cmf            (two scenarios, one solver process)
+#   julia run_fast.jl --help
+#
+# The launcher writes the command file of each scenario, starts the solver as a second Julia process with the
+# settings below, keeps the compiled code for the next run, and guards the machine's memory while the solver runs.
+# The solver itself is in scripts\ (the same files as a Julia package in package\).
+#
+# Settings
+#   accurate   4 intervals x 3 sweeps; linear solves of the first sweep to 1e-7, later sweeps to 1e-9
+#   fast       4 intervals x 2 sweeps; the first solve of the run also to 1e-7 (gaps up to 0.002 percentage point)
+#   reference  8 intervals x 6 sweeps (an interval stops sooner once its residuals are below 0.0001): the finer
+#              run that the other two are judged by; about four times the work of "accurate" (added 3 December
+#              2026, evening, for the stress test that the review of the paper asked for)
+# Options that change the method
+#   --shock-path geometric|level    how a shock grows from nothing to its full size: at a constant rate of growth
+#                                   (the default) or on a straight line in levels, as GEMPACK moves it.  The
+#                                   solution is the same; results added up along the path (welfare decomposition,
+#                                   price and quantity indices) differ a little
+#   --acceleration off|on           the acceleration step at the last sweep of an interval; off by default
+# An option that changes the work of the linear solves, not the method
+#   --factor-precision single|double   which factor of the standard closure serves as preconditioner: the one in
+#                                   single precision (the default; 14.5 GB for GTAP 12b, a run fits in 64 GB of
+#                                   memory) or the one in double precision (about 24.5 GB; made with
+#                                   `prepare.jl factor --factor-precision double`; for a machine with more memory).
+#                                   Every linear solve is tested against the matrix in double precision either
+#                                   way, so the results agree to the tolerance of the solves; what differs is the
+#                                   number of iterations and the time of each.  Added 4 December 2026 for a test on
+#                                   a machine with 128 GB; not run on the machine the solver was developed on
+# What is needed, prepared once with prepare.jl: the assembled matrix, its pattern and the factor of the standard
+# closure (--standard) and, for a closure with swaps, its assembled folder (--closure).
+# Results: <out>\<name>\results; log: <out>\<name>\solve.log (with several scenarios: in the folder of the first).
+#
+# This file does what run_fast.py did until 3 December 2026 and passes the solver the same settings; that file is
+# kept only because the benchmark scripts of 2 and 3 December call it.
+
+using SHA
+
+include(joinpath(@__DIR__, "launcher_common.jl"))
+
+const HERE = @__DIR__
+const PACKAGE = joinpath(HERE, "package")
+const STATEMENTS = joinpath(PACKAGE, "src", "precompile_statements.jl")
+# Where the database, the prepared files and the runs are: paths.toml beside this file (copy
+# paths.example.toml), see installation() in launcher_common.jl.  The model is the standard GTAP model that comes
+# with the solver (folder model\), unless a model folder of the user is named there or with --model-dir.
+
+# intervals, sweeps in an interval, tolerance of the linear solves by sweep, tolerance of the first solve
+const SETTINGS = Dict(
+    "accurate" => (intervals=fill(0.25, 4), sweeps=3, schedule="1e-7,1e-9,1e-9", first_solve=nothing),
+    "fast" => (intervals=fill(0.25, 4), sweeps=2, schedule="1e-7,1e-9", first_solve="1e-7"),
+    # the setting of a reference run, to judge the other two by: about four times the work of "accurate"
+    "reference" => (intervals=fill(0.125, 8), sweeps=6, schedule="1e-7,1e-9,1e-9,1e-9,1e-9,1e-9",
+        first_solve=nothing),
+)
+const SHOCK_PATHS = ("geometric", "level")
+const ACCELERATION = ("off", "on")
+const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "factor-precision", "standard",
+    "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
+    "from-files", "kept-code", "collect-statements", "dry-run", "paths", "help"]
+
+const HELP = """
+julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
+
+  --name NAME ...           name of the run (its folder under --out); several names, with as many scenario
+                            files, run one after another in one solver process
+  --scenario FILE ...       scenario file: the swaps and shocks, in GEMPACK's command-file language
+  --scope FILE              scope file of the prepared matrix; the scenario is padded to it with zero shocks
+  --closure FOLDER          prepared closure with swaps (matrix\\, structure.jls); omit for the standard closure
+  --setting accurate|fast|reference   4 intervals x 3 sweeps (default), 4 x 2, or 8 x 6 (a reference run)
+  --shock-path geometric|level   path of the shocks; level is GEMPACK's straight line in levels
+  --acceleration off|on     acceleration step at the last sweep of an interval (default off)
+  --factor-precision single|double   the factor of the standard closure to use: in single precision (default)
+                            or in double precision (factor_double\\, made with prepare.jl factor
+                            --factor-precision double; about 24.5 GB for GTAP 12b, for more than 64 GB of memory)
+
+The folders of the installation come from paths.toml beside this file (copy paths.example.toml).  Each can be
+given for one call instead:
+  --paths FILE              another settings file than paths.toml
+  --model-dir FOLDER        a model folder of your own: gtapv7.tab, gtapv7.sti and the two files TABLO wrote
+                            for them (default: the standard GTAP model that comes with the solver, model\\)
+  --base-cmf FILE           base command file with the standard closure (default: standard.cmf of the model)
+  --db FOLDER               basedata.har, default.prm, sets.har
+  --standard FOLDER         prepared standard closure: matrix\\, structure.jls, factor\\ (factor_double\\)
+  --out FOLDER              where the run folders are written
+  --kept-code FOLDER        folder of the compiled model code kept between runs
+  --project FOLDER          Julia project used by --from-files
+
+  --correction-store FILE   file that keeps the correction for a closure with swaps
+  --heap-hint SIZE          heap-size hint for the solver process (default 18G)
+  --guard-gb NUMBER         stop the run when less commit charge than this is free (default 3.0)
+  --from-files              start the solver from its script files and compile everything in the run
+  --collect-statements      after a change of the solver's scripts: renew the list of methods compiled ahead
+  --dry-run                 write the command files and the settings, print the launch command, start nothing
+"""
+
+# --- the scenario's command file ---------------------------------------------------------------------------------
+
+const SHOCK = r"^\s*Shock\s+(\w+)\s*\(([^)]*)\)\s*=\s*([^;]+);"i
+
+"Shock statements of a command file: key (variable, labels) in the order of the file => its left-hand side."
+function shock_columns(path)
+    keys, columns = Tuple{String,Vector{String}}[], Dict{Tuple{String,Vector{String}},String}()
+    for line in split(read_lines_text(path), '\n')
+        found = match(SHOCK, line)
+        found === nothing && continue
+        labels = [lowercase(strip(strip(part), '"')) for part in split(found[2], ',')]
+        key = (lowercase(found[1]), labels)
+        haskey(columns, key) || push!(keys, key)
+        columns[key] = string(found[1], "(", found[2], ")")
+    end
+    return keys, columns
+end
+
+"Zero shocks for the shock columns of the scope that the scenario leaves out; returns how many were added."
+function pad(scenario_cmf, scope_cmf)
+    scope_keys, scope = shock_columns(scope_cmf)
+    own_keys, _ = shock_columns(scenario_cmf)
+    own = Set(own_keys)
+    issubset(own, Set(scope_keys)) || error("the scenario shocks a variable outside the scope file ", scope_cmf)
+    missing_columns = [scope[key] for key in scope_keys if !(key in own)]
+    if !isempty(missing_columns)
+        text = "\n! zero shocks for the remaining shock columns of the assembly scope\n" *
+            join(("Shock $lhs = 0;\n" for lhs in missing_columns))
+        write_ascii(scenario_cmf, text; append=true)
+    end
+    return length(missing_columns)
+end
+
+# --- the solver as a package, and the code kept between runs ------------------------------------------------------
+
+const GENERATED = r"\bG_[0-9a-f]{32}\.|GTAPKept_"
+const KEPT_LOADED = r"^generated code: kept package (\S+) loaded"m
+
+"Hash of everything the compiled form of the solver is built from."
+function source_stamp()
+    context = SHA.SHA256_CTX()
+    scripts = joinpath(HERE, "scripts")
+    sources = joinpath(PACKAGE, "src")
+    files = vcat([joinpath(scripts, name) for name in sort(filter(endswith(".jl"), readdir(scripts)))],
+        [joinpath(sources, name) for name in sort(filter(endswith(".jl"), readdir(sources)))],
+        [joinpath(PACKAGE, "Project.toml"), joinpath(PACKAGE, "Manifest.toml")])
+    for path in files
+        SHA.update!(context, Vector{UInt8}(basename(path)))
+        SHA.update!(context, read(path))
+    end
+    return bytes2hex(SHA.digest!(context))
+end
+
+"""
+The solver as a package: its environment (made once) and its compiled form (built after a change of the scripts).
+Julia would build the compiled form by itself at the next start; it is built here, ahead of the run, so that the
+time of the run is the time of the run.  Returns the seconds of the build, nothing if there was nothing to build.
+"""
+function prepare_package(project, kept_code, log, guard)
+    if !isfile(joinpath(PACKAGE, "Manifest.toml"))
+        status = run_child([JULIA, "--startup-file=no", joinpath(PACKAGE, "make_environment.jl"), project], log;
+            guard=guard)
+        status == 0 || error("the environment of the solver package could not be written (see the log)")
+    end
+    isfile(STATEMENTS) || write(STATEMENTS, "")
+    mkpath(kept_code)
+    stamp, record = source_stamp(), joinpath(kept_code, "solver_built.txt")
+    isfile(record) && strip(read(record, String)) == stamp && return nothing
+    started = time()
+    status = run_child([JULIA, "--threads=4", "--startup-file=no", "--project=$PACKAGE", "-e",
+            "using GTAPFastSolver; println(\"solver package ready; compile lines replayed, skipped: \", " *
+            "GTAPFastSolver.PRECOMPILE_REPLAY)"], log; guard=guard)
+    status == 0 || error("the solver package could not be built (see the log)")
+    write(record, stamp)
+    return seconds_since(started)
+end
+
+function compile_lines(trace)
+    isfile(trace) || return String[]
+    return [String(line) for line in split(read_lines_text(trace), '\n')
+            if startswith(line, "precompile(Tuple{") && endswith(line, "})")]
+end
+
+"Add the methods this run compiled (other than for generated model code) to the list replayed at the build."
+function collect_statements(trace)
+    known = isfile(STATEMENTS) ? Set(split(read_lines_text(STATEMENTS), '\n')) : Set{String}()
+    fresh = [line for line in unique(compile_lines(trace))
+             if !occursin(GENERATED, line) && !occursin("Main.", line) && !(line in known)]
+    isempty(fresh) || open(io -> write(io, join(fresh .* "\n")), STATEMENTS, "a")
+    return length(fresh)
+end
+
+"Compile and keep the model code this run generated, if it left any (package\\keep.jl)."
+function keep_code(kept_code, trace, log, guard, refresh=String[])
+    pending = joinpath(kept_code, "pending")
+    waiting = isdir(pending) && any(endswith(".jls"), readdir(pending))
+    further = any(occursin("GTAPKept_", line) for line in compile_lines(trace))
+    (waiting || further || !isempty(refresh)) || return nothing, String[]
+    started = time()
+    command = [JULIA, "--threads=4", "--startup-file=no", "--project=$PACKAGE", joinpath(PACKAGE, "keep.jl"),
+        kept_code]
+    isempty(refresh) || push!(command, "--refresh=" * join(refresh, ","))
+    push!(command, trace)
+    status, output = run_captured(command; guard=guard)
+    write(log, output)
+    flush(log)
+    lines = [String(line) for line in split(replace(output, "\r\n" => "\n"), '\n') if startswith(line, "kept code:")]
+    status == 0 ||
+        push!(lines, "kept code: the keep step failed (exit $status); the run itself is not affected")
+    return seconds_since(started), lines
+end
+
+# --- the run -------------------------------------------------------------------------------------------------------
+
+function settings_of(options)
+    names = get(options, "name", String[])
+    scenarios = [normpath(path) for path in get(options, "scenario", String[])]
+    isempty(names) && error("--name is required (julia run_fast.jl --help)")
+    isempty(scenarios) && error("--scenario is required (julia run_fast.jl --help)")
+    length(names) == length(scenarios) || error("one --scenario file for every --name")
+    allunique(names) || error("the names must differ")
+    closure = one_path(options, "closure", nothing)
+    places = installation(HERE, one_path(options, "paths", nothing))
+    out = one_path(options, "out", places.out)
+    # the model: the one that comes with the solver unless a folder is named; a folder named for this call brings
+    # its own base command file if it has one
+    model_dir = one_path(options, "model-dir", places.model_dir)
+    base_default = haskey(options, "model-dir") ? base_cmf_of(model_dir, HERE) : places.base_cmf
+    return (
+        names=names, scenarios=scenarios,
+        setting=choice(options, "setting", sort(collect(keys(SETTINGS))), "accurate"),
+        shock_path=choice(options, "shock-path", SHOCK_PATHS, "geometric"),
+        acceleration=choice(options, "acceleration", ACCELERATION, "off"),
+        factor_precision=choice(options, "factor-precision", FACTOR_PRECISIONS, "single"),
+        standard=one_path(options, "standard", places.standard),
+        closure=closure, scope=one_path(options, "scope", nothing),
+        db=one_path(options, "db", places.db),
+        base_cmf=one_path(options, "base-cmf", base_default),
+        model_dir=model_dir,
+        project=one_path(options, "project", places.project),
+        out=out, correction_store=one_path(options, "correction-store", nothing),
+        heap_hint=one(options, "heap-hint", "18G"), guard_gb=parse(Float64, one(options, "guard-gb", "3.0")),
+        from_files=haskey(options, "from-files"),
+        kept_code=one_path(options, "kept-code", places.kept_code),
+        collect=haskey(options, "collect-statements"), dry_run=haskey(options, "dry-run"),
+    )
+end
+
+function main(arguments)
+    positional, options = read_options(arguments; many=["name", "scenario"],
+        flags=["from-files", "collect-statements", "dry-run", "help"], known=OPTIONS)
+    if haskey(options, "help") || isempty(arguments)
+        print(HELP)
+        return 0
+    end
+    isempty(positional) || error("unexpected argument ", positional[1], " (julia run_fast.jl --help)")
+    args = settings_of(options)
+    spec = SETTINGS[args.setting]
+    accelerate = args.acceleration == "on"
+    model_files(args.model_dir, HERE)                      # stops with what a model folder holds if one is missing
+    isfile(args.base_cmf) || error("no base command file at $(args.base_cmf)")
+    own = args.closure === nothing ? args.standard : args.closure
+    # the factor of the standard closure: factor\, or factor_double\ for the one in double precision
+    factor = factor_folder(args.standard, args.factor_precision)
+    for needed in (joinpath(args.standard, "matrix", "artifact.complete"), joinpath(args.standard, "structure.jls"),
+        joinpath(own, "matrix", "artifact.complete"), joinpath(own, "structure.jls"))
+        isfile(needed) || error("missing $needed: prepare the closure with prepare.jl first")
+    end
+    isfile(joinpath(factor, "checkpoint.complete")) || error("missing ", joinpath(factor, "checkpoint.complete"),
+        args.factor_precision == "double" ?
+        ": make the factor in double precision first (julia prepare.jl factor --scope FILE --factor-precision double)" :
+        ": prepare the closure with prepare.jl first")
+    roots = [joinpath(args.out, name) for name in args.names]
+    first_root = roots[1]
+
+    # the solver's options: the same for every scenario of the process
+    settings = Pair{String,String}[
+        "batch-manifest" => joinpath(first_root, "cases.csv"), "model-dir" => args.model_dir,
+        "basedata" => joinpath(args.db, "basedata.har"), "parameter" => joinpath(args.db, "default.prm"),
+        "native-tab" => joinpath(args.model_dir, "gtapv7.tab"), "native-sets" => joinpath(args.db, "sets.har"),
+        "native-matrix-cache" => joinpath(args.standard, "structure.jls"),
+        "coefficient-provider" => "native", "backend" => "pardiso-gmres",
+        "artifact" => joinpath(args.standard, "matrix"), "checkpoint" => factor,
+        "integrator" => "gauss", "state-coordinate" => "log", "shock-path" => args.shock_path,
+        "collocation-stages" => "3", "collocation-iterations" => string(spec.sweeps),
+        "collocation-minimum-iterations" => "2", "collocation-scaled-tolerance" => "0.0001",
+        "collocation-accelerated-endpoint" => accelerate ? "true" : "false",
+        "collocation-initial-predictor" => "frozen-gauss", "collocation-dense-predictor" => "true",
+        "collocation-acceleration" => accelerate ? "anderson" : "none",
+        "trajectory-workers" => "1", "threads" => "8", "blas-threads" => "2",
+        "pardiso-preconditioner-refinement" => "0", "gmres-tolerance" => "1e-09", "gmres-restart" => "32",
+        "gmres-maxiter" => "120", "gmres-flexible" => "true", "gmres-warm-start" => "true",
+        "gmres-recycle-depth" => "3", "gmres-recycle-scope" => "global", "gmres-reuse-workspace" => "true",
+        "cge301-integrate-reports" => "true", "write-interval-checkpoints" => "false",
+    ]
+    # the scenario's own options (column runner_args of the list of cases): the intervals, the closure's matrix
+    case = Pair{String,String}[
+        "intervals" => join(string.(spec.intervals), ","),
+        "collocation-iteration-schedules" => join(fill(string(spec.sweeps), length(spec.intervals)), ","),
+        "artifact" => joinpath(own, "matrix"), "native-matrix-cache" => joinpath(own, "structure.jls"),
+        "gmres-warm-start-mode" => "polynomial", "gmres-warm-start-points" => "3",
+        "collocation-gmres-tolerance-schedule" => spec.schedule,
+        "collocation-stage-batch" => "true", "trajectory-workers" => "3", "pardiso-batch-size" => "3",
+    ]
+    spec.first_solve === nothing || push!(case, "collocation-frozen-predictor-tolerance" => spec.first_solve)
+    if args.closure !== nothing
+        # the correction is built with the factor, so each factor has its own stored correction
+        suffix = args.factor_precision == "double" ? "_double" : ""
+        store = args.correction_store === nothing ?
+            joinpath(args.out, "corrections", basename(rstrip(args.closure, ['\\', '/'])) * suffix * ".jls") :
+            args.correction_store
+        mkpath(dirname(store))
+        push!(settings, "preconditioner-artifact" => joinpath(args.standard, "matrix"),
+            "closure-low-rank-cache" => store)
+        push!(case, "closure-low-rank-block-solve" => "true", "closure-low-rank-batch-size" => "20")
+    end
+
+    rows, padded = Vector{String}[], Int[]
+    base = read_lines_text(args.base_cmf)
+    for (name, root, scenario) in zip(args.names, roots, args.scenarios)
+        mkpath(joinpath(root, "work"))
+        cmf = joinpath(root, name * ".cmf")
+        write_ascii(cmf, base * "\n" * read_lines_text(scenario))
+        push!(padded, args.scope === nothing ? 0 : pad(cmf, args.scope))
+        push!(rows, [name, cmf, joinpath(root, "work"), joinpath(root, "results"),
+            join(("$key=$value" for (key, value) in case), ";")])
+    end
+    open(joinpath(first_root, "cases.csv"), "w") do stream
+        write(stream, csv_line(["label", "scenario_cmf", "work_dir", "out_dir", "runner_args"]), "\r\n")
+        foreach(row -> write(stream, csv_line(row), "\r\n"), rows)
+    end
+
+    trace = joinpath(first_root, "compile_trace.txt")
+    if args.from_files
+        launch = [JULIA, "--heap-size-hint=$(args.heap_hint)", "--threads=4", "--startup-file=no",
+            "--project=$(args.project)", joinpath(HERE, "scripts", "run_gtap_gragg_condensed_batch.jl")]
+        environment = nothing
+    else
+        launch = [JULIA, "--heap-size-hint=$(args.heap_hint)", "--threads=4", "--startup-file=no",
+            "--trace-compile=$trace", "--project=$PACKAGE", joinpath(PACKAGE, "run.jl")]
+        environment = ["GTAP_COMPILED_CODE" => args.kept_code]
+    end
+    for (key, value) in settings
+        push!(launch, "--" * key, value)
+    end
+    log_path = joinpath(first_root, "solve.log")
+    for (name, root, scenario, zeros_added) in zip(args.names, roots, args.scenarios, padded)
+        write(joinpath(root, "configuration.json"), json(JsonObject([
+                "name" => name, "setting" => args.setting, "shock_path" => args.shock_path,
+                "acceleration" => args.acceleration, "factor_precision" => args.factor_precision,
+                "scenario" => scenario, "zero_shocks_added" => zeros_added,
+                "start" => args.from_files ? "files" : "package",
+                "kept_code" => args.from_files ? nothing : args.kept_code, "log" => log_path,
+                "in_one_process_with" => [other for other in args.names if other != name],
+                "settings" => JsonObject([key => value for (key, value) in settings]),
+                "run_options" => JsonObject([key => value for (key, value) in case]), "launch" => launch,
+                "launcher" => "run_fast.jl", "model" => model_label(args.model_dir, HERE),
+            ]); indent=2))
+    end
+    if args.dry_run
+        println(json(JsonObject(["dry_run" => true, "names" => args.names, "cases" => joinpath(first_root, "cases.csv"),
+            "launch" => launch])))
+        return 0
+    end
+    args.from_files || rm(trace; force=true)
+
+    guard = start_guard(args.guard_gb)
+    build_seconds = keep_seconds = collected = nothing
+    kept_lines = String[]
+    status, seconds = 1, 0.0
+    open(log_path, "w") do log
+        args.from_files || (build_seconds = prepare_package(args.project, args.kept_code, log, guard))
+        started = time()
+        status = run_child(launch, log; guard=guard, environment=environment)
+        seconds = seconds_since(started)
+        if !args.from_files && status == 0
+            refresh = String[]
+            if args.collect
+                collected = collect_statements(trace)
+                if collected > 0
+                    # the list changed: build the package now, then the kept code this run used, against it
+                    flush(log)
+                    text = read(log_path, String)
+                    refresh = sort(unique(String(found[1]) for found in eachmatch(KEPT_LOADED, text)))
+                    again = prepare_package(args.project, args.kept_code, log, guard)
+                    build_seconds = something(build_seconds, 0.0) + something(again, 0.0)
+                end
+            end
+            keep_seconds, kept_lines = keep_code(args.kept_code, trace, log, guard, refresh)
+        end
+    end
+    guard.active = false
+
+    solves = Union{Nothing,Float64}[]
+    for root in roots
+        summary = joinpath(root, "results", "summary.csv")
+        solve = nothing
+        if isfile(summary)
+            lines = split(read_lines_text(summary), '\n')
+            column = findfirst(==("total_wall_seconds"), csv_fields(lines[1]))
+            solve = round(parse(Float64, csv_fields(lines[2])[column]); digits=1)
+        end
+        push!(solves, solve)
+    end
+    foreach(println, kept_lines)
+    compiled = length(compile_lines(trace))
+    record = JsonObject([
+        "name" => args.names[1], "setting" => args.setting, "shock_path" => args.shock_path,
+        "acceleration" => args.acceleration, "factor_precision" => args.factor_precision, "exit" => status,
+        "process_seconds" => seconds,
+        "solve_seconds" => solves[1], "results" => joinpath(first_root, "results"),
+        "start" => args.from_files ? "files" : "package", "build_seconds" => build_seconds,
+        "keep_seconds" => keep_seconds, "methods_compiled_in_run" => compiled == 0 ? nothing : compiled,
+        "statements_collected" => collected, "model" => model_label(args.model_dir, HERE),
+    ])
+    if length(args.names) > 1
+        push!(record, "runs" => [JsonObject(["name" => name, "solve_seconds" => solve,
+            "results" => joinpath(root, "results")]) for (name, root, solve) in zip(args.names, roots, solves)])
+    end
+    guard.stopped && println("the run was stopped by the memory guard")
+    println(json(record))
+    flush(stdout)
+    return status
+end
+
+if started_as_script(@__FILE__)
+    exit(with_plain_errors(() -> main(ARGS), "run_fast.jl"))
+end

@@ -1,0 +1,23 @@
+# Where the solver finds its inputs and writes its outputs.
+# Copy this file to paths.toml (same folder) and change the two folders.  Use single quotes, so that the
+# backslashes of a Windows path are read as they are.  A relative path is taken from the folder of this file.
+
+# The GTAP database: basedata.har, default.prm, sets.har.  Licensed data: keep it out of the repository.
+database = 'C:\gtap\gtap12b'
+
+# Where the solver writes: prepared closures (about 18 GB for the standard closure, 3.5 GB for each closure
+# with swaps), run folders (143 MB each) and the compiled model code it keeps between runs.
+work = 'D:\gtap_work'
+
+# The model needs no line.  The standard GTAP model, version 7, comes with the solver, already compiled (the
+# folder model\ beside this file), and nothing of GEMPACK is needed to run it.
+# Only if you have changed the model file and compiled it with TABLO yourself: name the folder that holds your
+# gtapv7.tab and gtapv7.sti and the two files TABLO wrote for them (gtapv7.axt, gtapv7.axs).  model\README.md
+# says how.  A closure prepared for one model does not fit another: prepare again after changing the model.
+# model = 'C:\gtap\my_model'
+
+# Optional.  Without these lines the places are the ones on the right.
+# base_cmf  = 'C:\gtap\my_model\standard.cmf'   # standard.cmf of the model folder
+# standard  = 'D:\gtap_work\prepared\standard'  # <work>\prepared\standard
+# runs      = 'D:\gtap_work\runs'               # <work>\runs
+# kept_code = 'D:\gtap_work\kept_code'          # <work>\kept_code

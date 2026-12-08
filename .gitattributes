@@ -1,0 +1,7 @@
+# The model that comes with the solver is kept byte for byte: a prepared closure belongs to the model with
+# exactly these files, so git must not change a line ending in them (model\README.md).
+model/gtapv7.tab   -text
+model/gtapv7.sti   -text
+model/standard.cmf -text
+model/gtapv7.axt   binary
+model/gtapv7.axs   binary
