@@ -409,6 +409,30 @@ function main(arguments)
         end
         push!(solves, solve)
     end
+
+    # The acceptance check: a run whose stage residual after the last sweep of an interval is above this limit
+    # finished, but its result is not accepted until a finer setting confirms it (README, "Check the run").
+    threshold = 0.005
+    refine = String[]
+    for (name, root) in zip(args.names, roots)
+        accuracy = joinpath(root, "results", "collocation_accuracy.csv")
+        isfile(accuracy) || continue
+        lines = split(read_lines_text(accuracy), '\n')
+        header = csv_fields(lines[1])
+        residual_column = findfirst(==("maximum_scaled_stage_residual"), header)
+        interval_column = findfirst(==("interval"), header)
+        (residual_column === nothing || interval_column === nothing) && continue
+        for line in lines[2:end]
+            isempty(strip(line)) && continue
+            fields = csv_fields(line)
+            value = parse(Float64, fields[residual_column])
+            value > threshold && push!(refine,
+                "needs refinement: run $name, interval $(fields[interval_column]), stage residual " *
+                "$(round(value; sigdigits=2)) above $threshold; confirm with a finer setting before using " *
+                "the results")
+        end
+    end
+    foreach(println, refine)
     foreach(println, kept_lines)
     compiled = length(compile_lines(trace))
     record = JsonObject([
@@ -419,6 +443,7 @@ function main(arguments)
         "start" => args.from_files ? "files" : "package", "build_seconds" => build_seconds,
         "keep_seconds" => keep_seconds, "methods_compiled_in_run" => compiled == 0 ? nothing : compiled,
         "statements_collected" => collected, "model" => model_label(args.model_dir, HERE),
+        "needs_refinement" => !isempty(refine),
     ])
     if length(args.names) > 1
         push!(record, "runs" => [JsonObject(["name" => name, "solve_seconds" => solve,

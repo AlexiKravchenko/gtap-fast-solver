@@ -152,7 +152,11 @@ million — *and* by more than 2 per cent of the larger of the two. The floors a
 results are usually quoted; the relative part keeps a large result from being counted for a
 difference in its third digit.
 
-The way to judge a setting is to run the same scenario at a finer one and compare:
+The way to judge a setting is to run the same scenario at a finer one and compare. For a **new kind
+of scenario or database**, compare against `reference`: it halves the intervals, so agreement shows
+the four intervals carry the shock. Comparing `accurate` against `fast` cannot show this (both use
+the same intervals); that comparison only says which of the two cheaper settings to use once the
+kind of scenario has passed against `reference`.
 
 ```powershell
 julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
@@ -195,8 +199,11 @@ used.
 Every linear solve is tested against the current matrix in double precision, so a solve that ends
 has met its tolerance whatever the quality of the preconditioning factor. Each run writes its
 residuals (`results\collocation_accuracy.csv`) and its iteration counts (`nonlinear_passes.csv`).
-For a new kind of shock or database, compare the `accurate` setting against `reference` as shown
-under [Compare two runs](#compare-two-runs). The technical paper documents the agreement with
+When the stage residual after the last sweep of an interval is above 0.005, the launcher prints
+`needs refinement` with the interval and the residual (and sets `needs_refinement` in its closing
+JSON line): the calculation finished, but do not use the results until a finer setting confirms
+them. For a new kind of shock or database, compare the `accurate` setting against `reference` as
+shown under [Compare two runs](#compare-two-runs). The technical paper documents the agreement with
 GEMPACK on seven cases and a stress test with tariff cuts of up to 95 per cent.
 
 ## Troubleshooting
