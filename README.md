@@ -30,8 +30,9 @@ prepare a database or run a scenario. GEMPACK's TABLO is needed only to compile 
 | `scripts/` | The solver itself (18 Julia files). |
 | `package/` | The same solver wrapped as a Julia package, so compiled code is kept between runs. |
 | `packages/PardisoILP64/` | PARDISO wrapper (Pardiso.jl 1.1.2 for MKL with 64-bit integers, MIT licence). |
-| `model/` | The standard GTAP model, version 7, already compiled (`model/README.md` has details). |
-| `scenarios/` | Example scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. |
+| `model/` | The standard GTAP model, version 7, already compiled (`model/README.md` has details and full provenance). |
+| `scenarios/` | Example scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. These need the licensed GTAP Data Base. |
+| `example_3x3/` | A complete small example — database included — to test the solver **without** the GTAP Data Base (`example_3x3/README.md`). |
 
 ## Requirements
 
@@ -47,6 +48,16 @@ prepare a database or run a scenario. GEMPACK's TABLO is needed only to compile 
   on Windows 11 with 64 GB and with 128 GB.
 - **Disk**: the work folder needs about 25 GB free for a full database, of which the prepared
   matrix and factor take about 18 GB.
+
+## Try it without the GTAP Data Base
+
+The repository carries a complete small example in `example_3x3/`: the classic GTAP short-course
+aggregation — Sub-Saharan Africa, the EU and the Rest of the World, with food, manufactures and
+services (GTAP Data Base version 4, shipped publicly with RunGTAP) — and two textbook experiments,
+among them "10 per cent reduction in the power of the import tariff on food from SSA into the EU".
+After [Install](#install) below, follow `example_3x3/README.md`: the preparation and each run take
+seconds, and they exercise the whole pipeline — prepare, run, compare. The database is for testing
+and learning only, not for analysis.
 
 ## Install
 
@@ -160,6 +171,7 @@ results and the summary to CSV files.
 | `--factor-precision` | `single` | `double` uses a factor in double precision (prepared with `prepare.jl factor --factor-precision double`). Measured on two machines: the results are the same and the solve is 7 to 15 per cent **slower** — the larger factor moves more data through memory. Keep `single` unless you are measuring. |
 | `--acceleration` | off | Brings back the acceleration step at the last sweep of an interval. It was measured to gain nothing. |
 | `--heap-hint` | `18G` | Julia's heap-size hint for the solver process. Lower it (for example `--heap-hint 10G`) when memory is tight. |
+| `--study-reports` | `off` | `on` integrates the reports of the Section 301 study (qfe, and qxs to the region `usa`) along the path and writes them with the run. Needs a region named `usa` in the database; results do not depend on it. |
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
 | `--paths` | `paths.toml` | Another settings file for one call. |
 | `--model-dir` | `model/` | A model folder of your own for one call. |
@@ -204,6 +216,9 @@ GEMPACK on seven cases and a stress test with tariff cuts of up to 95 per cent.
 ## Licence and data
 
 The PARDISO wrapper (`packages/PardisoILP64/`) carries the MIT licence of Pardiso.jl. The GTAP
-Data Base is licensed separately by the Center for Global Trade Analysis and is not included; the
-model files in `model/` are GTAP's, redistributed with the compiled files TABLO wrote. A licence
-for the repository as a whole is still to be chosen.
+Data Base is licensed separately by the Center for Global Trade Analysis and is not included. The
+model files in `model/` are GTAP's — published by the Center as a public download (the resource
+record and access date are referenced in `model/README.md`) — redistributed here with the compiled
+files TABLO wrote. The small database in `example_3x3/` is the teaching aggregation shipped
+publicly with RunGTAP 3.75 (GTAP Data Base version 4; provenance in `example_3x3/README.md`). A
+licence for the repository as a whole is still to be chosen.

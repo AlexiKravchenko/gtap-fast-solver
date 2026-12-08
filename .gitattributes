@@ -5,3 +5,8 @@ model/gtapv7.sti   -text
 model/standard.cmf -text
 model/gtapv7.axt   binary
 model/gtapv7.axs   binary
+
+# The example database is kept byte for byte as shipped with RunGTAP 3.75.
+example_3x3/basedata.har binary
+example_3x3/sets.har     binary
+example_3x3/default.prm  -text

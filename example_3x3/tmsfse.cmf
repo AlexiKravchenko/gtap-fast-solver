@@ -1,0 +1,3 @@
+! The hands-on experiment TMSFSE of RunGTAP's NCORS3x3 version:
+! 10 per cent reduction in the power of the import tariff on food from Sub-Saharan Africa into the EU.
+Shock tms("Food","SSA","EU") = -10;

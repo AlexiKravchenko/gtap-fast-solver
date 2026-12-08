@@ -1,0 +1,28 @@
+! Standard GE closure of the GTAPv7 model (as in the RunGTAP NCORS3x3 version's standard.cls):
+! psave varies by region, pfactwld is the numeraire.
+Exogenous
+         pop
+         psaveslack pfactwld
+         profitslack incomeslack endwslack
+         cgdslack
+         tradslack
+         ams atm atf ats atd
+         aosec aoreg avasec avareg
+         aintsec aintreg aintall
+         afcom afsec afreg afecom afesec afereg
+         aoall afall afeall
+         au dppriv dpgov dpsave
+         to tinc
+         tpreg tm tms tx txs
+         qe
+         qesf;
+Rest endogenous;
+
+! Every variable element that a scenario of this example may shock (the values here do not matter):
+! EU import tariffs on SSA goods and EU export taxes/subsidies on goods to SSA.
+Shock tms("Food","SSA","EU") = 1;
+Shock tms("Mnfcs","SSA","EU") = 1;
+Shock tms("Svces","SSA","EU") = 1;
+Shock txs("Food","EU","SSA") = 1;
+Shock txs("Mnfcs","EU","SSA") = 1;
+Shock txs("Svces","EU","SSA") = 1;

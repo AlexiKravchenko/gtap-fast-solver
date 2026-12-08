@@ -1,0 +1,10 @@
+! The experiment UniEUSSA of RunGTAP's NCORS3x3 version:
+! unilateral liberalization of the EU with respect to Sub-Saharan Africa - the EU's import tariffs on
+! SSA goods and its export taxes/subsidies on goods to SSA are removed. The values are those of the
+! version's shock files (tms.shk, txs.shk: the full elimination of the base-year distortions).
+Shock tms("Food","SSA","EU") = -11.537479;
+Shock tms("Mnfcs","SSA","EU") = -1.8543595;
+Shock tms("Svces","SSA","EU") = -0.0236812755;
+Shock txs("Food","EU","SSA") = -6.4243069;
+Shock txs("Mnfcs","EU","SSA") = -2.8485389;
+Shock txs("Svces","EU","SSA") = -1.3570884;

@@ -5,7 +5,7 @@ unless another model folder is named, so nothing of GEMPACK is needed to prepare
 
 | File | What it is | Where it comes from |
 |---|---|---|
-| `gtapv7.tab` | The model file: "GTAP Model Version 7, August 2023" (Corong and others, 2017) | Center for Global Trade Analysis |
+| `gtapv7.tab` | The model file: "GTAP Model Version 7, August 2023" (Corong and others, 2017) | Published by the Center for Global Trade Analysis, Purdue University, as a public download: resource "Standard GTAP version 7 (GTAPv7) model files", https://www.gtap.agecon.purdue.edu/resources/res_display.asp?RecordID=6438, linked from the current-model page https://www.gtap.agecon.purdue.edu/models/current.asp (accessed 8 December 2026) |
 | `gtapv7.sti` | The condensation of the model: which variables are omitted, substituted out and backsolved, written as stored input for TABLO | Comes with the model file |
 | `gtapv7.axt`, `gtapv7.axs` | The compiled model: the two files that TABLO, the compiler of GEMPACK, wrote when it compiled the two files above (TABLO Version 7.0 of GEMPACK Release 12.1.004, on 18 December 2023, as the files themselves say) | TABLO |
 | `standard.cmf` | The base command file: the standard closure of the model. The launcher puts it in front of every scenario file | This solver |
@@ -85,5 +85,10 @@ What has been tried and what has not:
 ## Before the folder is published
 
 The model file and the compiled files are the work of the Center for Global Trade Analysis and of GEMPACK's
-compiler. Whether they may be put in a public repository is to be confirmed with the Center before the
-repository is opened.
+compiler. The Center distributes the model files as a public download (the resource record above), but with no
+written redistribution licence; whether they may be put in a public repository is to be confirmed with the
+Center before the repository is opened.
+
+Reference for the model: Corong, E. L., T. W. Hertel, R. A. McDougall, M. E. Tsigas and D. van der
+Mensbrugghe (2017). The standard GTAP model, version 7. *Journal of Global Economic Analysis*, vol. 2,
+No. 1, pp. 1–119. https://doi.org/10.21642/JGEA.020101AF

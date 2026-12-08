@@ -62,7 +62,7 @@ const SHOCK_PATHS = ("geometric", "level")
 const ACCELERATION = ("off", "on")
 const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "factor-precision", "standard",
     "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
-    "from-files", "kept-code", "collect-statements", "dry-run", "paths", "help"]
+    "from-files", "kept-code", "collect-statements", "dry-run", "paths", "study-reports", "help"]
 
 const HELP = """
 julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
@@ -94,6 +94,10 @@ given for one call instead:
   --correction-store FILE   file that keeps the correction for a closure with swaps
   --heap-hint SIZE          heap-size hint for the solver process (default 18G)
   --guard-gb NUMBER         stop the run when less commit charge than this is free (default 3.0)
+  --study-reports off|on    integrate the reports of the Section 301 study along the path (qfe, qxs to the
+                            region usa) and write them with the run (default off; needs a region named usa).
+                            The runs of the study and of the benchmark were made with them on; the results
+                            do not depend on it
   --from-files              start the solver from its script files and compile everything in the run
   --collect-statements      after a change of the solver's scripts: renew the list of methods compiled ahead
   --dry-run                 write the command files and the settings, print the launch command, start nothing
@@ -232,6 +236,7 @@ function settings_of(options)
         setting=choice(options, "setting", sort(collect(keys(SETTINGS))), "accurate"),
         shock_path=choice(options, "shock-path", SHOCK_PATHS, "geometric"),
         acceleration=choice(options, "acceleration", ACCELERATION, "off"),
+        study_reports=choice(options, "study-reports", ACCELERATION, "off"),
         factor_precision=choice(options, "factor-precision", FACTOR_PRECISIONS, "single"),
         standard=one_path(options, "standard", places.standard),
         closure=closure, scope=one_path(options, "scope", nothing),
@@ -292,7 +297,8 @@ function main(arguments)
         "pardiso-preconditioner-refinement" => "0", "gmres-tolerance" => "1e-09", "gmres-restart" => "32",
         "gmres-maxiter" => "120", "gmres-flexible" => "true", "gmres-warm-start" => "true",
         "gmres-recycle-depth" => "3", "gmres-recycle-scope" => "global", "gmres-reuse-workspace" => "true",
-        "cge301-integrate-reports" => "true", "write-interval-checkpoints" => "false",
+        "cge301-integrate-reports" => (args.study_reports == "on" ? "true" : "false"),
+        "write-interval-checkpoints" => "false",
     ]
     # the scenario's own options (column runner_args of the list of cases): the intervals, the closure's matrix
     case = Pair{String,String}[
