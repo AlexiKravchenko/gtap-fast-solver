@@ -82,13 +82,14 @@ What has been tried and what has not:
   sets, 594 coefficients, 268 variables, 218 equations, 618 formulas, 375 blocks of the condensed matrix,
   72 backsolves and 495 constant factors.
 
-## Before the folder is published
+## Why the model files are here
 
 The model file and the compiled files are the work of the Center for Global Trade Analysis and of GEMPACK's
-compiler. The Center distributes the model files as a public download (the resource record above), but with no
-written redistribution licence; whether they may be put in a public repository is to be confirmed with the
-Center before the repository is opened.
+compiler. The Center distributes the model source (the .TAB, .STI and .CMF files of the standard GTAP model
+and its variants) publicly at no cost (the resource record above), and the equations are designed to be open
+so that researchers can inspect, adapt and replicate model specifications, provided the model documentation
+is properly cited. This repository redistributes the files unchanged, with that citation:
 
-Reference for the model: Corong, E. L., T. W. Hertel, R. A. McDougall, M. E. Tsigas and D. van der
-Mensbrugghe (2017). The standard GTAP model, version 7. *Journal of Global Economic Analysis*, vol. 2,
-No. 1, pp. 1–119. https://doi.org/10.21642/JGEA.020101AF
+Corong, E. L., T. W. Hertel, R. A. McDougall, M. E. Tsigas and D. van der Mensbrugghe (2017). The standard
+GTAP model, version 7. *Journal of Global Economic Analysis*, vol. 2, No. 1, pp. 1–119.
+https://doi.org/10.21642/JGEA.020101AF
