@@ -215,10 +215,12 @@ GEMPACK on seven cases and a stress test with tariff cuts of up to 95 per cent.
 
 ## Licence and data
 
-The PARDISO wrapper (`packages/PardisoILP64/`) carries the MIT licence of Pardiso.jl. The GTAP
-Data Base is licensed separately by the Center for Global Trade Analysis and is not included. The
-model files in `model/` are GTAP's — published by the Center as a public download (the resource
-record and access date are referenced in `model/README.md`) — redistributed here with the compiled
-files TABLO wrote. The small database in `example_3x3/` is the teaching aggregation shipped
-publicly with RunGTAP 3.75 (GTAP Data Base version 4; provenance in `example_3x3/README.md`). A
-licence for the repository as a whole is still to be chosen.
+The code of this repository — the launchers, the solver (`scripts/`, `package/`) and the
+documentation — is under the **MIT licence** (`LICENSE`). Third-party material distributed with it
+keeps its own terms: the model files in `model/` are GTAP's, published by the Center for Global
+Trade Analysis as a public download (the resource record and access date are referenced in
+`model/README.md`); the small database in `example_3x3/` is the teaching aggregation shipped
+publicly with RunGTAP 3.75 (GTAP Data Base version 4; provenance in `example_3x3/README.md`); and
+the PARDISO wrapper (`packages/PardisoILP64/`) carries the MIT licence of Pardiso.jl's own authors.
+The GTAP Data Base itself is licensed separately by the Center for Global Trade Analysis and is not
+included.
