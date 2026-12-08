@@ -171,7 +171,7 @@ results and the summary to CSV files.
 | `--factor-precision` | `single` | `double` uses a factor in double precision (prepared with `prepare.jl factor --factor-precision double`). Measured on two machines: the results are the same and the solve is 7 to 15 per cent **slower** — the larger factor moves more data through memory. Keep `single` unless you are measuring. |
 | `--acceleration` | off | Brings back the acceleration step at the last sweep of an interval. It was measured to gain nothing. |
 | `--heap-hint` | `18G` | Julia's heap-size hint for the solver process. Lower it (for example `--heap-hint 10G`) when memory is tight. |
-| `--study-reports` | `off` | `on` integrates the reports of the Section 301 study (qfe, and qxs to the region `usa`) along the path and writes them with the run. Needs a region named `usa` in the database; results do not depend on it. |
+| `--integrated-reports` | `off` | `on` integrates the reports of the Section 301 study (qfe, and qxs to the region `usa`) along the path and writes them with the run. Needs a region named `usa` in the database; results do not depend on it. |
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
 | `--paths` | `paths.toml` | Another settings file for one call. |
 | `--model-dir` | `model/` | A model folder of your own for one call. |
