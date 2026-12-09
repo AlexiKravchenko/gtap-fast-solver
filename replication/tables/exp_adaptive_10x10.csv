@@ -1,0 +1,31 @@
+shock,run,exit,passes,steps,matched_cells,matched_outside,matched_largest_pp,matched_worst_pp,matched_largest_money,matched_worst_money,full_cells,full_outside,full_largest_pp,full_worst_pp,full_largest_money,full_worst_money
+m10,GEMPACK gragg246,0,13,2 4 6,5287,0,1.90735e-06,vxwfob(grainscrops|seasia),0.00539961,del_tbalc(othservices|eastasia),44473,0,6.48499e-05,qtmfsd(transcomm|grainscrops|seasia|westeurope),0.00539961,del_tbalc(othservices|eastasia)
+m10,GEMPACK gragg81624,0,49,8 16 24,5287,0,2.38419e-06,qxw(grainscrops|seasia),0.00198364,cntqmsr(westeurope),44473,0,3.05176e-05,qtmfsd(transcomm|grainscrops|seasia|westeurope),0.00216675,cntalleffcr(grainscrops|westeurope)
+m10,GEMPACK bosha_e10,0,12,3 accepted / 3 tried,5287,0,0.00221395,vxwfob(grainscrops|seasia),0.877808,del_tbalc(grainscrops|westeurope),44473,0,0.0272255,qtmfsd(transcomm|grainscrops|seasia|westeurope),0.877808,del_tbalc(grainscrops|westeurope)
+m10,GEMPACK bosha_e01,0,36,7 accepted / 9 tried,5287,0,0.000115871,vxwfob(grainscrops|seasia),0.0460205,del_tbalc(grainscrops|westeurope),44473,0,0.00144958,qtmfsd(transcomm|grainscrops|seasia|westeurope),0.0460205,del_tbalc(grainscrops|westeurope)
+m10,GEMPACK dopri_e10,0,14,2 accepted / 2 tried,5287,0,3.8147e-06,qxw(grainscrops|seasia),0.00189209,ev(westeurope),44473,0,1.52588e-05,qtmfsd(transcomm|grainscrops|seasia|westeurope),0.00202942,cntalleffcr(grainscrops|westeurope)
+m10,GEMPACK dopri_e01,0,14,2 accepted / 2 tried,5287,0,3.8147e-06,qxw(grainscrops|seasia),0.00189209,ev(westeurope),44473,0,1.52588e-05,qtmfsd(transcomm|grainscrops|seasia|westeurope),0.00202942,cntalleffcr(grainscrops|westeurope)
+m10,GEMPACK ref,0,361,80 120 160,5287,0,0,,0,,44473,0,0,,0,
+m10,Julia fast 4x2,0,27,,5287,0,3.34567e-06,qxw(grainscrops|seasia),0.00162372,ev(westeurope),,,,,,
+m10,Julia accurate 4x3,0,30,,5287,0,3.35933e-06,qxw(grainscrops|seasia),0.00163543,ev(westeurope),,,,,,
+m10,Julia reference 8x6,0,54,,5287,0,3.3935e-06,qxw(grainscrops|seasia),0.0016299,ev(westeurope),,,,,,
+m60,GEMPACK gragg246,0,13,2 4 6,5287,2633,21.1758,vxwfob(grainscrops|seasia),11959.3,ev(westeurope),44473,13491,123.89,qtmfsd(transcomm|grainscrops|seasia|westeurope),11959.3,ev(westeurope)
+m60,GEMPACK gragg81624,0,49,8 16 24,5287,1,0.00430202,pia(grainscrops|westeurope),2.74316,del_tbalc(transcomm|restofworld),44473,3,0.0317383,qtmfsd(transcomm|grainscrops|seasia|westeurope),2.74316,del_tbalc(transcomm|restofworld)
+m60,GEMPACK bosha_e10,0,72,12 accepted / 18 tried,5287,8,0.540344,vxwfob(grainscrops|seasia),325.695,ev(westeurope),44473,10,1.90918,qtmfsd(transcomm|grainscrops|seasia|westeurope),325.695,ev(westeurope)
+m60,GEMPACK bosha_e01,0,124,22 accepted / 31 tried,5287,0,0.0991821,vxwfob(grainscrops|seasia),59.4141,ev(westeurope),44473,0,0.412842,qtmfsd(transcomm|grainscrops|seasia|westeurope),59.4141,ev(westeurope)
+m60,GEMPACK dopri_e10,0,28,3 accepted / 4 tried,5287,0,0.0492706,vxwfob(grainscrops|seasia),22.7188,ev_alt(westeurope),44473,0,0.666016,qtmfsd(transcomm|grainscrops|seasia|westeurope),22.7188,ev_alt(westeurope)
+m60,GEMPACK dopri_e01,0,63,6 accepted / 9 tried,5287,0,0.0109863,vxwfob(grainscrops|seasia),7.4375,ev_alt(westeurope),44473,0,0.0756836,qtmfsd(transcomm|grainscrops|seasia|westeurope),7.4375,ev_alt(westeurope)
+m60,GEMPACK ref,0,361,80 120 160,5287,0,0,,0,,44473,0,0,,0,
+m60,Julia fast 4x2,0,27,,5287,0,0.00520018,vxwfob(grainscrops|seasia),6.70526,wev(),,,,,,
+m60,Julia accurate 4x3,0,39,,5287,0,0.000129479,peb(natres|grainscrops|seasia),0.199203,del_tbalc(grainscrops|seasia),,,,,,
+m60,Julia reference 8x6,0,84,,5287,0,0.00010984,vxwfob(grainscrops|seasia),0.241488,wev(),,,,,,
+m90,GEMPACK gragg246,1,13,2 4 6,5287,4355,636.52,vxwfob(grainscrops|seasia),380601,ev_alt(westeurope),44473,22171,1354.83,qtmfsd(transcomm|grainscrops|seasia|westeurope),380601,ev_alt(westeurope)
+m90,GEMPACK gragg81624,0,49,8 16 24,5287,181,2.20361,vxwfob(grainscrops|seasia),948.25,ev_alt(westeurope),44473,933,9.10156,qtmfsd(transcomm|grainscrops|seasia|westeurope),948.25,ev_alt(westeurope)
+m90,GEMPACK bosha_e10,0,88,16 accepted / 22 tried,5287,106,16.5005,vxwfob(grainscrops|seasia),9108.12,ev_alt(westeurope),44473,455,16.5005,vxwfob(grainscrops|seasia),9108.12,ev_alt(westeurope)
+m90,GEMPACK bosha_e01,0,148,31 accepted / 37 tried,5287,5,2.77173,vxwfob(grainscrops|seasia),1532.38,ev_alt(westeurope),44473,9,3.63672,qtmfsd(transcomm|grainscrops|seasia|westeurope),1532.38,ev_alt(westeurope)
+m90,GEMPACK dopri_e10,0,84,7 accepted / 12 tried,5287,0,0.318604,vxwfob(grainscrops|seasia),165.125,ev(westeurope),44473,0,2.78027,qtmfsd(transcomm|grainscrops|seasia|westeurope),165.125,ev(westeurope)
+m90,GEMPACK dopri_e01,0,91,9 accepted / 13 tried,5287,0,0.230957,vxwfob(grainscrops|seasia),130,ev(westeurope),44473,0,0.230957,vxwfob(grainscrops|seasia),130,ev(westeurope)
+m90,GEMPACK ref,0,361,80 120 160,5287,0,0,,0,,44473,0,0,,0,
+m90,Julia fast 4x2,0,27,,5287,2,5.19002,vxwfob(grainscrops|seasia),439.917,ev(seasia),,,,,,
+m90,Julia accurate 4x3,0,39,,5287,0,0.13054,vxwfob(grainscrops|seasia),34.089,wev(),,,,,,
+m90,Julia reference 8x6,0,117,,5287,0,0.000565219,vmwcif(grainscrops|westeurope),1.8391,ev(westeurope),,,,,,

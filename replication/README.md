@@ -1,0 +1,48 @@
+# Replication set
+
+The shareable material behind the technical paper. The paper's tagged source is `paper-r1`
+(the repository root); the raw run archive — logs, receipts and solution files — is held by
+the author.
+
+## tables\
+
+The table-source files behind every number of the paper. `build_paper.py` (in the author's
+archive) reads these CSVs and computes every figure, time and count in the text and tables
+from them; none is typed by hand. File names match the paper's experiments: `benchmark_*`
+and `exp_gempack_*` for the six-case benchmark, `exp_us301_*` for the seventh case,
+`exp_stress_*` for the stress test, `exp_double_factor_*` for the double-precision factor
+trial, `exp_order_convergence.csv` for the order experiment, `exp_level_path.csv` for the
+common-shock-path check, and `exp_adaptive_10x10.csv` for the comparison with the adaptive
+Runge-Kutta methods of GEMPACK 12.2 on the 10-sector, 10-region aggregation (matched and
+full output sets, pass counts, exception counts and largest gaps).
+
+## adaptive_10x10\
+
+Scripts and configurations of the aggregated adaptive-methods experiment:
+
+- `extract_flexagg.py`, `make_mapping.py` — build the 10-sector, 10-region aggregation of
+  GTAP 12b with the FlexAgg toolchain packaged with the GTAP Data Base (licensed data; not
+  in this repository).
+- `make_cmfs.py` — writes the 21 GEMSIM command files: Gragg 2-4-6, 8-16-24 and the
+  80-120-160 reference, and BoSha32 and DoPri54 with adaptive step size at tolerances 0.1
+  and 0.01, for tariff-power cuts of 10, 60 and 90 per cent.
+- `scope_10x10.cmf`, `m10.cmf`, `m60.cmf`, `m90.cmf`, `paths_10x10.example.toml` — the
+  solver side: scope, scenarios and paths file for `prepare.jl` and `run_fast.jl`.
+- `gtapv7_gemsim.sti` — the TABLO stored input that writes the GEMSIM statement files
+  (the same condensation as the benchmark, output switched from Fortran to GEMSIM).
+- `analyse_common.py` — the comparison: every run against GEMPACK's Gragg 80-120-160, on
+  the shared output set and (for GEMPACK's runs) on all of GEMPACK's outputs; writes
+  `tables\exp_adaptive_10x10.csv`.
+
+GEMPACK 12.2 is the free Limited Executable-Image installation (copsmodels.com); its licence
+conditions require citing the GEMPACK manual and do not allow redistributing its programs or
+licence files, so nothing of GEMPACK is here.
+
+## level_path\
+
+The common-shock-path check of the stress test's 58 remaining discrepancies:
+
+- `analyze_level.py` — compares the solver's `--shock-path level` reference run with
+  GEMPACK's settled subinterval run in the 58 previously discrepant results and with the
+  solver's own geometric-path run; writes `tables\exp_level_path.csv`.
+- `level_path_58_cells.csv` — the 58 results, cell by cell, on both paths.

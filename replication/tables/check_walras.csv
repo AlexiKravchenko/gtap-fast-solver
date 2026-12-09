@@ -1,0 +1,37 @@
+case,result,walraslack_per_cent,walras_sup_per_cent,walras_dem_per_cent
+eu_tha_standard,"GEMPACK, Gragg 2-4-6",1.759e-08,-0.007327159,-0.007327171
+eu_tha_standard,"GEMPACK, Gragg 4-8-12",1.954e-08,-0.007748240,-0.007748259
+eu_tha_standard,"GEMPACK, Gragg 8-16-24",4.598e-09,-0.007751381,-0.007751385
+eu_tha_standard,"This solver, accurate (4 x 3)",3.385e-08,-0.007751354,-0.007751387
+eu_tha_standard,"This solver, fast (4 x 2)",1.874e-07,-0.007751204,-0.007751391
+eu_tha_standard,Reference run (8 x 6),7.252e-08,-0.007751313,-0.007751385
+eu_tha_rigid,"GEMPACK, Gragg 2-4-6",-4.099e-09,-0.001446470,-0.001446471
+eu_tha_rigid,"GEMPACK, Gragg 4-8-12",2.475e-08,-0.001911404,-0.001911429
+eu_tha_rigid,"GEMPACK, Gragg 8-16-24",1.198e-08,-0.001914898,-0.001914910
+eu_tha_rigid,"This solver, accurate (4 x 3)",4.284e-08,-0.001915509,-0.001915552
+eu_tha_rigid,"This solver, fast (4 x 2)",6.012e-08,-0.001915516,-0.001915576
+eu_tha_rigid,Reference run (8 x 6),2.970e-08,-0.001915524,-0.001915553
+gbr_ind_standard,"GEMPACK, Gragg 2-4-6",1.370e-08,-0.010589927,-0.010589935
+gbr_ind_standard,"GEMPACK, Gragg 4-8-12",3.875e-09,-0.010857685,-0.010857687
+gbr_ind_standard,"GEMPACK, Gragg 8-16-24",8.358e-09,-0.010860608,-0.010860614
+gbr_ind_standard,"This solver, accurate (4 x 3)",5.890e-08,-0.010860643,-0.010860702
+gbr_ind_standard,"This solver, fast (4 x 2)",-3.756e-08,-0.010860748,-0.010860711
+gbr_ind_standard,Reference run (8 x 6),5.880e-09,-0.010860699,-0.010860705
+gbr_ind_rigid,"GEMPACK, Gragg 2-4-6",1.340e-08,-0.007410261,-0.007410269
+gbr_ind_rigid,"GEMPACK, Gragg 4-8-12",1.346e-08,-0.007690244,-0.007690258
+gbr_ind_rigid,"GEMPACK, Gragg 8-16-24",9.339e-09,-0.007693305,-0.007693314
+gbr_ind_rigid,"This solver, accurate (4 x 3)",-1.443e-10,-0.007693428,-0.007693428
+gbr_ind_rigid,"This solver, fast (4 x 2)",-7.424e-09,-0.007693437,-0.007693430
+gbr_ind_rigid,Reference run (8 x 6),3.634e-09,-0.007693425,-0.007693428
+aus_ind_standard,"GEMPACK, Gragg 2-4-6",-1.380e-10,-0.002326603,-0.002326603
+aus_ind_standard,"GEMPACK, Gragg 4-8-12",-2.959e-09,-0.002355106,-0.002355103
+aus_ind_standard,"GEMPACK, Gragg 8-16-24",1.371e-09,-0.002355241,-0.002355242
+aus_ind_standard,"This solver, accurate (4 x 3)",-9.223e-09,-0.002355254,-0.002355245
+aus_ind_standard,"This solver, fast (4 x 2)",-1.454e-08,-0.002355260,-0.002355245
+aus_ind_standard,Reference run (8 x 6),-1.430e-08,-0.002355259,-0.002355245
+aus_ind_rigid,"GEMPACK, Gragg 2-4-6",-2.311e-09,-0.000054458,-0.000054458
+aus_ind_rigid,"GEMPACK, Gragg 4-8-12",-2.014e-09,-0.000082676,-0.000082674
+aus_ind_rigid,"GEMPACK, Gragg 8-16-24",3.125e-09,-0.000082784,-0.000082787
+aus_ind_rigid,"This solver, accurate (4 x 3)",3.047e-08,-0.000082759,-0.000082790
+aus_ind_rigid,"This solver, fast (4 x 2)",-3.881e-08,-0.000082833,-0.000082794
+aus_ind_rigid,Reference run (8 x 6),4.190e-09,-0.000082788,-0.000082792

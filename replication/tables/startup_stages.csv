@@ -1,0 +1,12 @@
+run,how_started,process_seconds,solve_seconds,outside_solve_seconds,stages_seconds,outside_not_in_stages,prepare_native_coefficients,load_native_matrix_cache,warm_native_coefficients,clone_native_coefficient_lanes,detach_native_baseline,load_artifact,prepare_selected_eq4_parser,restore_factor,start_pardiso_broker,prepare_stage_batch,load_preconditioner_artifact,closure_low_rank_schur,closure_low_rank_validate,load_closure_low_rank_cache
+eu_tha_standard_final_accurate,"before: scripts compiled in every process (benchmark, 2 December)",294.3,190.4,103.9,70.8,33.1,38.3,1.02,22.08,0.06,0.12,0.47,0.12,4.93,0.0,3.73,,,,
+eu_tha_standard_path_geometric,"before: the same, second run (shock-path test, 2 December)",308.3,190.6,117.7,71.1,46.6,38.04,1.54,21.64,0.06,0.12,0.57,0.12,5.29,0.0,3.7,,,,
+eu_tha_standard_start_files,"after, --from-files: the changed scripts started the old way",291.9,184.6,107.3,73.3,34.0,39.7,1.17,22.87,0.06,0.12,0.48,0.13,4.97,0.0,3.8,,,,
+eu_tha_standard_start_fill,"after: solver package built, model code and method list not yet kept",254.0,176.9,77.1,69.9,7.2,38.54,1.15,21.24,0.06,0.13,0.33,0.12,4.88,0.0,3.49,,,,
+eu_tha_standard_start_kept,after: everything kept,183.8,169.1,14.7,10.1,4.6,2.05,1.43,1.21,0.0,0.1,0.03,0.03,4.65,0.0,0.61,,,,
+eu_tha_standard_start_pair,"after: everything kept, first of two scenarios in one process",337.8,169.8,,10.4,,2.05,1.44,1.26,0.0,0.1,0.03,0.03,4.88,0.0,0.6,,,,
+gbr_ind_standard_start_pair,"after: everything kept, second of two scenarios in one process",,150.6,,1.7,,0.01,0.0,0.95,0.01,0.11,0.01,0.03,0.01,0.0,0.54,,,,
+gbr_ind_standard_final_accurate,"before (benchmark, 2 December)",269.4,161.9,107.5,73.7,33.8,38.83,1.55,23.69,0.06,0.13,0.51,0.13,4.98,0.0,3.81,,,,
+eu_tha_rigid_final_fast,"before (benchmark, 2 December), swapped closure, fast setting",245.6,134.7,110.9,76.0,34.9,39.58,1.55,22.45,0.06,0.12,0.48,0.12,5.36,0.0,3.9,0.0,0.0,0.0,2.33
+eu_tha_rigid_start_fill,"after: model code kept, method list of the swapped closure not yet",139.6,121.4,18.2,12.6,5.6,2.06,1.53,1.46,0.0,0.11,0.12,0.03,5.1,0.0,0.62,0.0,0.0,0.0,1.55
+eu_tha_rigid_start_kept,"after: everything kept, swapped closure, fast setting",139.3,117.2,22.1,17.3,4.8,7.39,1.5,1.07,0.0,0.1,0.03,0.04,5.18,0.0,0.7,0.0,0.0,0.0,1.31

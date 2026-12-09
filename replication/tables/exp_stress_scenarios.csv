@@ -1,0 +1,10 @@
+scenario,tariff_lines,smallest_shock_per_cent,largest_shock_per_cent,also_in_gempack
+eu_tha_k150,1427,-76.6856,-0.0004,
+eu_tha_k200,1427,-85.6507,-0.0006,246 and 81624
+eu_tha_k300,1427,-94.5644,-0.0009,81624
+all_three,1540,-62.1195,-0.0000,
+all_three_k200,1540,-85.6507,-0.0001,
+eu_tha_up10,1427,10.0000,10.0000,
+eu_tha_up25,1427,25.0000,25.0000,
+eu_tha_up50,1427,50.0000,50.0000,246 and 81624
+eu_tha_up100,1427,100.0000,100.0000,

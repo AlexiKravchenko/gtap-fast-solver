@@ -1,0 +1,7 @@
+case,setting,run,launcher,process_seconds,solve_seconds,compared_with,its_launcher,its_process_seconds,its_solve_seconds,results_compared,results_outside,largest_gap_percentage_points,largest_gap_ev_and_trade_balance_usd_million,largest_gap_ev_usd_million,largest_gap_welfare_decomposition_usd_million
+eu_tha_standard,accurate (4 x 3),eu_tha_standard_pj,run_fast.jl,201.4,176.5,eu_tha_standard_six_off,run_fast.py,199.4,168.9,643184,0,0.0001673,0.008439,0.001545,0.001234
+eu_tha_standard,accurate (4 x 3),eu_tha_standard_pj,run_fast.jl,201.4,176.5,eu_tha_standard_fine,earlier version,,,643184,0,0.0004077,0.01459,0.002475,0.001867
+eu_tha_rigid,fast (4 x 2),eu_tha_rigid_pj_fast,run_fast.jl,158.6,135.3,eu_tha_rigid_six_fast,run_fast.py,135.5,118.5,643184,0,0.0001121,0.001965,0.0005444,0.0005715
+eu_tha_rigid,fast (4 x 2),eu_tha_rigid_pj_fast,run_fast.jl,158.6,135.3,eu_tha_rigid_fine,earlier version,,,643184,0,0.001971,0.02764,0.02764,0.01199
+eu_tha_rigid,fast (4 x 2),eu_tha_rigid_ab_py,"run_fast.py (earlier launcher, same hour)",145.8,125.6,eu_tha_rigid_six_fast,run_fast.py,135.5,118.5,643184,0,0.0002733,0.009543,0.001679,0.001305
+eu_tha_rigid,fast (4 x 2),eu_tha_rigid_ab_py,"run_fast.py (earlier launcher, same hour)",145.8,125.6,eu_tha_rigid_fine,earlier version,,,643184,0,0.001971,0.0276,0.0276,0.01201

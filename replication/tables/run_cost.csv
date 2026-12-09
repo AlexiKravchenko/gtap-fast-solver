@@ -1,0 +1,19 @@
+case,run,whole_run_seconds,solve_seconds,linear_solve_seconds,refresh_seconds,stage_evaluations,refreshes,factor_applications,seconds_per_refresh
+eu_tha_standard,"earlier version, 4 x 6 (2 December)",762.3,612.7,281.1,221.3,69,66,364,3.35
+eu_tha_standard,"fast solver, accurate (3 December)",199.4,168.9,115.1,31.3,39,36,225,0.87
+eu_tha_standard,"fast solver, fast (3 December)",129.9,116.3,,19.8,27,24,170,0.83
+eu_tha_rigid,"earlier version, 4 x 6 (2 December)",945.2,680.8,311.2,243.0,75,72,384,3.38
+eu_tha_rigid,"fast solver, accurate (3 December)",178.4,162.3,111.1,29.8,39,36,217,0.83
+eu_tha_rigid,"fast solver, fast (3 December)",135.5,118.5,,20.2,27,24,165,0.84
+gbr_ind_standard,"earlier version, 4 x 6 (2 December)",732.3,579.3,248.5,222.9,69,66,314,3.38
+gbr_ind_standard,"fast solver, accurate (3 December)",161.9,146.8,94.1,29.7,39,36,185,0.82
+gbr_ind_standard,"fast solver, fast (3 December)",129.5,114.7,,21.5,27,24,162,0.89
+gbr_ind_rigid,"earlier version, 4 x 6 (2 December)",753.3,591.4,243.1,239.6,75,72,304,3.33
+gbr_ind_rigid,"fast solver, accurate (3 December)",159.1,143.2,90.4,30.1,39,36,182,0.84
+gbr_ind_rigid,"fast solver, fast (3 December)",127.9,111.5,,19.8,27,24,155,0.83
+aus_ind_standard,"earlier version, 4 x 6 (2 December)",668.3,522.8,215.4,203.4,66,63,284,3.23
+aus_ind_standard,"fast solver, accurate (3 December)",158.7,143.5,90.0,30.1,39,36,180,0.84
+aus_ind_standard,"fast solver, fast (3 December)",123.7,109.1,,19.5,27,24,153,0.81
+aus_ind_rigid,"earlier version, 4 x 6 (2 December)",742.2,582.1,228.1,235.4,75,72,300,3.27
+aus_ind_rigid,"fast solver, accurate (3 December)",159.9,144.0,91.9,29.3,39,36,193,0.81
+aus_ind_rigid,"fast solver, fast (3 December)",130.5,113.9,,21.1,27,24,158,0.88

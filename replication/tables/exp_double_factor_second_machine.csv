@@ -1,0 +1,7 @@
+kind,run,factor,solve_seconds,linear_solves,factorize_seconds,least_free_commit_gb,machine_memory_gb
+run,bench_single,single,121.6,39,,80,128
+run,bench_double,double,131.9,39,,80,128
+run,bench_single2,single,122.4,39,,80,128
+run,bench_double2,double,130.5,39,,80,128
+factor,standard,single,,,395,,128
+factor,standard,double,,,716,,128

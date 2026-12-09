@@ -1,0 +1,37 @@
+comparison,first,second,results,cells,outside_yardstick,largest_gap,mean_gap,largest_gap_variable,largest_gap_cell
+double_h10_r1_against_single_h10_r1,double_h10_r1,single_h10_r1,all,643184,0,0.0006356937682832076,2.929955085950684e-8,del_tbalc,afs|ecu
+double_h10_r1_against_single_h10_r1,double_h10_r1,single_h10_r1,percentage change,543100,0,0.00014552519179084067,2.0297440593925223e-8,qxw,gas|ecu
+double_h10_r1_against_single_h10_r1,double_h10_r1,single_h10_r1,"EV and trade balance, USD million",11086,0,0.0006356937682832076,5.899130453153552e-7,del_tbalc,afs|ecu
+double_h10_r1_against_single_h10_r1,double_h10_r1,single_h10_r1,"welfare decomposition, USD million",87042,0,6.201481181522528e-5,1.472487914941857e-8,cnttotr,ecu
+double_h10_r1_against_single_h10_r1,double_h10_r1,single_h10_r1,change in a ratio,1956,0,6.093085880896098e-10,1.7291263282573688e-12,del_taxrimp,ecu
+double_h10_r1_against_single_h10_r1,double_h10_r1,single_h10_r1,"EV alone, USD million",163,0,4.7175302295698884e-5,3.4820333896791423e-6,ev,sau
+double_h10_r2_against_single_h10_r2,double_h10_r2,single_h10_r2,all,643184,0,0.003062795016982811,6.579233601899752e-8,del_tbal,ecu
+double_h10_r2_against_single_h10_r2,double_h10_r2,single_h10_r2,percentage change,543100,0,0.00010075389987179717,3.523196075052683e-8,qxw,gas|ecu
+double_h10_r2_against_single_h10_r2,double_h10_r2,single_h10_r2,"EV and trade balance, USD million",11086,0,0.003062795016982811,1.7854018433748651e-6,del_tbal,ecu
+double_h10_r2_against_single_h10_r2,double_h10_r2,single_h10_r2,"welfare decomposition, USD million",87042,0,0.0005274139702886593,3.893671118171655e-8,cnttotr,ecu
+double_h10_r2_against_single_h10_r2,double_h10_r2,single_h10_r2,change in a ratio,1956,0,4.1667656199022616e-10,3.024590716453165e-12,del_indtaxr,ecu
+double_h10_r2_against_single_h10_r2,double_h10_r2,single_h10_r2,"EV alone, USD million",163,0,0.0005985611569119254,1.3742704929069773e-5,ev,ecu
+single_h18_r1_against_single_h10_r1,single_h18_r1,single_h10_r1,all,643184,0,0.007452278217382702,1.377219628231546e-7,del_tbal,ecu
+single_h18_r1_against_single_h10_r1,single_h18_r1,single_h10_r1,percentage change,543100,0,0.00016273545075939921,6.924680271667435e-8,peb,natlres|oil|pan
+single_h18_r1_against_single_h10_r1,single_h18_r1,single_h10_r1,"EV and trade balance, USD million",11086,0,0.007452278217382702,3.983464877365088e-6,del_tbal,ecu
+single_h18_r1_against_single_h10_r1,single_h18_r1,single_h10_r1,"welfare decomposition, USD million",87042,0,0.0010404010488460624,7.82601280022733e-8,cnttotr,ecu
+single_h18_r1_against_single_h10_r1,single_h18_r1,single_h10_r1,change in a ratio,1956,0,2.241581888494062e-9,7.50970167053646e-12,del_indtaxr,ecu
+single_h18_r1_against_single_h10_r1,single_h18_r1,single_h10_r1,"EV alone, USD million",163,0,0.0013268742744567685,2.769062352016031e-5,ev,ecu
+single_h10_r1_against_single_h10_r2,single_h10_r1,single_h10_r2,all,643184,0,0.0028711188853378644,6.602532276071797e-8,del_tbal,ecu
+single_h10_r1_against_single_h10_r2,single_h10_r1,single_h10_r2,percentage change,543100,0,5.956678937851269e-5,4.023669834353221e-8,peb,natlres|rmk|ecu
+single_h10_r1_against_single_h10_r2,single_h10_r1,single_h10_r2,"EV and trade balance, USD million",11086,0,0.0028711188853378644,1.5999463669845553e-6,del_tbal,ecu
+single_h10_r1_against_single_h10_r2,single_h10_r1,single_h10_r2,"welfare decomposition, USD million",87042,0,0.0005894287821043287,3.3051507091903064e-8,cnttotr,ecu
+single_h10_r1_against_single_h10_r2,single_h10_r1,single_h10_r2,change in a ratio,1956,0,6.359816055083485e-10,2.8729410966341786e-12,del_taxrfu,ecu
+single_h10_r1_against_single_h10_r2,single_h10_r1,single_h10_r2,"EV alone, USD million",163,0,0.0006342484077881405,1.1487801393252076e-5,ev,ecu
+double_h10_r1_against_benchmark_run_18G,double_h10_r1,eu_tha_standard_accurate_r1,all,643184,0,0.016791460563610805,3.105727652157313e-7,del_tbal,ecu
+double_h10_r1_against_benchmark_run_18G,double_h10_r1,eu_tha_standard_accurate_r1,percentage change,543100,0,0.00029979151896775136,1.5805448159190505e-7,peb,natlres|oil|pan
+double_h10_r1_against_benchmark_run_18G,double_h10_r1,eu_tha_standard_accurate_r1,"EV and trade balance, USD million",11086,0,0.016791460563610805,8.899896478347425e-6,del_tbal,ecu
+double_h10_r1_against_benchmark_run_18G,double_h10_r1,eu_tha_standard_accurate_r1,"welfare decomposition, USD million",87042,0,0.002537945217240156,1.7522299199293787e-7,cnttotr,ecu
+double_h10_r1_against_benchmark_run_18G,double_h10_r1,eu_tha_standard_accurate_r1,change in a ratio,1956,0,4.906064170325327e-9,1.6585858392925675e-11,del_indtaxr,ecu
+double_h10_r1_against_benchmark_run_18G,double_h10_r1,eu_tha_standard_accurate_r1,"EV alone, USD million",163,0,0.0031274421960829635,6.128993371680947e-5,ev,ecu
+single_h18_r1_against_benchmark_run_18G,single_h18_r1,eu_tha_standard_accurate_r1,all,643184,0,0.009530858477869053,1.75655962468406e-7,del_tbal,ecu
+single_h18_r1_against_benchmark_run_18G,single_h18_r1,eu_tha_standard_accurate_r1,percentage change,543100,0,0.0001962304406539772,8.759203857803523e-8,peb,natlres|oil|pan
+single_h18_r1_against_benchmark_run_18G,single_h18_r1,eu_tha_standard_accurate_r1,"EV and trade balance, USD million",11086,0,0.009530858477869053,5.105237127513881e-6,del_tbal,ecu
+single_h18_r1_against_benchmark_run_18G,single_h18_r1,eu_tha_standard_accurate_r1,"welfare decomposition, USD million",87042,0,0.0014355293565788685,1.0122919249422743e-7,cnttotr,ecu
+single_h18_r1_against_benchmark_run_18G,single_h18_r1,eu_tha_standard_accurate_r1,change in a ratio,1956,0,2.631965215359396e-9,9.327115412837905e-12,del_indtaxr,ecu
+single_h18_r1_against_benchmark_run_18G,single_h18_r1,eu_tha_standard_accurate_r1,"EV alone, USD million",163,0,0.0017648806707502018,3.5862370945614574e-5,ev,ecu

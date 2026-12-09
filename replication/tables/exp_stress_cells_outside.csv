@@ -1,0 +1,135 @@
+comparison,variable,element,first,second,gap
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",cntpinv,tha,48.609404,45.748505,2.8609
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",cntqmsr,bel,-27.293912,-28.580931,1.28702
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",cntqmsr,fra,-34.343061,-37.651501,3.30844
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",cntqmsr,deu,-62.2249,-66.630547,4.40565
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",cntqmsr,ita,-2.589785,-4.4793034,1.88952
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",cntqmsr,nld,-117.80697,-120.72149,2.91452
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,v_f|tha,0.46977169,0.45508975,0.0146819
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,mil|tha,0.60927113,0.58489203,0.0243791
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|cyp,0.14898784,0.13546282,0.013525
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,omt|cze,0.19823399,0.17004973,0.0281843
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|cze,0.10089475,0.089771472,0.0111233
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,mil|dnk,0.19264216,0.18186945,0.0107727
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|dnk,0.1324238,0.12152066,0.0109031
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,lea|dnk,-0.25768169,-0.26871419,0.0110325
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pdr|est,0.11480691,0.069287881,0.045519
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,mil|est,0.19867226,0.16459517,0.0340771
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pdr|fin,0.11713539,0.067070909,0.0500645
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,mil|fra,0.16987043,0.14682512,0.0230453
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|fra,0.17896523,0.16238892,0.0165763
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,sgr|fra,0.1666654,0.14421788,0.0224475
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,omt|deu,0.1527334,0.13821329,0.0145201
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,omt|irl,0.29768879,0.27172303,0.0259658
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|ita,0.065975588,0.052854806,0.0131208
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pdr|lux,0.10823031,0.063973211,0.0442571
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|mlt,0.15408977,0.13947743,0.0146123
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,sgr|mlt,0.18632396,0.13776475,0.0485592
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,omt|nld,0.42421286,0.38034636,0.0438665
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|nld,0.080414848,0.069032297,0.0113826
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,mil|pol,0.18910108,0.17716199,0.0119391
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pdr|svn,0.38447138,0.33936056,0.0451108
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,mil|svn,0.16409133,0.14958642,0.0145049
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pm_cr,pcr|swe,0.17390968,0.15718675,0.0167229
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,v_f|tha,0.44048574,0.42703998,0.0134458
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,mil|tha,0.58474354,0.5613665,0.023377
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|cyp,0.14228102,0.12950358,0.0127774
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,omt|cze,0.19109649,0.16442753,0.026669
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|cze,0.098373632,0.087886885,0.0104867
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,mil|dnk,0.18611101,0.17582895,0.0102821
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|dnk,0.12764974,0.1173368,0.0103129
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,lea|dnk,-0.24150358,-0.25195003,0.0104464
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pdr|est,0.11246855,0.068983927,0.0434846
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,mil|est,0.19257229,0.15996563,0.0326067
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pdr|fin,0.11266952,0.065418608,0.0472509
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,mil|fra,0.16557557,0.14346349,0.0221121
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|fra,0.17154701,0.15590198,0.015645
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,sgr|fra,0.15845159,0.13760135,0.0208502
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,omt|deu,0.14787025,0.13409714,0.0137731
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,omt|irl,0.28540421,0.26063606,0.0247682
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|ita,0.063959765,0.051585589,0.0123742
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pdr|lux,0.10493382,0.062942237,0.0419916
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|mlt,0.14826143,0.1344799,0.0137815
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,sgr|mlt,0.17759808,0.13217036,0.0454277
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,omt|nld,0.40553081,0.36376736,0.0417635
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|nld,0.078298267,0.067531869,0.0107664
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,mil|pol,0.18323875,0.17182949,0.0114093
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pdr|svn,0.36830692,0.32677427,0.0415326
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,mil|svn,0.15965606,0.14578725,0.0138688
+"eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals",pmw,pcr|swe,0.16657575,0.15077318,0.0158026
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,aut,2.0449045e-05,2.3134262e-05,2.68522e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,bel,5.1254882e-05,5.6401248e-05,5.14637e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,bgr,2.979591e-05,3.4528271e-05,4.73236e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,cyp,3.3900991e-05,3.537563e-05,1.47464e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,cze,3.8536894e-05,5.07572e-05,1.22203e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,dnk,1.4691198e-05,1.7894063e-05,3.20287e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,est,2.9137299e-05,3.1937358e-05,2.80006e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,fra,3.084044e-05,3.2897209e-05,2.05677e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,deu,2.4549036e-05,2.8382248e-05,3.83321e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,hun,3.8173407e-05,5.0309423e-05,1.2136e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,irl,4.2960054e-05,4.8161466e-05,5.20141e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,ita,3.7846065e-05,4.0215142e-05,2.36908e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,lva,3.8137662e-05,3.9770239e-05,1.63258e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,ltu,1.8220948e-05,2.0316762e-05,2.09581e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,mlt,6.0090104e-05,6.2636347e-05,2.54624e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,nld,2.5065132e-05,3.1281525e-05,6.21639e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,pol,2.6517746e-05,3.0839812e-05,4.32207e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,prt,1.4256152e-05,1.7109582e-05,2.85343e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,rou,2.04716e-05,2.3506887e-05,3.03529e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,svk,3.6841794e-05,4.8479018e-05,1.16372e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,svn,6.9920487e-05,7.4042007e-05,4.12152e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,esp,1.5134853e-05,1.6625247e-05,1.49039e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_indtaxr,swe,5.3369187e-05,5.5893441e-05,2.52425e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrexp,tha,2.3969348e-05,1.8615954e-05,5.35339e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrfu,bel,4.0210554e-05,3.860116e-05,1.60939e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrfu,cze,2.063575e-05,1.7655786e-05,2.97996e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrfu,deu,1.1610223e-05,1.0598738e-05,1.01149e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrfu,svk,1.0126584e-05,7.5734783e-06,2.55311e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrfu,svn,2.3483771e-05,2.2247534e-05,1.23624e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,aut,1.9965106e-06,5.761477e-06,3.76497e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,bel,-1.7512145e-05,-1.0235707e-05,7.27644e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,bgr,3.415163e-06,8.844434e-06,5.42927e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,cyp,7.7808097e-06,9.8317369e-06,2.05093e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,cze,1.3047852e-05,2.8710834e-05,1.5663e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,est,7.4027881e-06,1.0928809e-05,3.52602e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,fin,8.3137855e-06,1.3111671e-05,4.79789e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,fra,2.8422613e-06,6.0406342e-06,3.19837e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,deu,6.4642021e-06,1.1437217e-05,4.97301e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,hun,2.9559079e-05,4.5294815e-05,1.57357e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,irl,8.1998177e-06,1.4029695e-05,5.82988e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,ita,9.2213731e-06,1.2457608e-05,3.23624e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,lva,6.4805403e-06,8.6301397e-06,2.1496e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,mlt,7.7759654e-06,9.7422871e-06,1.96632e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,nld,-5.7408888e-07,7.6283345e-06,8.20242e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,pol,1.1883454e-05,1.7521264e-05,5.63781e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,rou,1.478887e-05,1.8505176e-05,3.71631e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,svk,2.3459881e-05,3.8308663e-05,1.48488e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,svn,1.4789722e-05,2.0347483e-05,5.55776e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,esp,4.7815592e-06,6.7700144e-06,1.98846e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrimp,swe,6.5297914e-06,1.0168201e-05,3.63841e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrinc,bel,4.015114e-05,3.8596416e-05,1.55472e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrinc,dnk,3.2602402e-05,3.1280888e-05,1.32151e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_taxrinc,nld,1.0259982e-05,8.9328887e-06,1.32709e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,aut,2.7309563e-05,2.93796e-05,2.07004e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,bgr,3.1317703e-05,3.564962e-05,4.33192e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,cyp,3.9401351e-05,4.0631607e-05,1.23026e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,cze,4.1436035e-05,5.2135289e-05,1.06993e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,dnk,4.72936e-05,4.9174938e-05,1.88134e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,est,3.0231708e-05,3.2645894e-05,2.41419e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,fin,9.0392243e-05,9.312739e-05,2.73515e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,fra,3.6568527e-05,3.81344e-05,1.56587e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,deu,3.3602058e-05,3.6661957e-05,3.0599e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,hun,3.9635004e-05,5.0328832e-05,1.06938e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,irl,4.5722034e-05,5.0173199e-05,4.45117e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,ita,4.6071618e-05,4.7817892e-05,1.74627e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,lva,4.0084194e-05,4.1502935e-05,1.41874e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,ltu,1.8772874e-05,2.0553864e-05,1.78099e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,mlt,6.533694e-05,6.7720335e-05,2.3834e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,nld,3.5325114e-05,4.0214385e-05,4.88927e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,pol,2.7170904e-05,3.1034753e-05,3.86385e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,prt,1.8845885e-05,2.122162e-05,2.37574e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,rou,1.9662801e-05,2.2456466e-05,2.79367e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,svk,3.8612438e-05,4.8958271e-05,1.03458e-05
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,svn,7.7758485e-05,8.1330094e-05,3.57161e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,esp,2.0408025e-05,2.1585871e-05,1.17785e-06
+"eu_tha_up50: solver, reference against GEMPACK, Gragg 8-16-24",del_ttaxr,swe,5.8749898e-05,6.0606781e-05,1.85688e-06

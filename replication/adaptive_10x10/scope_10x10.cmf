@@ -1,0 +1,21 @@
+! Standard fixed-endowment closure for gtapv7; scenario may explicitly swap selected controls.
+Exogenous
+pop
+         psaveslack pfactwld
+         profitslack incomeslack endwslack
+         cgdslack
+         tradslack
+         ams atm atf ats atd
+         aosec aoreg avasec avareg
+         aintsec aintreg aintall
+         afcom afsec afreg afecom afesec afereg
+         aoall afall afeall
+         au dppriv dpgov dpsave
+         to tinc
+         tpreg tm tms tx txs
+         qe
+         qesf;
+Rest endogenous;
+
+
+Shock tms("GrainsCrops","SEAsia","WestEurope") = 1;

@@ -33,6 +33,7 @@ prepare a database or run a scenario. GEMPACK's TABLO is needed only to compile 
 | `model/` | The standard GTAP model, version 7, already compiled (`model/README.md` has details and full provenance). |
 | `scenarios/` | Example scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. These need the licensed GTAP Data Base. |
 | `example_3x3/` | A complete small example — database included — to test the solver **without** the GTAP Data Base (`example_3x3/README.md`). |
+| `replication/` | The technical paper's replication set: the table-source CSV files behind every number of the paper, and the scripts of the adaptive-GEMPACK and common-shock-path experiments (`replication/README.md`). |
 
 ## Requirements
 

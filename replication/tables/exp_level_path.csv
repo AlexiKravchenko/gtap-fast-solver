@@ -1,0 +1,2 @@
+scenario,setting,intervals,sweeps,run_name,solve_seconds,geometric_solve_seconds,against,cells_in_question,inside_on_level_path,largest_gap_usd_million,largest_gap_percentage_points,same_cells_as_path_difference,geometric_rerun_largest_difference,price_index_cells,welfare_cells,between_paths_compared,between_paths_outside
+eu_tha_k200,reference,8,up to 6,k200_level_ref,607.8,490.3,"GEMPACK, Gragg 8-16-24, 4 subintervals",58,58,0.00251,0.000270,true,3.73e-06,52,6,558424,58

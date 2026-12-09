@@ -1,0 +1,23 @@
+result,against,cells_compared,cells_outside,largest_gap_percentage_points,where_percentage,largest_gap_usd_million,where_money,largest_gap_ratio
+us301_fast_r1,us301_reference,643184,0,0.160975,qes(tech_aspros|coa|pan),4.74436,del_tbal(kgz),1.78e-05
+us301_accurate_r1,us301_reference,643184,0,0.0145714,qxw(pdr|kgz),0.711335,del_tbal(kgz),2.67e-06
+us301_accurate_r1,us301_accurate_r2,643184,0,5.07242e-06,qes(service_shop|coa|pan),4.82418e-07,wev_alt(),1.93e-12
+us301_fast_r1,us301_fast_r2,643184,0,1.38053e-06,qes(capital|coa|pan),1.78012e-06,del_tbal(kgz),6.72e-12
+us301_reference,"GEMPACK 2-4-6, the study's run of 26 November",643184,31,51.9653,peb(natlres|coa|pan),1.59788,del_tbal(kgz),6e-06
+us301_accurate_r1,"GEMPACK 2-4-6, the study's run of 26 November",643184,31,51.9633,peb(natlres|coa|pan),2.30921,del_tbal(kgz),8.66e-06
+us301_fast_r1,"GEMPACK 2-4-6, the study's run of 26 November",643184,31,51.8766,peb(natlres|coa|pan),6.34224,del_tbal(kgz),2.38e-05
+us301_reference,"GEMPACK 2-4-6, run of the queue",643184,31,51.9653,peb(natlres|coa|pan),1.59788,del_tbal(kgz),6e-06
+us301_accurate_r1,"GEMPACK 2-4-6, run of the queue",643184,31,51.9633,peb(natlres|coa|pan),2.30921,del_tbal(kgz),8.66e-06
+us301_fast_r1,"GEMPACK 2-4-6, run of the queue",643184,31,51.8766,peb(natlres|coa|pan),6.34224,del_tbal(kgz),2.38e-05
+us301_reference,"GEMPACK 4-8-12, run of the queue",643184,17,19.5797,peb(natlres|coa|pan),0.803198,del_tbal(kgz),3.01e-06
+us301_accurate_r1,"GEMPACK 4-8-12, run of the queue",643184,17,19.5777,peb(natlres|coa|pan),1.51453,del_tbal(kgz),5.68e-06
+us301_fast_r1,"GEMPACK 4-8-12, run of the queue",643184,17,19.491,peb(natlres|coa|pan),5.54756,del_tbal(kgz),2.08e-05
+us301_reference,"GEMPACK 8-16-24, run of the queue",643184,16,2.797,peb(natlres|coa|pan),0.375154,wev_alt(),3.99e-07
+us301_accurate_r1,"GEMPACK 8-16-24, run of the queue",643184,16,2.79901,peb(natlres|coa|pan),0.817268,del_tbal(kgz),3.07e-06
+us301_fast_r1,"GEMPACK 8-16-24, run of the queue",643184,16,2.88568,peb(natlres|coa|pan),4.8503,del_tbal(kgz),1.82e-05
+"GEMPACK 2-4-6, the study's run of 26 November","GEMPACK 2-4-6, run of the queue",47316318,0,0,,0,,0
+"GEMPACK 2-4-6, the study's run of 26 November","GEMPACK 4-8-12, run of the queue",47316318,1835,32.501,pfactreal(natlres|coa|pan),3.59448,cntqms(wap|vnm|usa),2.99e-06
+"GEMPACK 2-4-6, the study's run of 26 November","GEMPACK 8-16-24, run of the queue",47316318,1807,54.9137,pfactreal(natlres|coa|pan),3.5957,cntqms(wap|vnm|usa),5.6e-06
+"GEMPACK 2-4-6, run of the queue","GEMPACK 4-8-12, run of the queue",47316318,1835,32.501,pfactreal(natlres|coa|pan),3.59448,cntqms(wap|vnm|usa),2.99e-06
+"GEMPACK 2-4-6, run of the queue","GEMPACK 8-16-24, run of the queue",47316318,1807,54.9137,pfactreal(natlres|coa|pan),3.5957,cntqms(wap|vnm|usa),5.6e-06
+"GEMPACK 4-8-12, run of the queue","GEMPACK 8-16-24, run of the queue",47316318,75,22.4126,pfactreal(natlres|coa|pan),0.697266,del_tbal(kgz),2.61e-06

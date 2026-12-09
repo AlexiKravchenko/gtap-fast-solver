@@ -1,0 +1,2 @@
+case,tariff_lines,source_regions,commodities,smallest_shock_per_cent,largest_shock_per_cent,median_shock_per_cent,basedata_sha256,command_file_246_sha256
+us301,1258,40,44,0.000021,22.4822,3.3601,23e74a35719d0aa08e85e593af807d77da86c985dc4b18597c1a136c34d5cc22,6d2157d82dd8fdf75232cca1835e4ff023d57060477c912c37652075ce53a3b0

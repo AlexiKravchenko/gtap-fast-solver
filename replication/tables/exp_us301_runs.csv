@@ -1,0 +1,6 @@
+run,evaluations,solve_seconds,iterations_mean,iterations_largest,first_sweep_iterations_first_interval,first_sweep_iterations_last_interval,cold_restarts,sweeps_by_interval,largest_last_stage_residual_data,largest_last_stage_residual_solution,smallest_trade_flow
+us301_fast_r1,27,80.5,3.19,7,3,4.7,0,2 2 2 2,0.00114,0.226,0.0
+us301_fast_r2,27,80.2,3.19,7,3,4.7,0,2 2 2 2,0.00114,0.226,0.0
+us301_accurate_r1,39,115.5,2.97,7,3,4,0,3 3 3 3,0.000193,0.0565,0.0
+us301_accurate_r2,39,114.8,2.97,7,3,4,0,3 3 3 3,0.000193,0.0565,0.0
+us301_reference,108,264.3,2.04,6,2.7,3.7,0,4 4 3 5 3 6 4 6,9.34e-07,0.000279,0.0

@@ -1,0 +1,9 @@
+run,factor,heap_hint,exit,seconds,free_commit_before_gb,least_free_commit_gb,least_free_memory_gb,largest_private_memory_gb,commit_limit_gb,stopped_by_guard,ended_at_the_limit,process_seconds,methods_compiled_in_run,finished,factor_precision_in_summary,solve_seconds,passes,iterations,applications,iterations_a_solve,most_iterations,first_sweep_iterations_by_interval,linear_seconds,block_applications,linear_seconds_after_first,block_applications_after_first,seconds_a_block_application,first_solve_seconds,first_solve_iterations,cold_restarts
+single_h18_r1,single,18G,0,203.5,45.1,6.4,18.1,38.7,67.5,False,False,195.3,139,True,Float32,169.7,39,221,221,5.67,12,4.3 5.0 6.0 7.0,116.3,103,106.7,91,1.173,9.6,12,0
+single_h10_r1,single,10G,0,191.8,45.2,6.7,18.4,38.4,67.5,False,False,182.0,139,True,Float32,166.6,39,219,219,5.62,12,4.7 5.0 6.0 7.0,111.9,97,102.7,85,1.208,9.3,12,0
+double_h10_r1,double,10G,0,231.1,45.1,6.2,9.5,39.0,67.5,False,False,221.2,165,True,Float64,193.7,39,182,182,4.67,9,4.0 5.0 6.0 7.0,136.8,76,134.9,75,1.798,2.0,1,0
+double_h10_r2,double,10G,0,229.9,45.2,6.1,9.3,39.1,67.5,False,False,222.0,165,True,Float64,193.1,39,182,182,4.67,9,4.0 5.0 6.0 7.0,135.4,76,133.5,75,1.78,1.9,1,0
+single_h10_r2,single,10G,0,200.3,45.3,6.7,18.5,38.4,67.5,False,False,190.3,139,True,Float32,170.5,39,218,218,5.59,12,4.3 5.0 6.0 7.0,115.1,98,105.9,86,1.232,9.1,12,0
+"benchmark, eu_tha_standard_accurate_r1",single,18G,0,,,7.2 (last fall the launcher printed),,,,False,,178.6,,True,Float32,164.0,39,226,226,5.79,13,4.3 5.0 6.0 7.0,112.5,100,102.7,87,1.18,9.8,13,0
+"benchmark, eu_tha_standard_accurate_r2",single,18G,0,,,7.3 (last fall the launcher printed),,,,False,,180.9,,True,Float32,166.5,39,221,221,5.67,13,4.3 5.0 6.0 7.0,113.5,101,104.3,88,1.185,9.2,13,0
+"benchmark, eu_tha_standard_accurate_r3",single,18G,0,,,7.0 (last fall the launcher printed),,,,False,,178.7,,True,Float32,163.8,39,221,221,5.67,12,4.3 5.0 6.0 7.0,111.2,104,102.4,92,1.113,8.8,12,0

@@ -1,0 +1,31 @@
+scenario,what,tariff_lines,largest_shock_per_cent,setting,status,minutes,evaluations,iterations_mean,iterations_largest,first_sweep_iterations_last_interval,restarts,last_stage_residual,cells_compared,cells_outside,largest_gap_percentage_points,largest_gap_usd_million,largest_imbalance
+eu_tha_standard,EU–Thailand as in the benchmark,1427,-62.1,fast,done,2.1,27,5.89,10,7,0,0.00119,643184,0,0.00199506,0.0241315,8.9e-06
+eu_tha_standard,EU–Thailand as in the benchmark,1427,-62.1,accurate,done,3.0,39,5.79,13,7,0,1.23e-05,643184,0,0.000396976,0.0268109,2.9e-07
+eu_tha_standard,EU–Thailand as in the benchmark,1427,-62.1,reference,done,7.3,138,3.37,14,6.3,0,5.33e-07,,,,,2e-07
+eu_tha_k150,"EU–Thailand, powers of tariffs to the power 1.5",1427,-76.7,fast,done,2.4,27,7.41,12,8.7,0,0.00544,643184,0,0.0260163,0.330011,0.00012
+eu_tha_k150,"EU–Thailand, powers of tariffs to the power 1.5",1427,-76.7,accurate,done,3.4,39,7.13,12,8.3,0,0.000217,643184,0,0.00162446,0.039739,1.2e-05
+eu_tha_k150,"EU–Thailand, powers of tariffs to the power 1.5",1427,-76.7,reference,done,7.0,114,4.57,12,8,0,1.59e-06,,,,,2.1e-07
+eu_tha_k200,"EU–Thailand, powers squared",1427,-85.7,fast,done,2.7,27,8.52,15,11.3,0,0.0163,643184,0,0.156535,1.48134,0.00029
+eu_tha_k200,"EU–Thailand, powers squared",1427,-85.7,accurate,done,3.8,39,8.44,15,11.3,0,0.00126,643184,0,0.0957251,0.452076,9.5e-05
+eu_tha_k200,"EU–Thailand, powers squared",1427,-85.7,reference,done,8.1,120,5.41,13,10.7,0,8.67e-07,,,,,2.9e-07
+eu_tha_k300,"EU–Thailand, powers cubed",1427,-94.6,fast,done,3.7,27,13.07,40,22.3,0,0.0717,643184,93,19.5103,16.3003,0.0044
+eu_tha_k300,"EU–Thailand, powers cubed",1427,-94.6,accurate,done,5.1,39,12.59,34,22.7,0,0.00477,643184,0,1.51152,7.71367,0.00089
+eu_tha_k300,"EU–Thailand, powers cubed",1427,-94.6,reference,done,12.1,135,8.05,27,21.3,0,9.88e-07,,,,,1.1e-05
+all_three,Three agreements at once,1540,-62.1,fast,done,2.7,27,7.67,12,9,0,0.00119,643184,0,0.00198199,0.024031,8.9e-06
+all_three,Three agreements at once,1540,-62.1,accurate,done,3.3,39,6.51,13,9,0,1.23e-05,643184,0,0.000157453,0.00290016,3.1e-07
+all_three,Three agreements at once,1540,-62.1,reference,done,7.6,129,4,12,7.7,0,4.09e-07,,,,,1.9e-07
+all_three_k200,"Three agreements at once, powers squared",1540,-85.7,fast,done,3.4,27,11.37,21,17,0,0.0163,643184,0,1.31634,1.47789,0.00029
+all_three_k200,"Three agreements at once, powers squared",1540,-85.7,accurate,done,4.8,39,11.1,21,17,0,0.00126,643184,0,0.114605,0.461085,9.5e-05
+all_three_k200,"Three agreements at once, powers squared",1540,-85.7,reference,done,9.9,117,7.32,19,16,0,6.96e-07,,,,,2.5e-07
+eu_tha_up10,"EU–Thailand, tariffs up 10 per cent",1427,10.0,fast,done,1.7,27,3.96,7,3,0,1.65e-05,643184,0,0.000400515,0.020448,2.1e-07
+eu_tha_up10,"EU–Thailand, tariffs up 10 per cent",1427,10.0,accurate,done,2.4,39,3.72,9,2.7,0,5.56e-07,643184,0,0.000148273,0.00178144,2.1e-07
+eu_tha_up10,"EU–Thailand, tariffs up 10 per cent",1427,10.0,reference,done,6.3,132,2.37,11,2.3,0,2.95e-07,,,,,2.1e-07
+eu_tha_up25,"EU–Thailand, tariffs up 25 per cent",1427,25.0,fast,done,2.2,27,5.07,8,5.3,0,0.000162,643184,0,0.000307733,0.0103174,2.8e-07
+eu_tha_up25,"EU–Thailand, tariffs up 25 per cent",1427,25.0,accurate,done,2.7,39,4.31,8,4.3,0,2.11e-06,643184,0,0.000831519,0.0376105,2.7e-07
+eu_tha_up25,"EU–Thailand, tariffs up 25 per cent",1427,25.0,reference,done,7.1,138,2.67,14,3.7,0,4.3e-07,,,,,2.1e-07
+eu_tha_up50,"EU–Thailand, tariffs up 50 per cent",1427,50.0,fast,done,2.3,27,6.11,9,7,0,0.000829,643184,0,0.00247776,0.0620312,2.3e-06
+eu_tha_up50,"EU–Thailand, tariffs up 50 per cent",1427,50.0,accurate,done,3.0,39,5.44,9,6,0,5.01e-06,643184,0,0.00072021,0.0120965,1.9e-07
+eu_tha_up50,"EU–Thailand, tariffs up 50 per cent",1427,50.0,reference,done,7.6,135,3.32,9,4.7,0,7.42e-07,,,,,1.9e-07
+eu_tha_up100,"EU–Thailand, tariffs up 100 per cent",1427,100.0,fast,done,2.6,27,7.07,11,9.3,0,0.00317,643184,0,0.00900222,0.188194,1.1e-05
+eu_tha_up100,"EU–Thailand, tariffs up 100 per cent",1427,100.0,accurate,done,3.2,39,6.56,11,8,0,6.65e-06,643184,0,0.000679435,0.0299238,4.8e-07
+eu_tha_up100,"EU–Thailand, tariffs up 100 per cent",1427,100.0,reference,done,6.9,117,4.24,10,5.7,0,9.76e-07,,,,,1.8e-07

@@ -1,0 +1,2 @@
+scenario,steps,subintervals,command_file
+eu_tha_k200,81624,4,gempack_eu_tha_k200_81624_sub4.cmf

@@ -1,0 +1,49 @@
+case,result,date_of_result,reference,cells_compared,cells_outside,largest_gap_percentage_variables,largest_gap_ev_usd_million,source
+eu_tha_standard,"GEMPACK, Gragg 2-4-6",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,10005,18.88284,299.2547,why_full_summary.csv
+eu_tha_standard,"GEMPACK, Gragg 4-8-12",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,141,0.96625,2.0523,why_full_summary.csv
+eu_tha_standard,"GEMPACK, Gragg 8-16-24",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00640,0.0505,why_full_summary.csv
+eu_tha_standard,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00023,0.0019,why_full_summary.csv
+eu_tha_standard,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-02,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00056,0.0044,final_benchmark.csv
+eu_tha_standard,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00034,0.0009,six_cases_step.csv
+eu_tha_standard,"Julia, fast solver, fast (4 x 2)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00199,0.0209,six_cases_fast_check.csv
+eu_tha_standard,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"GEMPACK, Gragg 8-16-24 (1 December)",643184,0,0.00640,0.0513,six_cases_step.csv
+eu_tha_rigid,"GEMPACK, Gragg 2-4-6",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,9976,18.95223,338.3027,why_full_summary.csv
+eu_tha_rigid,"GEMPACK, Gragg 4-8-12",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,64,0.96368,2.0239,why_full_summary.csv
+eu_tha_rigid,"GEMPACK, Gragg 8-16-24",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00621,0.1289,why_full_summary.csv
+eu_tha_rigid,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00015,0.0011,why_full_summary.csv
+eu_tha_rigid,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-02,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00008,0.0010,final_benchmark.csv
+eu_tha_rigid,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00016,0.0009,six_cases_step.csv
+eu_tha_rigid,"Julia, fast solver, fast (4 x 2)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00197,0.0276,six_cases_fast_check.csv
+eu_tha_rigid,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"GEMPACK, Gragg 8-16-24 (1 December)",643184,0,0.00621,0.1281,six_cases_step.csv
+gbr_ind_standard,"GEMPACK, Gragg 2-4-6",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,2862,32.50808,116.9781,why_full_summary.csv
+gbr_ind_standard,"GEMPACK, Gragg 4-8-12",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,447,5.86784,1.4010,why_full_summary.csv
+gbr_ind_standard,"GEMPACK, Gragg 8-16-24",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.02694,0.0403,why_full_summary.csv
+gbr_ind_standard,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00009,0.0004,why_full_summary.csv
+gbr_ind_standard,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-02,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00023,0.0022,final_benchmark.csv
+gbr_ind_standard,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00020,0.0017,six_cases_step.csv
+gbr_ind_standard,"Julia, fast solver, fast (4 x 2)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00032,0.0011,six_cases_fast_check.csv
+gbr_ind_standard,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"GEMPACK, Gragg 8-16-24 (1 December)",643184,0,0.02685,0.0401,six_cases_step.csv
+gbr_ind_rigid,"GEMPACK, Gragg 2-4-6",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,2877,32.45045,128.4559,why_full_summary.csv
+gbr_ind_rigid,"GEMPACK, Gragg 4-8-12",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,433,5.84191,1.4718,why_full_summary.csv
+gbr_ind_rigid,"GEMPACK, Gragg 8-16-24",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.02680,0.0381,why_full_summary.csv
+gbr_ind_rigid,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00009,0.0006,why_full_summary.csv
+gbr_ind_rigid,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-02,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00009,0.0001,final_benchmark.csv
+gbr_ind_rigid,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00008,0.0001,six_cases_step.csv
+gbr_ind_rigid,"Julia, fast solver, fast (4 x 2)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00020,0.0010,six_cases_fast_check.csv
+gbr_ind_rigid,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"GEMPACK, Gragg 8-16-24 (1 December)",643184,0,0.02671,0.0382,six_cases_step.csv
+aus_ind_standard,"GEMPACK, Gragg 2-4-6",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,604,28.76498,14.6058,why_full_summary.csv
+aus_ind_standard,"GEMPACK, Gragg 4-8-12",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,1,0.12198,0.0820,why_full_summary.csv
+aus_ind_standard,"GEMPACK, Gragg 8-16-24",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00259,0.0024,why_full_summary.csv
+aus_ind_standard,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00014,0.0012,why_full_summary.csv
+aus_ind_standard,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-02,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00007,0.0005,final_benchmark.csv
+aus_ind_standard,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00006,0.0002,six_cases_step.csv
+aus_ind_standard,"Julia, fast solver, fast (4 x 2)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00150,0.0002,six_cases_fast_check.csv
+aus_ind_standard,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"GEMPACK, Gragg 8-16-24 (1 December)",643184,0,0.00266,0.0024,six_cases_step.csv
+aus_ind_rigid,"GEMPACK, Gragg 2-4-6",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,601,28.80011,10.9828,why_full_summary.csv
+aus_ind_rigid,"GEMPACK, Gragg 4-8-12",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,1,0.12219,0.0876,why_full_summary.csv
+aus_ind_rigid,"GEMPACK, Gragg 8-16-24",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00256,0.0023,why_full_summary.csv
+aus_ind_rigid,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-01,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00014,0.0009,why_full_summary.csv
+aus_ind_rigid,"Julia, earlier version, 4 intervals x 6 sweeps",2026-12-02,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00010,0.0001,final_benchmark.csv
+aus_ind_rigid,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00014,0.0008,six_cases_step.csv
+aus_ind_rigid,"Julia, fast solver, fast (4 x 2)",2026-12-03,"Julia, earlier version, 8 intervals x 6 sweeps (1 December)",643184,0,0.00150,0.0014,six_cases_fast_check.csv
+aus_ind_rigid,"Julia, fast solver, accurate (4 x 3)",2026-12-03,"GEMPACK, Gragg 8-16-24 (1 December)",643184,0,0.00257,0.0023,six_cases_step.csv

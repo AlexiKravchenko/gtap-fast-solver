@@ -1,0 +1,25 @@
+method,evaluations,value,relative_error_percent,attached_value,agrees_with_attached,note
+Johansen (one Euler step),1,190.000000,29.25090909,,,
+"Euler, 2 steps",2,216.349206,19.43942280,,,
+"Euler, 4 steps",4,237.231995,11.66343174,,,
+"Euler, 6 steps",6,246.169585,8.33539821,,,
+"Euler, 12 steps",12,256.489741,4.49254733,,,
+"Euler, 24 steps",24,262.276662,2.33770822,,,
+"Gragg, 2 steps",3,260.039683,3.17067821,260.039683,True,
+"Gragg, 4 steps",5,266.096957,0.91516930,266.096957,True,
+"Gragg, 6 steps",7,267.429675,0.41891382,267.429675,True,
+"Gragg, 8 steps",9,267.915138,0.23814498,,,
+"Gragg, 12 steps",13,268.268263,0.10665424,,,
+"Gragg, 16 steps",17,268.393139,0.06015476,,,
+"Gragg, 24 steps",25,268.482750,0.02678707,,,
+"Gragg extrapolated, 2-4-6",13,268.543324,0.00423148,268.543324,True,"weights 0.041667, -1.066667, 2.025000"
+"Gragg extrapolated, 4-8-12",25,268.554458,0.00008558,268.554458,True,"weights 0.041667, -1.066667, 2.025000"
+"Gragg extrapolated, 8-16-24",49,268.554684,0.00000144,,,"weights 0.041667, -1.066667, 2.025000"
+"Runge-Kutta 4, 1 step",4,267.617635,0.34892422,,,
+"Runge-Kutta 4, 2 steps",8,268.465569,0.03318443,,,
+"Runge-Kutta 4, 4 steps",16,268.547816,0.00255854,,,
+"Gauss collocation in logs, 1 interval",3,268.554677,0.00000391,,,"straight-line path; slope independent of the state, no sweeps needed"
+"Gauss collocation in logs, 2 intervals",6,268.554687,0.00000007,,,"straight-line path; slope independent of the state, no sweeps needed"
+"Gauss collocation in logs, 4 intervals",12,268.554687,0.00000000,,,"straight-line path; slope independent of the state, no sweeps needed"
+"Gauss collocation in logs, 1 interval, constant-rate path",3,268.554688,0.00000000,,,the equation is linear in logs: exact up to rounding
+Exact,0,268.554687,0.00000000,,,

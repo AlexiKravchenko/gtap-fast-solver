@@ -1,0 +1,99 @@
+tariff_power_percent,family,method,evaluations,imports_from_partner_percent,error_percentage_points,imports_from_other_source_percent,partner_share_at_end
+-20,euler,Johansen (one Euler step),1,25.714286,7.360e+00,-2.857143,0.233803
+-20,euler,"Euler, 2 steps",2,28.924809,4.150e+00,-3.136741,0.237199
+-20,euler,"Euler, 4 steps",4,30.857858,2.217e+00,-3.296952,0.239155
+-20,euler,"Euler, 6 steps",6,31.562284,1.512e+00,-3.353849,0.239851
+-20,euler,"Euler, 12 steps",12,32.300409,7.744e-01,-3.412629,0.240571
+-20,euler,"Euler, 24 steps",24,32.682890,3.919e-01,-3.442754,0.240941
+-20,euler,"Euler, 48 steps",48,32.877632,1.971e-01,-3.458005,0.241128
+-20,gragg,"Gragg, 2 steps",3,33.027496,4.727e-02,-3.475059,0.241337
+-20,gragg,"Gragg, 4 steps",5,33.062713,1.205e-02,-3.473803,0.241322
+-20,gragg,"Gragg, 6 steps",7,33.069389,5.378e-03,-3.473570,0.241319
+-20,gragg,"Gragg, 8 steps",9,33.071737,3.029e-03,-3.473488,0.241318
+-20,gragg,"Gragg, 12 steps",13,33.073419,1.347e-03,-3.473430,0.241317
+-20,gragg,"Gragg, 16 steps",17,33.074008,7.582e-04,-3.473409,0.241317
+-20,gragg,"Gragg, 24 steps",25,33.074429,3.371e-04,-3.473395,0.241317
+-20,gragg_extrapolated,"Gragg extrapolated, 2-4-6",13,33.074765,1.643e-06,-3.473383,0.241317
+-20,gragg_extrapolated,"Gragg extrapolated, 4-8-12",25,33.074766,2.777e-08,-3.473383,0.241317
+-20,gragg_extrapolated,"Gragg extrapolated, 8-16-24",49,33.074766,4.432e-10,-3.473383,0.241317
+-20,runge_kutta_4,"Runge-Kutta 4, 1 step",4,33.073611,1.155e-03,-3.473354,0.241317
+-20,runge_kutta_4,"Runge-Kutta 4, 2 steps",8,33.074683,8.387e-05,-3.473380,0.241317
+-20,runge_kutta_4,"Runge-Kutta 4, 4 steps",16,33.074761,5.619e-06,-3.473383,0.241317
+-20,runge_kutta_4,"Runge-Kutta 4, 8 steps",32,33.074766,3.630e-07,-3.473383,0.241317
+-20,runge_kutta_4,"Runge-Kutta 4, 12 steps",48,33.074766,7.248e-08,-3.473383,0.241317
+-20,newton_levels,"Newton on the levels equations, 1 iteration",1,29.508197,3.567e+00,-3.278689,0.235069
+-20,newton_levels,"Newton on the levels equations, 2 iterations",2,33.045517,2.925e-02,-3.472103,0.241270
+-20,newton_levels,"Newton on the levels equations, 3 iterations",3,33.074765,1.212e-06,-3.473383,0.241317
+-20,newton_levels,"Newton on the levels equations, 4 iterations",4,33.074766,4.263e-14,-3.473383,0.241317
+-20,newton_levels,"Newton on the levels equations, 5 iterations",5,33.074766,2.132e-14,-3.473383,0.241317
+-20,newton_levels,"Newton on the levels equations, 6 iterations",6,33.074766,0.000e+00,-3.473383,0.241317
+-20,newton_levels,"Newton on the levels equations, 7 iterations",7,33.074766,0.000e+00,-3.473383,0.241317
+-20,newton_levels,"Newton on the levels equations, 8 iterations",8,33.074766,0.000e+00,-3.473383,0.241317
+-20,gauss_2,"Gauss collocation, 1 interval, 2 sweeps",9,33.074769,2.956e-06,-3.473377,0.241317
+-20,gauss_2,"Gauss collocation, 2 intervals, 2 sweeps",15,33.074767,1.631e-07,-3.473383,0.241317
+-20,gauss_2,"Gauss collocation, 4 intervals, 2 sweeps",27,33.074766,9.550e-09,-3.473383,0.241317
+-20,gauss_2,"Gauss collocation, 8 intervals, 2 sweeps",51,33.074766,5.774e-10,-3.473383,0.241317
+-20,gauss_3,"Gauss collocation, 1 interval, 3 sweeps",12,33.074766,8.727e-09,-3.473383,0.241317
+-20,gauss_3,"Gauss collocation, 2 intervals, 3 sweeps",21,33.074766,2.313e-10,-3.473383,0.241317
+-20,gauss_3,"Gauss collocation, 4 intervals, 3 sweeps",39,33.074766,6.551e-12,-3.473383,0.241317
+-20,gauss_3,"Gauss collocation, 8 intervals, 3 sweeps",75,33.074766,1.563e-13,-3.473383,0.241317
+-20,gauss_6,"Gauss collocation, 1 interval, 6 sweeps",21,33.074766,1.517e-10,-3.473383,0.241317
+-20,gauss_6,"Gauss collocation, 2 intervals, 6 sweeps",39,33.074766,2.395e-12,-3.473383,0.241317
+-20,gauss_6,"Gauss collocation, 4 intervals, 6 sweeps",75,33.074766,8.527e-14,-3.473383,0.241317
+-20,gauss_6,"Gauss collocation, 8 intervals, 6 sweeps",147,33.074766,2.132e-14,-3.473383,0.241317
+-20,gauss_converged,"Gauss collocation, 1 interval, sweeps to convergence",,33.074766,1.517e-10,-3.473383,0.241317
+-20,gauss_converged,"Gauss collocation, 2 intervals, sweeps to convergence",,33.074766,2.395e-12,-3.473383,0.241317
+-20,gauss_converged,"Gauss collocation, 4 intervals, sweeps to convergence",,33.074766,8.527e-14,-3.473383,0.241317
+-20,gauss_converged,"Gauss collocation, 8 intervals, sweeps to convergence",,33.074766,2.132e-14,-3.473383,0.241317
+-20,gauss_2_level_path,"Gauss collocation, 4 intervals, 2 sweeps, straight-line path",27,33.074766,9.745e-09,-3.473383,0.241317
+-20,gauss_3_level_path,"Gauss collocation, 4 intervals, 3 sweeps, straight-line path",39,33.074766,4.305e-10,-3.473383,0.241317
+-20,exact,Exact,0,33.074766,0.000e+00,-3.473383,0.241317
+-60,euler,Johansen (one Euler step),1,77.142857,1.401e+02,-8.571429,0.298630
+-60,euler,"Euler, 2 steps",2,114.150352,1.031e+02,-11.755351,0.334809
+-60,euler,"Euler, 4 steps",4,149.873276,6.738e+01,-14.362416,0.364394
+-60,euler,"Euler, 6 steps",6,167.229694,5.003e+01,-15.482995,0.377126
+-60,euler,"Euler, 12 steps",12,189.043621,2.821e+01,-16.770037,0.391778
+-60,euler,"Euler, 24 steps",24,202.187607,1.507e+01,-17.485446,0.399940
+-60,euler,"Euler, 48 steps",48,209.455647,7.799e+00,-17.862933,0.404252
+-60,gragg,"Gragg, 2 steps",3,211.616782,5.638e+00,-18.580705,0.411864
+-60,gragg,"Gragg, 4 steps",5,215.436009,1.819e+00,-18.334394,0.409574
+-60,gragg,"Gragg, 6 steps",7,216.389851,8.650e-01,-18.289153,0.409109
+-60,gragg,"Gragg, 8 steps",9,216.755033,4.998e-01,-18.273709,0.408943
+-60,gragg,"Gragg, 12 steps",13,217.028086,2.268e-01,-18.262868,0.408824
+-60,gragg,"Gragg, 16 steps",17,217.126327,1.285e-01,-18.259118,0.408782
+-60,gragg,"Gragg, 24 steps",25,217.197408,5.743e-02,-18.256456,0.408752
+-60,gragg_extrapolated,"Gragg extrapolated, 2-4-6",13,217.208404,4.643e-02,-18.253044,0.408727
+-60,gragg_extrapolated,"Gragg extrapolated, 4-8-12",25,217.253006,1.832e-03,-18.254284,0.408728
+-60,gragg_extrapolated,"Gragg extrapolated, 8-16-24",49,217.254795,4.320e-05,-18.254335,0.408728
+-60,runge_kutta_4,"Runge-Kutta 4, 1 step",4,215.971495,1.283e+00,-18.281639,0.409155
+-60,runge_kutta_4,"Runge-Kutta 4, 2 steps",8,217.072865,1.820e-01,-18.253011,0.408754
+-60,runge_kutta_4,"Runge-Kutta 4, 4 steps",16,217.237168,1.767e-02,-18.253932,0.408729
+-60,runge_kutta_4,"Runge-Kutta 4, 8 steps",32,217.253472,1.366e-03,-18.254295,0.408728
+-60,runge_kutta_4,"Runge-Kutta 4, 12 steps",48,217.254550,2.885e-04,-18.254327,0.408728
+-60,newton_levels,"Newton on the levels equations, 1 iteration",1,125.581395,9.167e+01,-13.953488,0.299119
+-60,newton_levels,"Newton on the levels equations, 2 iterations",2,202.150399,1.510e+01,-18.645149,0.394851
+-60,newton_levels,"Newton on the levels equations, 3 iterations",3,216.983316,2.715e-01,-18.252267,0.408481
+-60,newton_levels,"Newton on the levels equations, 4 iterations",4,217.254778,6.024e-05,-18.254334,0.408728
+-60,newton_levels,"Newton on the levels equations, 5 iterations",5,217.254838,1.819e-12,-18.254336,0.408728
+-60,newton_levels,"Newton on the levels equations, 6 iterations",6,217.254838,0.000e+00,-18.254336,0.408728
+-60,newton_levels,"Newton on the levels equations, 7 iterations",7,217.254838,5.684e-14,-18.254336,0.408728
+-60,newton_levels,"Newton on the levels equations, 8 iterations",8,217.254838,0.000e+00,-18.254336,0.408728
+-60,gauss_2,"Gauss collocation, 1 interval, 2 sweeps",9,217.259065,4.227e-03,-18.251069,0.408723
+-60,gauss_2,"Gauss collocation, 2 intervals, 2 sweeps",15,217.255016,1.778e-04,-18.254198,0.408728
+-60,gauss_2,"Gauss collocation, 4 intervals, 2 sweeps",27,217.254847,8.553e-06,-18.254329,0.408728
+-60,gauss_2,"Gauss collocation, 8 intervals, 2 sweeps",51,217.254839,4.646e-07,-18.254335,0.408728
+-60,gauss_3,"Gauss collocation, 1 interval, 3 sweeps",12,217.254906,6.812e-05,-18.254283,0.408728
+-60,gauss_3,"Gauss collocation, 2 intervals, 3 sweeps",21,217.254839,1.249e-06,-18.254335,0.408728
+-60,gauss_3,"Gauss collocation, 4 intervals, 3 sweeps",39,217.254838,2.720e-08,-18.254336,0.408728
+-60,gauss_3,"Gauss collocation, 8 intervals, 3 sweeps",75,217.254838,6.958e-10,-18.254336,0.408728
+-60,gauss_6,"Gauss collocation, 1 interval, 6 sweeps",21,217.254839,4.193e-07,-18.254335,0.408728
+-60,gauss_6,"Gauss collocation, 2 intervals, 6 sweeps",39,217.254838,3.605e-08,-18.254336,0.408728
+-60,gauss_6,"Gauss collocation, 4 intervals, 6 sweeps",75,217.254838,6.493e-10,-18.254336,0.408728
+-60,gauss_6,"Gauss collocation, 8 intervals, 6 sweeps",147,217.254838,1.049e-11,-18.254336,0.408728
+-60,gauss_converged,"Gauss collocation, 1 interval, sweeps to convergence",,217.254839,4.192e-07,-18.254335,0.408728
+-60,gauss_converged,"Gauss collocation, 2 intervals, sweeps to convergence",,217.254838,3.605e-08,-18.254336,0.408728
+-60,gauss_converged,"Gauss collocation, 4 intervals, sweeps to convergence",,217.254838,6.493e-10,-18.254336,0.408728
+-60,gauss_converged,"Gauss collocation, 8 intervals, sweeps to convergence",,217.254838,1.049e-11,-18.254336,0.408728
+-60,gauss_2_level_path,"Gauss collocation, 4 intervals, 2 sweeps, straight-line path",27,217.254911,7.260e-05,-18.254234,0.408728
+-60,gauss_3_level_path,"Gauss collocation, 4 intervals, 3 sweeps, straight-line path",39,217.254784,5.424e-05,-18.254332,0.408728
+-60,exact,Exact,0,217.254838,0.000e+00,-18.254336,0.408728

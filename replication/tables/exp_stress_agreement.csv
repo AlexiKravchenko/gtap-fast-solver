@@ -1,0 +1,43 @@
+scenario,result,against,cells_compared,cells_outside,largest_gap_percentage_points,where_percentage,largest_gap_usd_million,where_money,largest_gap_ratio
+eu_tha_standard,"solver, fast","solver, reference",643184,0,0.00199506,qms(mil|tha),0.0241315,del_tbal(tha),2.19e-08
+eu_tha_standard,"solver, accurate","solver, reference",643184,0,0.000396976,peb(natlres|oil|pan),0.0268109,del_tbal(ecu),7.18e-09
+eu_tha_k150,"solver, fast","solver, reference",643184,0,0.0260163,qms(mil|tha),0.330011,ev(tha),8.09e-07
+eu_tha_k150,"solver, accurate","solver, reference",643184,0,0.00162446,peb(natlres|rmk|fin),0.039739,del_tbalc(mil|tha),3.86e-08
+eu_tha_k200,"solver, fast","solver, reference",643184,0,0.156535,vmwcif(mil|tha),1.48134,ev(tha),1.41e-06
+eu_tha_k200,"solver, accurate","solver, reference",643184,0,0.0957251,vmwcif(mil|tha),0.452076,ev(tha),7.73e-07
+eu_tha_k200,"solver, reference","GEMPACK, Gragg 2-4-6",643184,188208,278.371,vmwcif(mil|tha),6378.95,ev(tha),0.0122
+eu_tha_k200,"solver, accurate","GEMPACK, Gragg 2-4-6",643184,188209,278.275,vmwcif(mil|tha),6379.4,ev(tha),0.0122
+eu_tha_k200,"solver, fast","GEMPACK, Gragg 2-4-6",643184,188218,278.214,vmwcif(mil|tha),6380.43,ev(tha),0.0122
+eu_tha_k200,"solver, reference","GEMPACK, Gragg 8-16-24",643184,96136,193.33,vmwcif(mil|tha),2561.87,ev(tha),0.00488
+eu_tha_k200,"solver, accurate","GEMPACK, Gragg 8-16-24",643184,96214,193.234,vmwcif(mil|tha),2562.32,ev(tha),0.00488
+eu_tha_k200,"solver, fast","GEMPACK, Gragg 8-16-24",643184,96273,193.173,vmwcif(mil|tha),2563.35,ev(tha),0.00488
+eu_tha_k200,"GEMPACK, Gragg 2-4-6","GEMPACK, Gragg 8-16-24",643184,128298,219.441,vmwcif(pdr|tha),3817.07,ev_alt(tha),0.00732
+eu_tha_k200,"solver, reference","GEMPACK, Gragg 8-16-24, 4 subintervals",643184,58,0.112217,vxwfob(mil|fin),32.5763,cntqmsr(tha),2.35e-05
+eu_tha_k200,"solver, accurate","GEMPACK, Gragg 8-16-24, 4 subintervals",643184,58,0.12702,peb(natlres|rmk|fin),32.6352,cntqmsr(tha),2.43e-05
+eu_tha_k200,"solver, fast","GEMPACK, Gragg 8-16-24, 4 subintervals",643184,58,0.21714,vxwfob(mil|fin),32.4119,cntqmsr(tha),2.49e-05
+eu_tha_k200,"GEMPACK, Gragg 2-4-6","GEMPACK, Gragg 8-16-24, 4 subintervals",643184,188132,278.286,vmwcif(mil|tha),6366.92,ev(tha),0.0122
+eu_tha_k200,"GEMPACK, Gragg 8-16-24","GEMPACK, Gragg 8-16-24, 4 subintervals",643184,95996,193.245,vmwcif(mil|tha),2549.85,ev(tha),0.00486
+eu_tha_k300,"solver, fast","solver, reference",643184,93,19.5103,peb(natlres|ocr|cyp),16.3003,del_tbal(tha),5.86e-05
+eu_tha_k300,"solver, accurate","solver, reference",643184,0,1.51152,vmwcif(pdr|tha),7.71367,ev(tha),1.79e-05
+eu_tha_k300,"solver, reference","GEMPACK, Gragg 8-16-24",643184,423052,35608.1,qxw(rmk|irl),40886.2,ev(tha),0.111
+eu_tha_k300,"solver, accurate","GEMPACK, Gragg 8-16-24",643184,423044,35608.1,qxw(rmk|irl),40883.2,ev_alt(tha),0.111
+eu_tha_k300,"solver, fast","GEMPACK, Gragg 8-16-24",643184,423044,35608,qxw(rmk|irl),40875.6,ev_alt(tha),0.111
+all_three,"solver, fast","solver, reference",643184,0,0.00198199,qms(mil|tha),0.024031,del_tbal(tha),2.18e-08
+all_three,"solver, accurate","solver, reference",643184,0,0.000157453,qxw(gas|ecu),0.00290016,del_tbal(ecu),1.28e-09
+all_three_k200,"solver, fast","solver, reference",643184,0,1.31634,peb(natlres|c_b|gbr),1.47789,ev(tha),1.4e-06
+all_three_k200,"solver, accurate","solver, reference",643184,0,0.114605,peb(natlres|c_b|gbr),0.461085,wev(),7.75e-07
+eu_tha_up10,"solver, fast","solver, reference",643184,0,0.000400515,peb(natlres|oil|pan),0.020448,del_tbal(ecu),5.41e-09
+eu_tha_up10,"solver, accurate","solver, reference",643184,0,0.000148273,peb(natlres|wol|ecu),0.00178144,del_tbal(ecu),1.76e-09
+eu_tha_up25,"solver, fast","solver, reference",643184,0,0.000307733,peb(natlres|oil|pan),0.0103174,del_tbal(tha),4.76e-09
+eu_tha_up25,"solver, accurate","solver, reference",643184,0,0.000831519,peb(natlres|oil|pan),0.0376105,del_tbal(ecu),1.11e-08
+eu_tha_up50,"solver, fast","solver, reference",643184,0,0.00247776,peb(natlres|oil|pan),0.0620312,del_tbal(tha),2.55e-08
+eu_tha_up50,"solver, accurate","solver, reference",643184,0,0.00072021,qxw(gas|ecu),0.0120965,del_tbal(ecu),4.75e-09
+eu_tha_up50,"solver, reference","GEMPACK, Gragg 2-4-6",643184,14118,1.81114,vmwcif(omt|tha),861.24,wev(),0.00109
+eu_tha_up50,"solver, accurate","GEMPACK, Gragg 2-4-6",643184,14118,1.81114,vmwcif(omt|tha),861.24,wev(),0.00109
+eu_tha_up50,"solver, fast","GEMPACK, Gragg 2-4-6",643184,14122,1.8113,vmwcif(omt|tha),861.223,wev_alt(),0.00109
+eu_tha_up50,"solver, reference","GEMPACK, Gragg 8-16-24",643184,76,0.00629388,qxw(wtr|tha),7.22436,wev_alt(),1.57e-05
+eu_tha_up50,"solver, accurate","GEMPACK, Gragg 8-16-24",643184,76,0.0062928,qxw(wtr|tha),7.22471,wev_alt(),1.57e-05
+eu_tha_up50,"solver, fast","GEMPACK, Gragg 8-16-24",643184,76,0.00630691,qxw(wtr|tha),7.20743,wev_alt(),1.57e-05
+eu_tha_up50,"GEMPACK, Gragg 2-4-6","GEMPACK, Gragg 8-16-24",643184,14129,1.81446,vmwcif(omt|tha),854.016,wev(),0.00108
+eu_tha_up100,"solver, fast","solver, reference",643184,0,0.00900222,peb(natlres|oil|pan),0.188194,del_tbal(tha),7.45e-08
+eu_tha_up100,"solver, accurate","solver, reference",643184,0,0.000679435,peb(natlres|oil|pan),0.0299238,del_tbal(ecu),1.55e-08
