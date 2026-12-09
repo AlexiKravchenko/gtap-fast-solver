@@ -63,7 +63,7 @@ and learning only, not for analysis.
 ## Install
 
 ```powershell
-git clone https://github.com/agent1812/gtap-fast-solver.git
+git clone https://github.com/AlexiKravchenko/gtap-fast-solver.git
 cd gtap-fast-solver
 julia --project=package -e "using Pkg; Pkg.instantiate()"
 ```
