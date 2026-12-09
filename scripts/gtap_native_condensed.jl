@@ -89,8 +89,13 @@ const NATIVE_MATRIX_CACHE_V3_EQ4_CODE_HASH =
 # generated_function instead of Core.eval; what that code computes is unchanged.  Their digests are taken of the
 # text as it was before (the added lines carry the mark "# (change 10)", the call is renamed back), so the
 # structures stored before the change stay valid and any other edit of these files still changes the identity.
+# (change 11) The static matrix blocks are made into several functions instead of one (gtap_axs_native.jl), again
+# with added lines only, marked "# (change 11)": the same values in the same order, so the same rule applies.
+# (Its mark is also found in a file with Windows line ends, as a git checkout can give; the test for the mark of
+# change 10 is left as it was, so that an identity taken of such a file before stays what it is.)
 function _code_before_change_10(text)
-    lines = [line for line in split(text, '\n') if !endswith(line, "# (change 10)")]
+    lines = [line for line in split(text, '\n')
+             if !endswith(line, "# (change 10)") && !endswith(rstrip(line, '\r'), "# (change 11)")]
     return replace(join(lines, '\n'), "generated_function(" => "Core.eval(")
 end
 

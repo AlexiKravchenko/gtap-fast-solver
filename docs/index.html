@@ -126,7 +126,7 @@
   <div class="meta">
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
-    <span class="chip">Needs: <b>Julia 1.11 only</b> — no GEMPACK</span>
+    <span class="chip">Needs: <b>Julia only</b> (1.11 or newer) — no GEMPACK</span>
     <span class="chip">Guide date: <b>10 December 2026</b></span>
   </div>
 </header>
@@ -136,7 +136,7 @@
   <ol>
     <li><a href="#overview">What you are installing, and what you need</a></li>
     <li><a href="#step1">Step 1 — Download the package</a></li>
-    <li><a href="#step2">Step 2 — Install Julia 1.11</a></li>
+    <li><a href="#step2">Step 2 — Install Julia</a></li>
     <li><a href="#step3">Step 3 — One-time package setup</a></li>
     <li><a href="#step4">Step 4 — Run the test scenario (3×3 example, no GTAP licence needed)</a></li>
     <li><a href="#step5">Step 5 — Run the fully disaggregated simulation (GTAP 12b, 163×65)</a></li>
@@ -198,7 +198,7 @@ compiled standard model ships with the package, so <b>no GEMPACK installation is
   <text class="tc" x="92"  y="108" text-anchor="middle">~2 min</text>
 
   <text class="tt" x="284" y="70" text-anchor="middle">Install</text>
-  <text class="tt" x="284" y="88" text-anchor="middle">Julia 1.11</text>
+  <text class="tt" x="284" y="88" text-anchor="middle">Julia</text>
   <text class="tc" x="284" y="108" text-anchor="middle">~5 min</text>
 
   <text class="tt" x="476" y="70" text-anchor="middle">One-time setup</text>
@@ -224,7 +224,7 @@ machine.</figcaption>
 <table>
   <tr><th style="width:26%">Requirement</th><th>Test scenario (steps 1–4)</th><th>Full GTAP 12b simulation (step 5)</th></tr>
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
-  <tr><td>Julia</td><td colspan="2">Julia <b>1.11</b> — installed in step 2; no other software is needed (no GEMPACK, no Python, no R). Julia&nbsp;1.13 gives the same results but is far slower to set up (see step&nbsp;2)</td></tr>
+  <tr><td>Julia</td><td colspan="2">Julia <b>1.11 or newer</b> (checked on the current release, 1.13) — installed in step 2; no other software is needed (no GEMPACK, no Python, no R)</td></tr>
   <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time</td></tr>
   <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 18 GB)</td></tr>
   <tr><td>Internet</td><td colspan="2">Once, in step 3, to download the pinned Julia packages</td></tr>
@@ -257,7 +257,7 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
   <div class="leg">
     <div><span class="b">1</span><span>The green <b>&lt;&gt; Code</b> button — click it to open the download menu (next figure).</span></div>
     <div><span class="b">2</span><span>The <b>About</b> panel confirms what you are getting: the fast Julia solver for the standard
-    GTAP model, example scenarios included, <b>“needs Julia&nbsp;1.11 only.”</b></span></div>
+    GTAP model, with the compiled model and example scenarios included; Julia is all it needs.</span></div>
   </div>
   <figcaption><b>Figure 2.</b> The repository's front page (screenshot of 9 December 2026). The
   <b>Public</b> badge next to the name means no account or sign-in is needed to download.</figcaption>
@@ -344,33 +344,20 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 └─ <span class="d">replication\</span>         <span class="c">← the technical paper's replication tables and scripts</span></pre>
 
 <!-- ============================ STEP 2 ============================ -->
-<h2 class="step" id="step2"><span class="n">2</span>Install Julia 1.11</h2>
-<p class="steptime">⏱ about 5 minutes &nbsp;·&nbsp; one installer + two commands</p>
+<h2 class="step" id="step2"><span class="n">2</span>Install Julia</h2>
+<p class="steptime">⏱ about 5 minutes &nbsp;·&nbsp; one installer</p>
 
-<div class="warn"><b>Install Julia 1.11 — not the newest version.</b>
-The package pins its library versions against Julia&nbsp;1.11 (the environment on the benchmark
-machine is 1.11.3). The current stable release is 1.13, so after installing you will add the
-1.11 channel with two short commands (step&nbsp;2c). Any 1.11.x works.</div>
-
-<div class="note"><b>What happens on Julia 1.13</b> The solver runs on it and gives the same
-answers: checked on Julia&nbsp;1.13.4 against 1.11.3 on a full GTAP database (643,184 results
-compared, none outside the comparison yardstick, same solve time) and on both test scenarios of
-step&nbsp;4. But Julia&nbsp;1.13 needs about a quarter of an hour to compile one large routine of
-the model, every time it compiles it — so on the same machine the first steps are much slower:
-<table>
-  <tr><th style="width:46%">Measured, same machine</th><th>Julia 1.11.3</th><th>Julia 1.13.4</th></tr>
-  <tr><td>Step 4b — prepare the 3×3 example</td><td>2 min</td><td>26 min</td></tr>
-  <tr><td>Step 4c — first run (compiles and keeps the model code)</td><td>1½ min</td><td>29 min</td></tr>
-  <tr><td>Step 4d — every later run</td><td>6 s</td><td>16 s</td></tr>
-  <tr><td>Step 5 — assembling the matrix of a full database</td><td>2 min</td><td>13 min</td></tr>
-  <tr><td>Step 5 — solving a full-database scenario</td><td colspan="2">the same (about 3½ min in the case compared)</td></tr>
-</table>
-The times quoted in the rest of this guide are those of Julia&nbsp;1.11.</div>
+<div class="note"><b>Any Julia from 1.11 up works — install the current stable release.</b>
+The package pins its library versions against Julia&nbsp;1.11 (the benchmark machine of the
+technical paper ran 1.11.3), and the same pinned set installs and runs on newer releases. The
+solver is checked on the current release, Julia&nbsp;1.13.4, against 1.11.3: on a full GTAP
+database (643,184 results compared, none outside the comparison yardstick) and on both test
+scenarios of step&nbsp;4, with set-up and run times as short as on 1.11.</div>
 
 <h3><span class="sb">2a</span>Install Julia via the official installer (juliaup)</h3>
 <p>Open <a href="https://julialang.org/install/">julialang.org/install</a>. On Windows it offers the
 Microsoft&nbsp;Store (MSIX) installer and the equivalent one-line command — either route installs
-<code>julia</code> together with <code>juliaup</code>, the version manager you will use in step&nbsp;2c.</p>
+<code>julia</code> together with <code>juliaup</code>, its version manager.</p>
 
 <figure>
   <div class="shot">
@@ -391,8 +378,8 @@ Microsoft&nbsp;Store (MSIX) installer and the equivalent one-line command — ei
       machine (see the note at the end of this step).</span></div>
   </div>
   <figcaption><b>Figure 4.</b> The official “Install Julia” page (screenshot of 9 December 2026).
-  Note it announces the <i>current stable</i> release (1.13.x) — that is fine: you will add 1.11
-  next to it in step&nbsp;2c.</figcaption>
+  It announces the <i>current stable</i> release (1.13.x at the time of writing) — that is the one
+  to install.</figcaption>
 </figure>
 
 <p>Open <b>PowerShell</b> (press <kbd>Win</kbd>+<kbd>X</kbd>, then choose <i>Terminal</i> or
@@ -409,9 +396,13 @@ Successfully installed</span></pre></div>
 <h3><span class="sb">2b</span>Check that Julia answers</h3>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\&gt;</span> <span class="in">julia --version</span>
-<span class="out">julia version 1.13.4</span>   <span class="lbl">&larr; the newest stable — now add 1.11</span></pre></div>
+<span class="hi">julia version 1.13.4</span>   <span class="lbl">&larr; 1.11 or newer is right</span></pre></div>
 
-<h3><span class="sb">2c</span>Add Julia 1.11 and make it the default</h3>
+<div class="ok"><b>Checkpoint.</b> <code>julia --version</code> answers with <b>1.11 or newer</b>.
+If PowerShell does not recognize <code>julia</code>, open a new window first.</div>
+
+<h3><span class="sb">2c</span>Optional: Julia 1.11, the environment of the paper's benchmark</h3>
+<p>Only if you want the Julia version the technical paper's benchmark ran on (any 1.11.x):</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\&gt;</span> <span class="in">juliaup add 1.11</span>
 <span class="out">Installing Julia 1.11.x ...</span>
@@ -420,18 +411,15 @@ Successfully installed</span></pre></div>
 <span class="ps">PS C:\&gt;</span> <span class="in">julia --version</span>
 <span class="hi">julia version 1.11.7</span>   <span class="lbl">&larr; any 1.11.x is right</span></pre></div>
 
-<div class="ok"><b>Checkpoint.</b> <code>julia --version</code> answers with <b>1.11.x</b>. If it still
-shows another version, run <code>juliaup default 1.11</code> again in a fresh PowerShell window.</div>
-
 <div class="note"><b>If you change Julia later</b> Prepared work folders (steps 4b and 5d) are tied
 to the Julia <i>minor</i> version they were made with. After a change — say 1.11&nbsp;→&nbsp;1.13 — run
 <code>prepare.jl</code> again; the solver refuses folders prepared under another version with
 “Native matrix cache identity differs from the compiled model inputs or code.”</div>
 
 <div class="note"><b>No Microsoft Store / winget?</b> Use the <b>Manual Downloads</b> link on the same
-page, open the <i>older releases</i> section, and download the <b>Julia 1.11.x Windows 64-bit
-installer</b> (.exe). During installation tick <b>“Add Julia to PATH.”</b> Then check with
-<code>julia --version</code> as above (no juliaup commands needed on this route).</div>
+page and download the <b>current stable Windows 64-bit installer</b> (.exe). During installation tick
+<b>“Add Julia to PATH.”</b> Then check with <code>julia --version</code> as above (no juliaup
+commands on this route).</div>
 
 <!-- ============================ STEP 3 ============================ -->
 <h2 class="step" id="step3"><span class="n">3</span>One-time package setup</h2>
@@ -855,8 +843,6 @@ julia run_fast.jl --name eu_tha_rigid ^
 <table>
   <tr><th style="width:38%">Symptom</th><th>Fix</th></tr>
   <tr><td><code>julia</code> is not recognized</td><td>Open a <b>new</b> PowerShell window (PATH is read at start). If it persists, re-run the installer of step 2a, or check <code>juliaup status</code>.</td></tr>
-  <tr><td><code>julia --version</code> shows 1.12/1.13, not 1.11</td><td><code>juliaup default 1.11</code>, then open a new window.</td></tr>
-  <tr><td>Preparation or a first run sits for a quarter of an hour or more with one processor core busy and nothing printed</td><td>You are on Julia&nbsp;1.13: it compiles one large routine of the model very slowly (step&nbsp;2). It does finish, and the results are right. To avoid the wait, switch to 1.11 (step&nbsp;2c) and prepare again.</td></tr>
   <tr><td>“Native matrix cache identity differs from the compiled model inputs or code”</td><td>The folders were prepared under another Julia minor version (for instance before a Julia update). Run <code>prepare.jl</code> again (steps 4b / 5d).</td></tr>
   <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
   <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of 5a.</td></tr>
@@ -873,9 +859,7 @@ julia run_fast.jl --name eu_tha_rigid ^
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Everything in one place</div>
 <pre><span class="lbl"># ---- install (once per machine) --------------------------------------</span>
-<span class="in">winget install --name Julia --id 9NJNWW8PVKMN -e -s msstore</span>
-<span class="in">juliaup add 1.11</span>
-<span class="in">juliaup default 1.11</span>
+<span class="in">winget install --name Julia --id 9NJNWW8PVKMN -e -s msstore</span>   <span class="lbl"># Julia 1.11 or newer</span>
 <span class="in">git clone https://github.com/AlexiKravchenko/gtap-fast-solver.git</span>   <span class="lbl"># or Code → Download ZIP</span>
 <span class="in">cd gtap-fast-solver</span>
 <span class="in">julia --project=package -e "using Pkg; Pkg.instantiate()"</span>

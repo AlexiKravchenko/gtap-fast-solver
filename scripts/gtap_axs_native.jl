@@ -4,6 +4,7 @@ using SparseArrays
 using ..GTAPAXSReader
 using ..GTAPAXTNative
 using ..GTAPGeneratedCode: generated_function  # (change 10)
+using ..GTAPGeneratedCode: block_parts, statements_in_use, in_order  # (change 11)
 
 const XR = GTAPAXSReader
 const AN = GTAPAXTNative
@@ -240,6 +241,14 @@ function compile_axs_static_pass(state::AN.AXTNativeState, sti, axs_path)
             column_offset,
         ))
     end
+    # One function of all the blocks takes Julia 1.13 a quarter of an hour to compile: the blocks are cut  # (change 11)
+    # into parts, each part becomes a function with the names its blocks read, and the runner calls the  # (change 11)
+    # parts in order (gtap_generated_code.jl).  Same statements, same order: the values and their  # (change 11)
+    # sequence are those of the one function.  The lines between the marks are the one function's own.  # (change 11)
+    all_setup, all_blocks, part_runs = setup, blocks, Function[]  # (change 11)
+    for part in block_parts(length(all_blocks))  # (change 11)
+    blocks = all_blocks[part]  # (change 11)
+    setup = statements_in_use(all_setup, blocks)  # (change 11)
     body = quote
         $(setup...)
         local Tv = eltype(output_values)
@@ -252,6 +261,9 @@ function compile_axs_static_pass(state::AN.AXTNativeState, sti, axs_path)
         @__MODULE__,
         :((coefficients, column_mapping, row_indices, column_indices, output_values, emitter) -> $body),
     )
+    push!(part_runs, runner)  # (change 11)
+    end  # (change 11)
+    runner = in_order(part_runs)  # (change 11)
     return CompiledAXSStaticPass(
         runner,
         row_count,

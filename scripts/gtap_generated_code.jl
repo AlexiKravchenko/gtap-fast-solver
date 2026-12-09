@@ -136,9 +136,13 @@ function write_form(io, code)
     return nothing
 end
 
+# "form 3" since change 11 (10 December 2026).  A kept package is rebuilt whole whenever the solver changes, and
+# the packages kept before change 11 hold the static matrix blocks as one function, which Julia 1.13 takes a
+# quarter of an hour to compile.  The new form number gives every piece of code a new hash, so those packages are
+# never asked for again (they can be deleted) and the code is kept afresh, in the first run, in about a minute.
 function hash_of(origin::Module, plain)
     io = IOBuffer()
-    write(io, "GTAP generated code, form 2\n", string(VERSION), "\n", join(fullname(origin), '.'), "\n")
+    write(io, "GTAP generated code, form 3\n", string(VERSION), "\n", join(fullname(origin), '.'), "\n")
     write_form(io, plain)
     return bytes2hex(sha256(take!(io)))[1:32]
 end
@@ -280,6 +284,68 @@ function generated_function(origin::Module, code)
         end
         FUNCTIONS[hash] = made
         return made
+    end
+end
+
+# --- one long piece of code as several functions (change 11, 10 December 2026) ----------------------------------
+
+# The time Julia's compiler (LLVM) takes for one function grows much faster than the function's length, and how
+# much faster depends on the version: the static matrix blocks of the standard GTAP model written as one function
+# (495 blocks, 150,000 lines of intermediate code) took Julia 1.13 fourteen to sixteen minutes; the same blocks as
+# sixteen functions of 32 blocks take it five seconds.  A generator that writes a long list of independent blocks
+# therefore cuts the list into parts, makes one function of each part and calls them in the order of the list:
+# the same statements run in the same order, so the result is the same.
+#
+# GTAP_NATIVE_BLOCKS_PER_FUNCTION in the environment sets the number of blocks in a part (32 unless given).
+function blocks_per_function()
+    value = parse(Int, get(ENV, "GTAP_NATIVE_BLOCKS_PER_FUNCTION", "32"))
+    value > 0 || error("GTAP_NATIVE_BLOCKS_PER_FUNCTION must be positive")
+    return value
+end
+
+"""
+    block_parts(count)
+
+The ranges that cut a list of `count` blocks into parts of `blocks_per_function()` blocks, in order.
+"""
+function block_parts(count::Integer)
+    step = blocks_per_function()
+    return [first:min(first + step - 1, count) for first in 1:step:count]
+end
+
+function names_in!(found::Set{Symbol}, code)
+    if code isa Symbol
+        push!(found, code)
+    elseif code isa Expr
+        foreach(argument -> names_in!(found, argument), code.args)
+    end
+    return found
+end
+
+"""
+    statements_in_use(setup, blocks)
+
+Those of the statements `local name = ...` in `setup` whose name occurs in `blocks`: a part of a long list of
+blocks needs only the names its own blocks read.
+"""
+function statements_in_use(setup::Vector{Expr}, blocks::Vector{Expr})
+    used = Set{Symbol}()
+    foreach(block -> names_in!(used, block), blocks)
+    return Expr[statement for statement in setup if statement.args[1].args[1] in used]
+end
+
+"""
+    in_order(functions)
+
+One function that calls each of `functions` with its own arguments, in order, and returns nothing.  The calls go
+through `invokelatest`, as every call of a generated function does.
+"""
+function in_order(functions::Vector{Function})
+    return function (arguments...)
+        for part in functions
+            Base.invokelatest(part, arguments...)
+        end
+        return nothing
     end
 end
 

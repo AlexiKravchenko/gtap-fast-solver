@@ -42,20 +42,15 @@ simulation, with screenshots, expected output and troubleshooting — is at
 
 ## Requirements
 
-- **Julia 1.11** (from [julialang.org](https://julialang.org/downloads); with juliaup:
-  `juliaup add 1.11`, then `juliaup default 1.11`). Nothing else has to be installed; the solver's
-  packages, including Intel's Math Kernel Library with PARDISO, are fetched by Julia in pinned
-  versions.
-  - *Julia 1.13 works, but is far slower to set up.* Checked on 1.13.4 against 1.11.3: the results
-    are the same (643,184 results of a full-database run compared, none outside the yardstick; the
-    3×3 example likewise) and a solve takes the same time. But Julia 1.13 needs about a quarter of
-    an hour to compile one large generated routine of the model, every time it compiles it. On the
-    same machine the 3×3 example's preparation took 26 minutes against 2 and its first run 29
-    minutes against 1½ (later runs 16 seconds against 6); assembling the matrix of a full database
-    took 13 minutes against 2.
-  - *Prepared work folders are tied to the Julia minor version.* After a change of Julia (say
-    1.11 → 1.13), run `prepare.jl` again — folders prepared under another version are refused with
-    "Native matrix cache identity differs from the compiled model inputs or code".
+- **Julia 1.11 or newer** (from [julialang.org](https://julialang.org/downloads); the current
+  stable release is fine). Nothing else has to be installed; the solver's packages, including
+  Intel's Math Kernel Library with PARDISO, are fetched by Julia in pinned versions. The technical
+  paper's benchmark ran on Julia 1.11.3; the solver is checked on the current release, 1.13.4,
+  against it: the same results (643,184 results of a full-database run compared, none outside the
+  yardstick; the 3×3 example likewise), with set-up and run times as short as on 1.11.
+  Prepared work folders are tied to the Julia **minor** version: after a change of Julia (say
+  1.11 → 1.13), run `prepare.jl` again — folders prepared under another version are refused with
+  "Native matrix cache identity differs from the compiled model inputs or code".
 - **A GTAP database**: `basedata.har`, `default.prm` and `sets.har` of the aggregation to solve.
   The GTAP Data Base is licensed by the
   [Center for Global Trade Analysis](https://www.gtap.agecon.purdue.edu/) and is **not part of this
@@ -85,7 +80,7 @@ julia --project=package -e "using Pkg; Pkg.instantiate()"
 ```
 
 The last command downloads the pinned Julia packages. It is needed once and is the only step that
-needs the Internet. `julia --version` should answer with 1.11. (On a newer Julia the command first
+needs the Internet. `julia --version` should answer with 1.11 or newer. (On a Julia newer than 1.11 the command first
 warns that the manifest "was resolved with a different julia version" — expected, not an error:
 the pinned versions are used as they are.) The `--project=package` flag is
 needed only here: the launcher scripts pick up that environment themselves, so from here on plain

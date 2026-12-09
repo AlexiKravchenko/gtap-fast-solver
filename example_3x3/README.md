@@ -22,7 +22,7 @@ The experiments are described in GTAP's "Hands-on Document to Introduce GEMPACK,
 
 ## Run it
 
-From the repository root, with Julia 1.11 installed and `Pkg.instantiate()` done (see the main
+From the repository root, with Julia 1.11 or newer installed and `Pkg.instantiate()` done (see the main
 README). Point the solver at this folder and at a work folder of its own with a settings file —
 copy `paths.example.toml` to, say, `paths_3x3.toml`:
 
@@ -42,9 +42,7 @@ julia run_fast.jl --name unieussa --scenario example_3x3\unieussa.cmf --scope ex
 On this model the matrix has 734 unknowns, so everything is quick: the preparation takes about two
 minutes (nearly all of it Julia compiling the solver on first use, once), the first run compiles the
 model's generated code in half a minute, and after that a run is about six seconds, one to two of
-them the solve. These are times on Julia 1.11. Julia 1.13 gives the same results, but compiles one
-large routine of the model very slowly: there the preparation took 26 minutes and the first run 29,
-and later runs about 16 seconds (see Requirements in the main README).
+them the solve.
 
 What the runs give (1995 data — textbook answers, not current analysis):
 
