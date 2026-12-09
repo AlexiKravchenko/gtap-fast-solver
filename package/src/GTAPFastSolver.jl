@@ -42,7 +42,9 @@ end
 # The entry point of a run: the scripts' own batch runner.
 function run_batch(args=ARGS)
     legacy_names!()
-    return batch_main(args)
+    # legacy_names! defines Main bindings at run time; the call must enter the world where they
+    # exist, or Julia 1.12+ warns on every access and a future release will refuse it.
+    return Base.invokelatest(batch_main, args)
 end
 
 include("precompile.jl")

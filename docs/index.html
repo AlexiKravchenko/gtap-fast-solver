@@ -127,7 +127,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia 1.11 only</b> — no GEMPACK</span>
-    <span class="chip">Guide date: <b>9 December 2026</b></span>
+    <span class="chip">Guide date: <b>10 December 2026</b></span>
   </div>
 </header>
 
@@ -224,7 +224,7 @@ machine.</figcaption>
 <table>
   <tr><th style="width:26%">Requirement</th><th>Test scenario (steps 1–4)</th><th>Full GTAP 12b simulation (step 5)</th></tr>
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
-  <tr><td>Julia</td><td colspan="2">Julia <b>1.11</b> — installed in step 2; no other software is needed (no GEMPACK, no Python, no R)</td></tr>
+  <tr><td>Julia</td><td colspan="2">Julia <b>1.11</b> — installed in step 2; no other software is needed (no GEMPACK, no Python, no R). Julia&nbsp;1.13 gives the same results but is far slower to set up (see step&nbsp;2)</td></tr>
   <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time</td></tr>
   <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 18 GB)</td></tr>
   <tr><td>Internet</td><td colspan="2">Once, in step 3, to download the pinned Julia packages</td></tr>
@@ -347,10 +347,25 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 <h2 class="step" id="step2"><span class="n">2</span>Install Julia 1.11</h2>
 <p class="steptime">⏱ about 5 minutes &nbsp;·&nbsp; one installer + two commands</p>
 
-<div class="warn"><b>The solver needs Julia 1.11 — not the newest version.</b>
+<div class="warn"><b>Install Julia 1.11 — not the newest version.</b>
 The package pins its library versions against Julia&nbsp;1.11 (the environment on the benchmark
 machine is 1.11.3). The current stable release is 1.13, so after installing you will add the
 1.11 channel with two short commands (step&nbsp;2c). Any 1.11.x works.</div>
+
+<div class="note"><b>What happens on Julia 1.13</b> The solver runs on it and gives the same
+answers: checked on Julia&nbsp;1.13.4 against 1.11.3 on a full GTAP database (643,184 results
+compared, none outside the comparison yardstick, same solve time) and on both test scenarios of
+step&nbsp;4. But Julia&nbsp;1.13 needs about a quarter of an hour to compile one large routine of
+the model, every time it compiles it — so on the same machine the first steps are much slower:
+<table>
+  <tr><th style="width:46%">Measured, same machine</th><th>Julia 1.11.3</th><th>Julia 1.13.4</th></tr>
+  <tr><td>Step 4b — prepare the 3×3 example</td><td>2 min</td><td>26 min</td></tr>
+  <tr><td>Step 4c — first run (compiles and keeps the model code)</td><td>1½ min</td><td>29 min</td></tr>
+  <tr><td>Step 4d — every later run</td><td>6 s</td><td>16 s</td></tr>
+  <tr><td>Step 5 — assembling the matrix of a full database</td><td>2 min</td><td>13 min</td></tr>
+  <tr><td>Step 5 — solving a full-database scenario</td><td colspan="2">the same (about 3½ min in the case compared)</td></tr>
+</table>
+The times quoted in the rest of this guide are those of Julia&nbsp;1.11.</div>
 
 <h3><span class="sb">2a</span>Install Julia via the official installer (juliaup)</h3>
 <p>Open <a href="https://julialang.org/install/">julialang.org/install</a>. On Windows it offers the
@@ -408,6 +423,11 @@ Successfully installed</span></pre></div>
 <div class="ok"><b>Checkpoint.</b> <code>julia --version</code> answers with <b>1.11.x</b>. If it still
 shows another version, run <code>juliaup default 1.11</code> again in a fresh PowerShell window.</div>
 
+<div class="note"><b>If you change Julia later</b> Prepared work folders (steps 4b and 5d) are tied
+to the Julia <i>minor</i> version they were made with. After a change — say 1.11&nbsp;→&nbsp;1.13 — run
+<code>prepare.jl</code> again; the solver refuses folders prepared under another version with
+“Native matrix cache identity differs from the compiled model inputs or code.”</div>
+
 <div class="note"><b>No Microsoft Store / winget?</b> Use the <b>Manual Downloads</b> link on the same
 page, open the <i>older releases</i> section, and download the <b>Julia 1.11.x Windows 64-bit
 installer</b> (.exe). During installation tick <b>“Add Julia to PATH.”</b> Then check with
@@ -433,6 +453,8 @@ Precompiling project...</span></pre></div>
   <li>The <code>--project=package</code> flag is needed <b>only here</b>. The launcher scripts pick up
       this environment by themselves — from here on you type plain <code>julia run_fast.jl …</code>.</li>
   <li>Run it once per machine. Nothing else is downloaded afterwards.</li>
+  <li>On a Julia newer than 1.11 it first warns that the manifest “was resolved with a different
+      julia version” — expected, not an error: the pinned versions are used as they are.</li>
 </ul>
 
 <div class="note"><b>If it ends with an MKL/Pardiso complaint</b> Run
@@ -834,6 +856,8 @@ julia run_fast.jl --name eu_tha_rigid ^
   <tr><th style="width:38%">Symptom</th><th>Fix</th></tr>
   <tr><td><code>julia</code> is not recognized</td><td>Open a <b>new</b> PowerShell window (PATH is read at start). If it persists, re-run the installer of step 2a, or check <code>juliaup status</code>.</td></tr>
   <tr><td><code>julia --version</code> shows 1.12/1.13, not 1.11</td><td><code>juliaup default 1.11</code>, then open a new window.</td></tr>
+  <tr><td>Preparation or a first run sits for a quarter of an hour or more with one processor core busy and nothing printed</td><td>You are on Julia&nbsp;1.13: it compiles one large routine of the model very slowly (step&nbsp;2). It does finish, and the results are right. To avoid the wait, switch to 1.11 (step&nbsp;2c) and prepare again.</td></tr>
+  <tr><td>“Native matrix cache identity differs from the compiled model inputs or code”</td><td>The folders were prepared under another Julia minor version (for instance before a Julia update). Run <code>prepare.jl</code> again (steps 4b / 5d).</td></tr>
   <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
   <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of 5a.</td></tr>
   <tr><td>Run stops with the memory guard (free commit below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>.</td></tr>
