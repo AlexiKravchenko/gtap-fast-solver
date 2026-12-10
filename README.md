@@ -8,7 +8,7 @@ database; that factor then preconditions an iterative linear solver (flexible GM
 step, for every scenario and for other closures. Nothing is factorized during a run.
 
 On the full GTAP 12b Data Base (163 regions, 65 sectors), a scenario solves in **about three
-minutes** after a one-time preparation of about 11 minutes. GEMPACK with Gragg's method takes 17 to
+minutes** after a one-time preparation of about 10 minutes. GEMPACK with Gragg's method takes 17 to
 73 minutes for the same cases on the same machine, depending on its setting. All compared results
 (643,184 per case) agree with a finer reference solution within a common yardstick (defined under
 [Compare two runs](#compare-two-runs) below). The accompanying technical paper documents the method,
@@ -47,7 +47,8 @@ simulation, with screenshots, expected output and troubleshooting — is at
   Intel's Math Kernel Library with PARDISO, are fetched by Julia in pinned versions. The technical
   paper's benchmark ran on Julia 1.11.3; the solver is checked on the current release, 1.13.4,
   against it: the same results (643,184 results of a full-database run compared, none outside the
-  yardstick; the 3×3 example likewise), with set-up and run times as short as on 1.11.
+  yardstick; the 3×3 example likewise), with set-up as short as on 1.11 and run times the same
+  within 3 per cent.
   Prepared work folders are tied to the Julia **minor** version: after a change of Julia (say
   1.11 → 1.13), run `prepare.jl` again — folders prepared under another version are refused with
   "Native matrix cache identity differs from the compiled model inputs or code".
@@ -125,7 +126,7 @@ julia prepare.jl standard --scope scenarios\scope_standard.cmf
 ```
 
 This assembles the matrix of the database under the standard closure and factorizes it: about
-11 minutes and 18 GB of disk for GTAP 12b. It is done once per database; nothing prepared is ever
+10 minutes and 18 GB of disk for GTAP 12b. It is done once per database; nothing prepared is ever
 overwritten. For a closure with swaps, prepare its assembled matrix once as well:
 
 ```powershell

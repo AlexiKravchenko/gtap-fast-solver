@@ -16,6 +16,16 @@ common-shock-path check, and `exp_adaptive_10x10.csv` for the comparison with th
 Runge-Kutta methods of GEMPACK 12.2 on the 10-sector, 10-region aggregation (matched and
 full output sets, pass counts, exception counts and largest gaps).
 
+Four tables are of a later round, in which the solver was run again with Julia 1.13.4 and
+the code of this repository (the benchmark itself was made with Julia 1.11.3 and is
+unchanged): `exp_julia113_check.csv` (the EU-Thailand case timed again, three runs at each
+setting with the two report files of `--integrated-reports on`, as the benchmark's runs
+were made, and three without, the launcher's default), `exp_default_runs.csv` (the 36 runs
+of the six cases at the launcher's defaults), `exp_repeat.csv` (largest differences between
+two runs of one setting, and between runs under the two versions of Julia) and
+`exp_preparation_times.csv` (the preparation of the databases and closures as timed; the
+paper writes these times out in words).
+
 ## adaptive_10x10\
 
 Scripts and configurations of the aggregated adaptive-methods experiment:

@@ -7,7 +7,8 @@
 # than a floor AND by more than 2 per cent of the larger of the two.  The floor is 0.01 for percentage changes,
 # 1.0 for results in USD million (EV, its decomposition, the trade balances) and 0.000001 for changes in ratios.
 # Two runs of the same setting already differ in the last digits (the linear solves stop at a tolerance and the
-# threads add in a different order): about 0.0001 of a percentage point and USD 0.006 million.
+# threads add in a different order): up to 0.0006 of a percentage point and USD 0.03 million in the runs of the
+# technical paper.
 #
 # Typical use: run a new kind of scenario at both settings and compare the two.  If nothing is outside, the fast
 # setting is enough for scenarios of that kind.

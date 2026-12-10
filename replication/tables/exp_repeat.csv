@@ -1,0 +1,9 @@
+between,results,pairs_of_runs,results_outside,largest_difference,in,variable,element
+two runs of one setting,percentage change,28,0,0.0005813179062652551,"eu_tha_rigid, fast, runs 1 and 3",peb,natlres|oil|pan
+two runs of one setting,"EV and trade balance, USD million",28,0,0.026367735558816996,"eu_tha_rigid, fast, runs 1 and 2",del_tbal,ecu
+two runs of one setting,"welfare decomposition, USD million",28,0,0.004436895201809454,"eu_tha_rigid, fast, runs 1 and 2",cnttotr,ecu
+two runs of one setting,change in a ratio,28,0,7.279197352267181e-9,"eu_tha_rigid, fast, runs 1 and 3",del_indtaxr,ecu
+Julia 1.13.4 and 1.11.3,percentage change,4,0,0.0010352506394901706,"eu_tha_k200, reference, level path: 1.13.4 and 1.11.3",qxw,gas|ecu
+Julia 1.13.4 and 1.11.3,"EV and trade balance, USD million",4,0,0.036263428663439345,"eu_tha_standard, fast: 1.13.4 and 1.11.3",del_tbal,ecu
+Julia 1.13.4 and 1.11.3,"welfare decomposition, USD million",4,0,0.00567376261061403,"eu_tha_standard, fast: 1.13.4 and 1.11.3",cnttotr,ecu
+Julia 1.13.4 and 1.11.3,change in a ratio,4,0,9.591827962408978e-9,"eu_tha_standard, fast: 1.13.4 and 1.11.3",del_indtaxr,ecu

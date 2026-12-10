@@ -211,7 +211,7 @@ compiled standard model ships with the package, so <b>no GEMPACK installation is
 
   <text class="tt" x="864" y="62" text-anchor="middle">Full simulation</text>
   <text class="ss" x="864" y="80" text-anchor="middle">GTAP 12b, 163×65</text>
-  <text class="tc" x="864" y="100" text-anchor="middle">prepare ~11 min once,</text>
+  <text class="tc" x="864" y="100" text-anchor="middle">prepare ~10 min once,</text>
   <text class="tc" x="864" y="113" text-anchor="middle">then ~3 min / scenario</text>
 </svg>
 </div>
@@ -352,7 +352,8 @@ The package pins its library versions against Julia&nbsp;1.11 (the benchmark mac
 technical paper ran 1.11.3), and the same pinned set installs and runs on newer releases. The
 solver is checked on the current release, Julia&nbsp;1.13.4, against 1.11.3: on a full GTAP
 database (643,184 results compared, none outside the comparison yardstick) and on both test
-scenarios of step&nbsp;4, with set-up and run times as short as on 1.11.</div>
+scenarios of step&nbsp;4. Set-up is as short as on 1.11 and run times are the same within 3 per cent;
+the times quoted in this guide were measured on 1.13.4.</div>
 
 <h3><span class="sb">2a</span>Install Julia via the official installer (juliaup)</h3>
 <p>Open <a href="https://julialang.org/install/">julialang.org/install</a>. On Windows it offers the
@@ -496,7 +497,7 @@ seconds, so it proves your installation before you commit to the full database. 
   <text class="t1" x="358" y="110" text-anchor="middle">once per database</text>
   <text class="t2" x="358" y="128" text-anchor="middle">assembles the matrix,</text>
   <text class="t2" x="358" y="143" text-anchor="middle">factorizes it ONCE</text>
-  <text class="tm" x="358" y="160" text-anchor="middle">3×3: ~2 min · 12b: ~11 min</text>
+  <text class="tm" x="358" y="160" text-anchor="middle">3×3: ~1½ min · 12b: ~10 min</text>
 
   <!-- run -->
   <rect class="opbx" x="516" y="62" width="180" height="104" rx="12"/>
@@ -504,7 +505,7 @@ seconds, so it proves your installation before you commit to the full database. 
   <text class="t1" x="606" y="110" text-anchor="middle">per scenario</text>
   <text class="t2" x="606" y="128" text-anchor="middle">+ scenario file with the</text>
   <text class="t2" x="606" y="143" text-anchor="middle">real shock values</text>
-  <text class="tm" x="606" y="160" text-anchor="middle">3×3: ~6 s · 12b: ~3 min</text>
+  <text class="tm" x="606" y="160" text-anchor="middle">3×3: ~8 s · 12b: ~3 min</text>
 
   <!-- results -->
   <rect class="otbx" x="764" y="20" width="188" height="86" rx="9"/>
@@ -547,25 +548,25 @@ are. A relative path (like <code>example_3x3</code>) is taken from the folder of
 if the launcher reports it cannot find <code>basedata.har</code>, give the full path instead, e.g.
 <code>'C:\gtap-fast-solver\example_3x3'</code>.</div>
 
-<h3><span class="sb">4b</span>Prepare the example database (~2 minutes, once)</h3>
+<h3><span class="sb">4b</span>Prepare the example database (~1½ minutes, once)</h3>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
 <span class="out">power throttling switched off for julia.exe 26636: true
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- <mark>"assemble_exit": 0</mark>, "assemble_seconds": 118.0, "matrix_complete": true,
- "factor_precision": "single", <mark>"factor_exit": 0</mark>, "factor_seconds": 10.7,
+ <mark>"assemble_exit": 0</mark>, "assemble_seconds": 81.1, "matrix_complete": true,
+ "factor_precision": "single", <mark>"factor_exit": 0</mark>, "factor_seconds": 6.7,
  <mark>"factor_complete": true</mark>}</span></pre></div>
 
 <div class="leg">
   <div><span class="b" style="background:#b88700">⬚</span><span>The dashed-outlined fields are the ones to check:
   <code>assemble_exit: 0</code>, <code>factor_exit: 0</code> and <code>factor_complete: true</code>
-  mean the preparation succeeded. (Output above is from an actual run on a 64&nbsp;GB laptop, 9 December
+  mean the preparation succeeded. (Output above is from an actual run on a 64&nbsp;GB laptop, 10 December
   2026, with paths adapted to this guide's folder names; your timings will differ.)</span></div>
 </div>
 
-<p>Nearly all of the ~2 minutes is Julia compiling the solver on first use — it is kept, so you pay
+<p>Nearly all of the ~1½ minutes is Julia compiling the solver on first use — it is kept, so you pay
 it once. On this tiny model the matrix itself has only 734 unknowns.</p>
 
 <h3><span class="sb">4c</span>Run the first experiment — a 10% tariff cut</h3>
@@ -575,19 +576,19 @@ import tariff on food from SSA into the EU”</i> — a single line:
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out">kept code: 17 new functions, 0 further methods for code kept earlier, 31.5 s in all
+<span class="out">kept code: 32 new functions, 0 further methods for code kept earlier, 22.8 s in all
 {"name": "tmsfse", "setting": "accurate", "shock_path": "geometric",
  "acceleration": "off", "factor_precision": "single", <mark>"exit": 0</mark>,
- "process_seconds": 48.9, <mark>"solve_seconds": 1.2</mark>,
+ "process_seconds": 40.8, <mark>"solve_seconds": 0.8</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
- "start": "package", "keep_seconds": 34.8, "model": "built-in"}</span></pre></div>
+ "start": "package", "keep_seconds": 25.3, "model": "built-in"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> — the run succeeded; results are in the folder named on the
       <code>"results"</code> line.</li>
-  <li>The <b>first run compiles the model's generated code</b> (the <code>kept code … 31.5 s</code>
-      line) and keeps it. Every later run of this model skips that: about <b>6 seconds</b> per run,
-      of which the solve itself is 1–2 seconds.</li>
+  <li>The <b>first run compiles the model's generated code</b> (the <code>kept code … 22.8 s</code>
+      line) and keeps it. Every later run of this model skips that: about <b>8 seconds</b> from the
+      command to the prompt, of which the solve itself is under a second.</li>
 </ul>
 
 <h3><span class="sb">4d</span>Run the second experiment</h3>
@@ -597,7 +598,7 @@ removed).</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name unieussa --scenario example_3x3\unieussa.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out">{"name": "unieussa", ... <mark>"exit": 0</mark>, "process_seconds": 6.2, <mark>"solve_seconds": 1.4</mark>, ...}</span></pre></div>
+<span class="out">{"name": "unieussa", ... <mark>"exit": 0</mark>, "process_seconds": 3.9, <mark>"solve_seconds": 0.8</mark>, ...}</span></pre></div>
 
 <h3><span class="sb">4e</span>Look at the results</h3>
 <pre class="tree"><span class="d">C:\gtap33_work\</span>
@@ -627,7 +628,7 @@ settings are judged by), then compare result by result:</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse_ref --setting reference --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out">{"name": "tmsfse_ref", "setting": "reference", ... <mark>"exit": 0</mark>, "solve_seconds": 2.1, ...}</span>
+<span class="out">{"name": "tmsfse_ref", "setting": "reference", ... <mark>"exit": 0</mark>, "solve_seconds": 1.2, ...}</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_work\runs\tmsfse_ref</span>
 <span class="out">results                             cells  outside_yardstick  largest_gap     ...
 all                                 716    <mark>0</mark>                  6.7e-5          ...
@@ -649,7 +650,7 @@ database.</div>
 
 <!-- ============================ STEP 5 ============================ -->
 <h2 class="step" id="step5"><span class="n">5</span>Run the fully disaggregated simulation — GTAP 12b, 163 regions × 65 sectors</h2>
-<p class="steptime">⏱ one-time preparation ~11 min · then ~3 min per scenario &nbsp;·&nbsp; needs the licensed GTAP Data Base and 64 GB RAM</p>
+<p class="steptime">⏱ one-time preparation ~10 min · then ~3 min per scenario &nbsp;·&nbsp; needs the licensed GTAP Data Base and 64 GB RAM</p>
 
 <h3><span class="sb">5a</span>Get the database files</h3>
 <p>You need three files of the <b>full (unaggregated) GTAP 12b Data Base</b>:
@@ -689,7 +690,7 @@ entries. This is the default settings file, so the full-database commands below 
 <pre><span class="in">database = 'C:\gtap\gtap12b'   </span><span class="lbl"># the folder of 5a</span>
 <span class="in">work     = 'D:\gtap_work'      </span><span class="lbl"># 25 GB free, fast local disk</span></pre></div>
 
-<h3><span class="sb">5d</span>Prepare the database — once, ~11 minutes</h3>
+<h3><span class="sb">5d</span>Prepare the database — once, ~10 minutes</h3>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>
@@ -701,7 +702,7 @@ entries. This is the default settings file, so the full-database commands below 
  <mark>"factor_complete": true</mark>}</span></pre></div>
 
 <p>What happens: the model's matrix for the full database (51.8 million values) is assembled and
-<b>factorized once</b> — about 11 minutes and 18 GB of disk in all. This is the one-time cost that
+<b>factorized once</b> — about 10 minutes and 18 GB of disk in all. This is the one-time cost that
 makes every later run fast; it is never repeated for this database (nothing prepared is ever
 overwritten). Check the same three fields as in step 4b.</p>
 
@@ -711,12 +712,12 @@ first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>
-<span class="out">kept code: 17 new functions, ... s in all      <span class="lbl">&larr; first run of this database only (~1 min, kept)</span>
+<span class="out">kept code: 32 new functions, ... s in all      <span class="lbl">&larr; first run of this database only (~1 min, kept)</span>
 {"name": "eu_tha", "setting": "accurate", ... <mark>"exit": 0</mark>,
  "process_seconds": ..., "solve_seconds": ...,
  "results": "D:\\gtap_work\\runs\\eu_tha\\results", "model": "built-in"}</span></pre></div>
 
-<p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) a scenario takes <b>2.7–3.1
+<p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) a scenario takes <b>2.6–3.0
 minutes</b> at the default <code>accurate</code> setting — the first run of a database about a
 minute more, while the model's generated code is compiled and kept. The same cases take GEMPACK's
 Gragg method 17–73 minutes on the same machine, depending on its setting.</p>
@@ -871,7 +872,7 @@ julia run_fast.jl --name eu_tha_rigid ^
 <span class="in">julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_work\runs\tmsfse_ref</span>
 
 <span class="lbl"># ---- full GTAP 12b (paths.toml: database='C:\gtap\gtap12b', work='D:\gtap_work')</span>
-<span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>                      <span class="lbl"># once, ~11 min</span>
+<span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>                      <span class="lbl"># once, ~10 min</span>
 <span class="in">julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>   <span class="lbl"># ~3 min</span>
 <span class="in">julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>
 <span class="in">julia compare_runs.jl D:\gtap_work\runs\eu_tha D:\gtap_work\runs\eu_tha_ref</span></pre></div>

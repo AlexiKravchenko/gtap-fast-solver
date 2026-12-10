@@ -1,0 +1,6 @@
+job,clock_seconds,assemble_seconds,factor_seconds,other_load_cores,started
+prepare_12b_standard,594.9,117.3,474.4,2.48,2026-12-10 08:08:01
+prepare_12b_closure_eu_tha_rigid,115.0,113.5,,2.4,2026-12-10 08:17:56
+prepare_12b_closure_gbr_ind_rigid,113.7,112.4,,2.4,2026-12-10 08:19:51
+prepare_12b_closure_aus_ind_rigid,113.6,112.4,,2.11,2026-12-10 08:21:45
+us301_prepare,547.7,119.0,427.3,2.45,2026-12-10 12:21:50
