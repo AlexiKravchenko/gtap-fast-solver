@@ -402,18 +402,8 @@ Successfully installed</span></pre></div>
 <div class="ok"><b>Checkpoint.</b> <code>julia --version</code> answers with <b>1.11 or newer</b>.
 If PowerShell does not recognize <code>julia</code>, open a new window first.</div>
 
-<h3><span class="sb">2c</span>Optional: Julia 1.11, the environment of the paper's benchmark</h3>
-<p>Only if you want the Julia version the technical paper's benchmark ran on (any 1.11.x):</p>
-<div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
-<pre><span class="ps">PS C:\&gt;</span> <span class="in">juliaup add 1.11</span>
-<span class="out">Installing Julia 1.11.x ...</span>
-<span class="ps">PS C:\&gt;</span> <span class="in">juliaup default 1.11</span>
-<span class="out">Configured the default Julia version to be '1.11'.</span>
-<span class="ps">PS C:\&gt;</span> <span class="in">julia --version</span>
-<span class="hi">julia version 1.11.7</span>   <span class="lbl">&larr; any 1.11.x is right</span></pre></div>
-
 <div class="note"><b>If you change Julia later</b> Prepared work folders (steps 4b and 5d) are tied
-to the Julia <i>minor</i> version they were made with. After a change — say 1.11&nbsp;→&nbsp;1.13 — run
+to the Julia <i>minor</i> version they were made with. After a change — say 1.13&nbsp;→&nbsp;1.14 — run
 <code>prepare.jl</code> again; the solver refuses folders prepared under another version with
 “Native matrix cache identity differs from the compiled model inputs or code.”</div>
 

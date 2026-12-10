@@ -50,7 +50,7 @@ simulation, with screenshots, expected output and troubleshooting — is at
   yardstick; the 3×3 example likewise), with set-up as short as on 1.11 and run times the same
   within 3 per cent.
   Prepared work folders are tied to the Julia **minor** version: after a change of Julia (say
-  1.11 → 1.13), run `prepare.jl` again — folders prepared under another version are refused with
+  1.13 → 1.14), run `prepare.jl` again — folders prepared under another version are refused with
   "Native matrix cache identity differs from the compiled model inputs or code".
 - **A GTAP database**: `basedata.har`, `default.prm` and `sets.har` of the aggregation to solve.
   The GTAP Data Base is licensed by the
