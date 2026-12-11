@@ -1,0 +1,66 @@
+# Change log
+
+What each version of the solver added, and when. The version is the first line of the file `VERSION`;
+`julia run_fast.jl --version` prints it, and every run (`configuration.json`, the closing line of the
+launcher) and every preparation records the version that made it. Each version is a tag of the
+repository (`v1.2.0`, ...), so `git checkout v1.1.0` gives the solver as it was then.
+
+The numbers follow the usual rule: the third changes for corrections and documents, the second when
+something is added that leaves earlier use as it was, the first when earlier use has to change.
+Dates are those of the commit.
+
+## 1.2.0 — 11 December 2026
+
+Added
+- **A changed model needs no GEMPACK.** The solver condenses a model itself from `gtapv7.tab` and
+  `gtapv7.sti` (`scripts/gtap_tab_condenser.jl`): a model folder that holds only these two files is
+  prepared and run. The result is written beside them as `gtapv7.jct` and `gtapv7.jcs` and made again
+  when either file changes. Files compiled by TABLO in the folder are used as before. Checked on the
+  3×3 example (standard and changed model, against TABLO's files and against GEMPACK's GEMSIM) and on
+  GTAP 12b (the matrix and its factor are those of TABLO's files; 558,424 results, none outside the
+  yardstick).
+- **More sweeps where they are needed** (`--extra-sweeps`, default 3; `--refine-limit`, default 0.005).
+  An interval whose stage residual after the sweeps of the setting is still above the limit is swept
+  again until it is at or below it. A run that did not "need refinement" before takes the passes and
+  gives the results it did; `--extra-sweeps 0` is the earlier behaviour.
+- **A check that does not rest on the solver's own residuals** (`--behaviour-check`, default on):
+  after a run, the demand equations of the standard model are evaluated in levels at the end state
+  (domestic and imported goods for each buyer, imports by source, value added) and the largest gap is
+  printed and written to `results/behaviour_check.csv`.
+- **Versions**: the file `VERSION`, this change log, `--version`, and the version in every record.
+
+Changed
+- The messages about a model folder: only `gtapv7.tab` and `gtapv7.sti` are required.
+- README, `model/README.md`, the installation guide (step 6) and the worked example describe the
+  route without TABLO first.
+
+Not changed: the prepared folders of earlier versions stay valid (no file that enters their identity
+was edited).
+
+## 1.1.0 — 11 December 2026 (commit 430f3ba)
+
+Added
+- Running a changed version of the standard GTAP model, compiled with TABLO: installation guide
+  step 6, README "Using your own model", the worked example `example_3x3/changed_model`
+  (supply of capital that responds to its real rental rate), checked against GEMSIM.
+- The solver reads TABLO's files for GEMSIM (`gtapv7.gst`, `gtapv7.gss`) as well as
+  `gtapv7.axt` and `gtapv7.axs`, so the free trial of GEMPACK is enough.
+- Checks of a model folder: compiled files not made from the model file beside them, both pairs in
+  one folder, a variable or equation over a set that cannot be filled, a coefficient used by an
+  equation whose formula comes after the last equation (it stayed at zero without a word before).
+
+## 1.0.1 — 10 and 11 December 2026 (commits cf3445f to 6691301)
+
+Changed
+- Julia 1.13: the static blocks of the matrix are compiled as 16 functions, so the preparation takes
+  as long as on Julia 1.11 (it took a quarter of an hour longer); a warning of Julia 1.12 and later
+  removed. Results are unchanged.
+- Times measured again on Julia 1.13.4; guide, README and replication tables updated.
+- How to cite: the ESCAP working paper (ESCAP/2-WP/177), `CITATION.cff`.
+
+## 1.0.0 — 8 and 9 December 2026 (commits f3a4d69 to 7e7b7fc; tag `paper-r1` at bfda46c)
+
+The first public version and the state described in the technical paper: the portable package with
+its launchers (`run_fast.jl`, `prepare.jl`, `compare_runs.jl`), the compiled standard model, the
+scenarios of the benchmark, the 3×3 example without the GTAP Data Base, the "needs refinement"
+status of a run, the replication set of the paper, the MIT licence, the installation guide.

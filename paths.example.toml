@@ -11,9 +11,9 @@ work = 'D:\gtap_work'
 
 # The model needs no line.  The standard GTAP model, version 7, comes with the solver, already compiled (the
 # folder model\ beside this file), and nothing of GEMPACK is needed to run it.
-# Only if you have changed the model file and compiled it with TABLO yourself: name the folder that holds your
-# gtapv7.tab and gtapv7.sti and the two files TABLO wrote for them (gtapv7.axt, gtapv7.axs).  model\README.md
-# says how.  A closure prepared for one model does not fit another: prepare again after changing the model.
+# Only if you have changed the model file: name the folder that holds your gtapv7.tab and gtapv7.sti.  The solver
+# condenses the model itself (nothing of GEMPACK is needed; files compiled by TABLO are used if the folder holds
+# them).  model\README.md says how.  A closure prepared for one model does not fit another: prepare again after changing the model.
 # model = 'C:\gtap\my_model'
 
 # Optional.  Without these lines the places are the ones on the right.

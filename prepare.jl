@@ -29,7 +29,8 @@ const PACKAGE = joinpath(HERE, "package")
 # Where the database and the prepared files are: paths.toml beside this file (copy paths.example.toml), see
 # installation() in launcher_common.jl.  The model is the standard GTAP model that comes with the solver (folder
 # model\), unless a model folder of the user is named there or with --model-dir.
-const OPTIONS = ["scope", "out", "db", "model-dir", "project", "guard-gb", "factor-precision", "paths", "help"]
+const OPTIONS = ["scope", "out", "db", "model-dir", "project", "guard-gb", "factor-precision", "paths", "version",
+    "help"]
 
 const HELP = """
 julia prepare.jl standard --scope FILE [--out FOLDER] [options]     matrix, pattern and factor of the standard closure
@@ -49,15 +50,20 @@ julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more fac
 The folders of the installation come from paths.toml beside this file (copy paths.example.toml).  Each can be
 given for one call instead:
   --paths FILE        another settings file than paths.toml
-  --model-dir FOLDER  a model folder of your own: gtapv7.tab, gtapv7.sti and the two files TABLO wrote for them
-                      (gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss).  Default: the standard GTAP
-                      model that comes with the solver (folder model\\), for which nothing has to be compiled
+  --model-dir FOLDER  a model folder of your own: gtapv7.tab and gtapv7.sti.  The solver condenses the model
+                      itself (no GEMPACK needed); files compiled by TABLO in the folder are used if they are
+                      there.  Default: the standard GTAP model that comes with the solver (folder model\\)
+  --version           print the version of the solver (file VERSION; CHANGELOG.md says what it added)
   --db FOLDER         basedata.har, default.prm, sets.har
   --project FOLDER    Julia project to take the package versions from, if the package has no Manifest.toml
 """
 
 function main(arguments)
-    positional, options = read_options(arguments; flags=["help"], known=OPTIONS)
+    positional, options = read_options(arguments; flags=["help", "version"], known=OPTIONS)
+    if haskey(options, "version")
+        println("gtap-fast-solver ", solver_version(HERE))
+        return 0
+    end
     if haskey(options, "help") || isempty(arguments)
         print(HELP)
         return 0
@@ -100,7 +106,8 @@ function main(arguments)
 
     guard = start_guard(parse(Float64, one(options, "guard-gb", "3.0")))
     worker = [JULIA, "--threads=4", "--startup-file=no", "--project=$PACKAGE", joinpath(PACKAGE, "prepare_worker.jl")]
-    record = JsonObject(["prepared" => kind, "out" => out, "scope" => scope, "model" => model_label(model, HERE)])
+    record = JsonObject(["prepared" => kind, "out" => out, "scope" => scope, "model" => model_label(model, HERE),
+        "solver_version" => solver_version(HERE)])
     status = 0
     # the environment of the solver package is written once, before the first step that needs it
     function ensure_environment(log)

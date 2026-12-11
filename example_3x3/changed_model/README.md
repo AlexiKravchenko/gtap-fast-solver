@@ -13,10 +13,9 @@ are the same for the full database.
 
 ## What you need
 
-GEMPACK's compiler **TABLO**, to compile the changed model, once per change. Any GEMPACK licence will do,
-including the free trial: <https://www.copsmodels.com/gpeidl.htm> (Limited Executable-Image version of
-GEMPACK, Release 12.2.001, with a licence for six months). Its size limit applies to simulations with
-GEMSIM, not to compiling: the solver then runs the compiled model at any size.
+The package, and nothing else. Since version 1.2.0 the solver condenses a changed model itself from its
+text, the work GEMPACK's compiler TABLO does; no GEMPACK licence and no TABLO are needed. (If you have
+TABLO and want to use it, see "With TABLO" at the end.)
 
 ## Steps
 
@@ -43,23 +42,7 @@ $tab[0..($at-1)] + (Get-Content example_3x3\changed_model\elastic_capital.tab) +
 
 (`$at` is the line `!<` that opens that comment; the new lines go in front of it.)
 
-**3. Compile it with TABLO**, in the model folder. With a source-code licence of GEMPACK, `gtapv7.sti` stays
-as it is (its option `wfp` writes a program; TABLO then writes `gtapv7.axt` and `gtapv7.axs`). With an
-executable-image licence, the trial included, change `wfp` to `pgs` first: TABLO then prepares the model for
-GEMSIM and writes `gtapv7.gst` and `gtapv7.gss`, which the solver reads just as well.
-
-```powershell
-cd C:\gtap\my_model
-(Get-Content gtapv7.sti) -replace '^wfp ', 'pgs ' | Set-Content gtapv7.sti    # executable-image licence only
-tablo -sti gtapv7.sti
-cd C:\gtap-fast-solver
-```
-
-TABLO ends with `Successful completion of TABLO`. (A line `'wmic' is not recognized` before it does no harm.)
-The folder now holds `gtapv7.tab`, `gtapv7.sti`, `gtapv7.gst` and `gtapv7.gss`, and some files of TABLO's own
-that the solver does not use.
-
-**4. Point the solver at the folder**, with a settings file of its own, so that the work of the changed
+**3. Point the solver at the folder**, with a settings file of its own, so that the work of the changed
 model is kept apart from that of the standard model. `paths_my_model.toml` in the package folder:
 
 ```toml
@@ -68,7 +51,7 @@ work     = 'C:\gtap33_my_model'
 model    = 'C:\gtap\my_model'
 ```
 
-**5. Prepare, and run under the standard closure.** Under the standard closure the change is switched off,
+**4. Prepare, and run under the standard closure.** Under the standard closure the change is switched off,
 so the run must give the results of step 4 of the install guide — the check that the changed model was
 read as it should be:
 
@@ -78,17 +61,23 @@ julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope exampl
 julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_my_model\runs\tmsfse
 ```
 
-Expect `no result outside the yardstick (716 compared)` and `variables in one run only: 0 in the first, 1 in
-the second` (the new variable `qeshift`).
+The first command begins with `model condensed: gtapv7.jct and gtapv7.jcs in C:\gtap\my_model; 873 blocks of
+the matrix, 72 variables substituted`: the solver has condensed the changed model and written the result
+beside the model file (about two seconds). Expect `no result outside the yardstick (716 compared)` and
+`variables in one run only: 0 in the first, 1 in the second` (the new variable `qeshift`).
 
-**6. Switch the change on**: prepare the closure with the swap once, then run the scenario that repeats it:
+After any later change of `gtapv7.tab` or `gtapv7.sti` the solver condenses the model again by itself at the
+next call (`model condensed again`); run `prepare.jl` again then, since a prepared closure belongs to the model
+it was made with.
+
+**5. Switch the change on**: prepare the closure with the swap once, then run the scenario that repeats it:
 
 ```powershell
 julia prepare.jl closure --scope example_3x3\changed_model\scope_elastic_capital.cmf --out C:\gtap33_my_model\prepared\closure_elastic_capital --paths paths_my_model.toml
 julia run_fast.jl --name tmsfse_elastic --closure C:\gtap33_my_model\prepared\closure_elastic_capital --scenario example_3x3\changed_model\tmsfse_elastic_capital.cmf --scope example_3x3\changed_model\scope_elastic_capital.cmf --paths paths_my_model.toml
 ```
 
-**7. Verify**, as for every new kind of scenario: the same run at the `reference` setting, then compare.
+**6. Verify**, as for every new kind of scenario: the same run at the `reference` setting, then compare.
 
 ```powershell
 julia run_fast.jl --name tmsfse_elastic_ref --setting reference --closure C:\gtap33_my_model\prepared\closure_elastic_capital --scenario example_3x3\changed_model\tmsfse_elastic_capital.cmf --scope example_3x3\changed_model\scope_elastic_capital.cmf --paths paths_my_model.toml
@@ -111,11 +100,33 @@ gain is smaller; the EU's loss is smaller because its capital stock grows.
 
 ## How it was checked
 
-On 11 December 2026 the changed model was compiled with TABLO of the free GEMPACK trial (Release 12.2.001,
-Limited Executable-Image licence) and solved for `tmsfse` both by this solver and by GEMPACK's GEMSIM
-(Gragg, 80/120/160 steps), each closure on its own. All 719 results of each closure agree within the
-yardstick of the main README; the largest gaps are 0.00002 percentage points and US$ 0.005 million. Under the
-standard closure the changed model also agrees with the standard model (716 results).
+On 11 December 2026 the changed model was run as above, from a folder that held only `gtapv7.tab` and
+`gtapv7.sti`, and compared with three other solutions of the same experiment, each closure on its own:
+
+- the same model compiled with TABLO of the free GEMPACK trial (Release 12.2.001) and run by this solver:
+  all 719 results agree (largest gaps 0.00000001 percentage points and US$ 0.00004 million), and the two
+  matrices are equal to rounding;
+- GEMPACK's GEMSIM (Gragg, 80/120/160 steps) on the model as TABLO compiled it: all 719 results agree within
+  the yardstick of the main README (largest gaps 0.00002 percentage points and US$ 0.005 million);
+- under the standard closure, the standard model: 716 results agree.
+
+## With TABLO
+
+A model folder that holds files compiled by TABLO is run from them. With a source-code licence of GEMPACK,
+`gtapv7.sti` stays as it is (its option `wfp` writes a program; TABLO then writes `gtapv7.axt` and
+`gtapv7.axs`). With an executable-image licence, the free trial included
+(<https://www.copsmodels.com/gpeidl.htm>), change `wfp` to `pgs` first: TABLO then prepares the model for
+GEMSIM and writes `gtapv7.gst` and `gtapv7.gss`, which the solver reads just as well.
+
+```powershell
+cd C:\gtap\my_model
+(Get-Content gtapv7.sti) -replace '^wfp ', 'pgs ' | Set-Content gtapv7.sti    # executable-image licence only
+tablo -sti gtapv7.sti
+cd C:\gtap-fast-solver
+```
+
+TABLO ends with `Successful completion of TABLO`. With its files in the folder, compile again after every
+change of the model file; the solver refuses compiled files that were not made from the files beside them.
 
 ## Your own change
 

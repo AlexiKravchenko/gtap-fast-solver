@@ -126,7 +126,8 @@
   <div class="meta">
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
-    <span class="chip">Needs: <b>Julia only</b> (1.11 or newer) — no GEMPACK (its TABLO only to change the model, step 6)</span>
+    <span class="chip">Needs: <b>Julia only</b> (1.11 or newer) — no GEMPACK, not even to change the model (step 6)</span>
+    <span class="chip">Solver version: <b>1.2.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
     <span class="chip">Guide date: <b>11 December 2026</b></span>
   </div>
 </header>
@@ -156,8 +157,8 @@ database, and that stored factor then accelerates every later solve — for ever
 for other closures. On the full GTAP&nbsp;12b Data&nbsp;Base a scenario solves in <b>about three
 minutes</b>; GEMPACK's Gragg method takes 17–73 minutes for the same cases on the same machine. The
 compiled standard model ships with the package, so <b>no GEMPACK installation is needed</b>. To run a
-changed version of the model, you compile your change once with GEMPACK's TABLO — the free trial is
-enough — and point the solver at it (<a href="#step6">step 6</a>).</p>
+changed version of the model, you change the model file — plain text — and point the solver at it: the
+solver condenses the model itself (<a href="#step6">step 6</a>).</p>
 
 <figure>
 <div class="svgfig">
@@ -570,16 +571,25 @@ import tariff on food from SSA into the EU”</i> — a single line:
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out">kept code: 32 new functions, 0 further methods for code kept earlier, 22.8 s in all
+<span class="out"><mark>behaviour check: 150 values of the demand equations in levels, largest gap -4.3e-5 per cent (imports by source: quantity, mnfcs|row|row), 0 above 0.01</mark>
+kept code: 32 new functions, 0 further methods for code kept earlier, 22.8 s in all
 {"name": "tmsfse", "setting": "accurate", "shock_path": "geometric",
  "acceleration": "off", "factor_precision": "single", <mark>"exit": 0</mark>,
  "process_seconds": 40.8, <mark>"solve_seconds": 0.8</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
- "start": "package", "keep_seconds": 25.3, "model": "built-in"}</span></pre></div>
+ "start": "package", "keep_seconds": 25.3, "model": "built-in",
+ "needs_refinement": false, "extra_sweeps": 0, "solver_version": "1.2.0"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> — the run succeeded; results are in the folder named on the
       <code>"results"</code> line.</li>
+  <li>The <b>behaviour check</b> (since version 1.2.0) is a test from outside the solver: the demand
+      equations of the model, in their exact form in levels, are evaluated at the end of the run, and
+      the largest gap is printed (per cent of a price or quantity, or percentage points of a share).
+      Gaps of 0.0001 or less are the precision of the stored data; <code>0 above 0.01</code> is what a
+      good run shows. Details: <code>results\behaviour_check.csv</code>.</li>
+  <li><code>"solver_version"</code> — the version of the solver that made the run;
+      <code>CHANGELOG.md</code> says what each version added and when.</li>
   <li>The <b>first run compiles the model's generated code</b> (the <code>kept code … 22.8 s</code>
       line) and keeps it. Every later run of this model skips that: about <b>8 seconds</b> from the
       command to the prompt, of which the solve itself is under a second.</li>
@@ -733,9 +743,12 @@ all            <mark>643184</mark>    <mark>0</mark>                  ...
 <mark>no result outside the yardstick (643184 compared)</mark></span></pre></div>
 
 <p>In the published benchmark the <code>accurate</code> setting stayed inside the yardstick on every
-case up to tariff cuts of 95 per cent. If the launcher ever prints <b>“needs refinement”</b> at the
-end of a run, the calculation finished but one interval's residual was high: do not use those
-results until a finer setting confirms them.</p>
+case up to tariff cuts of 95 per cent. When an interval's residual is still above 0.005 after the
+sweeps of the setting, the solver sweeps it again by itself (up to three more times; the launcher then
+prints <b>“extra sweeps”</b> with the number). If it ever prints <b>“needs refinement”</b> at the
+end of a run, the calculation finished but an interval's residual stayed high: do not use those
+results until a finer setting confirms them. The line <b>“behaviour check”</b> is the second thing to
+read: more than a few values above 0.01 say the same.</p>
 
 <h3><span class="sb">5g</span>Your own experiment — how scenario and scope files work</h3>
 
@@ -836,32 +849,27 @@ julia run_fast.jl --name eu_tha_rigid ^
 
 <!-- ============================ STEP 6 ============================ -->
 <h2 class="step" id="step6"><span class="n">6</span>Run a changed version of the standard GTAP model</h2>
-<p class="steptime">⏱ about 10 minutes on the 3×3 example &nbsp;·&nbsp; needs GEMPACK's TABLO once per change — any licence, the free trial included</p>
+<p class="steptime">⏱ about 8 minutes on the 3×3 example &nbsp;·&nbsp; needs nothing but the package — no GEMPACK, no TABLO (since version 1.2.0)</p>
 
 <p>Steps 4 and 5 run the standard GTAP model that comes compiled in <code>model\</code>. To run a model
 of your own — the standard model with an equation added, a behavioural assumption changed or a
-parameter set otherwise — you change the model file, compile it <b>once</b> with TABLO, the compiler of
-GEMPACK, and point the solver at the folder. The solver itself still needs no GEMPACK.</p>
+parameter set otherwise — you change the model file, which is plain text, and point the solver at the
+folder. The solver <b>condenses the model itself</b>: it leaves out and substitutes the variables as
+the condensation file <code>gtapv7.sti</code> says, which is the work GEMPACK's compiler TABLO does.
+Nothing of GEMPACK is needed.</p>
 
 <p>The example makes the <b>supply of capital respond to its real rental rate</b> (elasticity 1) and
 runs it on the 3×3 database of step 4. Its files are in <code>example_3x3\changed_model\</code>. The
 steps are the same for a change of your own and for the full database.</p>
 
-<h3><span class="sb">6a</span>Get TABLO — the free GEMPACK trial is enough</h3>
-<p>Without a GEMPACK licence, download the free trial — the Limited Executable-Image version of
-GEMPACK, Release 12.2.001, with a licence for six months — from
-<a href="https://www.copsmodels.com/gpeidl.htm">copsmodels.com/gpeidl.htm</a> and install it; the
-installer puts GEMPACK's folder on the PATH. Its size limit (about 12 regions × 12 sectors of GTAP)
-applies to simulations with GEMSIM, <b>not to compiling</b>: the fast solver then runs the compiled
-model at any size. Open a new PowerShell window after installing, so that <code>tablo</code> is found.</p>
-
-<h3><span class="sb">6b</span>Make a model folder of your own</h3>
-<p>It holds the model file and the condensation file of <code>model\</code>; keep their names.</p>
+<h3><span class="sb">6a</span>Make a model folder of your own</h3>
+<p>It holds the model file and the condensation file of <code>model\</code>, and nothing else; keep
+their names.</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">New-Item -ItemType Directory C:\gtap\my_model</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">Copy-Item model\gtapv7.tab, model\gtapv7.sti C:\gtap\my_model</span></pre></div>
 
-<h3><span class="sb">6c</span>Change the model</h3>
+<h3><span class="sb">6b</span>Change the model</h3>
 <p>For a change of your own, edit <code>C:\gtap\my_model\gtapv7.tab</code> in any text editor. New
 statements go <b>above the comment <code>END OF GTAP model equations</code></b> (line 4379): the
 solver evaluates the formulas of the model file up to its last equation, and the reports that follow
@@ -887,49 +895,35 @@ opens that comment:</p>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">$tab[0..($at-1)] + (Get-Content example_3x3\changed_model\elastic_capital.tab) + $tab[$at..($tab.Count-1)] | Set-Content C:\gtap\my_model\gtapv7.tab</span></pre></div>
 <p>Under the standard closure the capital stock <code>qe</code> is exogenous, so the new equation only
 works out <code>qeshift</code> and the model gives the standard results. Swapping <code>qe</code> of
-capital for <code>qeshift</code> switches the change on (6f).</p>
+capital for <code>qeshift</code> switches the change on (6d).</p>
 
-<h3><span class="sb">6d</span>Compile it with TABLO</h3>
-<p>With the trial, or any executable-image licence, first change the line <code>wfp</code> (“write a
-Fortran program”) of <code>gtapv7.sti</code> to <code>pgs</code> (“prepare for GEMSIM”): TABLO then writes
-<code>gtapv7.gst</code> and <code>gtapv7.gss</code>, which the solver reads just as well as the
-<code>gtapv7.axt</code> and <code>gtapv7.axs</code> that a source-code licence writes. With a
-source-code licence, leave <code>gtapv7.sti</code> as it is.</p>
-<div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
-<pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">cd C:\gtap\my_model</span>
-<span class="ps">PS C:\gtap\my_model&gt;</span> <span class="in">(Get-Content gtapv7.sti) -replace '^wfp ', 'pgs ' | Set-Content gtapv7.sti</span>   <span class="lbl"># executable-image licence only</span>
-<span class="ps">PS C:\gtap\my_model&gt;</span> <span class="in">tablo -sti gtapv7.sti</span>
-<span class="out">'wmic' is not recognized as an internal or external command, ...    <span class="lbl">← harmless</span>
-...
- <mark>Successful completion of TABLO.</mark>
-...</span>
-<span class="ps">PS C:\gtap\my_model&gt;</span> <span class="in">cd C:\gtap-fast-solver</span></pre></div>
-<p>TABLO takes a second or two. A mistake in your change is reported with its line number (details in
-<code>gtapv7.inf</code>). The folder now also holds <code>gtapv7.gst</code> and <code>gtapv7.gss</code>.</p>
-<div class="note"><b>Compile again after every change</b> of <code>gtapv7.tab</code> or
-<code>gtapv7.sti</code>. TABLO keeps a copy of both inside the compiled files, and the solver refuses
-compiled files that were not made from the files beside them.</div>
-
-<h3><span class="sb">6e</span>Point the solver at it — and check that the change is off by default</h3>
+<h3><span class="sb">6c</span>Point the solver at it — and check that the change is off by default</h3>
 <p>A settings file of its own, with its own work folder (prepared files belong to one model):</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>paths_my_model.toml &nbsp;—&nbsp; in C:\gtap-fast-solver\</div>
 <pre><span class="in">database = 'example_3x3'
 work     = 'C:\gtap33_my_model'
-model    = 'C:\gtap\my_model'   </span><span class="lbl"># the folder of 6b–6d</span></pre></div>
+model    = 'C:\gtap\my_model'   </span><span class="lbl"># the folder of 6a and 6b</span></pre></div>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_my_model.toml</span>
-<span class="out">{"prepared": "standard", ... <mark>"model": "own folder"</mark>, "assemble_exit": 0, ... "factor_complete": true}</span>
+<span class="out"><mark>model condensed: gtapv7.jct and gtapv7.jcs in C:\gtap\my_model; 873 blocks of the matrix, 72 variables substituted, 1.8 s</mark>
+{"prepared": "standard", ... <mark>"model": "own folder"</mark>, ... "assemble_exit": 0, ... "factor_complete": true}</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_my_model.toml</span>
 <span class="out">{"name": "tmsfse", ... <mark>"exit": 0</mark>, ... "model": "own folder", ...}</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_my_model\runs\tmsfse</span>
 <span class="out">...
 variables in one run only: 0 in the first, 1 in the second
 <mark>no result outside the yardstick (716 compared)</mark></span></pre></div>
-<p>Under the standard closure the change is switched off, so the results must be those of step 4: the
-check that the changed model was read as it should be. The one variable in the second run only is the
-new <code>qeshift</code>.</p>
+<p>The line <code>model condensed</code> is the solver doing TABLO's work, in about two seconds; the two
+files it names are written beside your model file. Under the standard closure the change is switched
+off, so the results must be those of step 4: the check that the changed model was read as it should be.
+The one variable in the second run only is the new <code>qeshift</code>.</p>
+<div class="note"><b>After every change</b> of <code>gtapv7.tab</code> or <code>gtapv7.sti</code> the
+solver condenses the model again by itself at the next call (<code>model condensed again</code>) and
+refuses the closures prepared for the model of before: run <code>prepare.jl</code> again. A model it
+cannot condense — an equation that is not linear in the variables, a name it does not know — is refused
+with the equation named.</div>
 
-<h3><span class="sb">6f</span>Switch the change on — a closure with a swap</h3>
+<h3><span class="sb">6d</span>Switch the change on — a closure with a swap</h3>
 <p><code>scope_elastic_capital.cmf</code> is <code>scope_3x3.cmf</code> plus one line,
 <code>Swap qe(ENDWC,REG) = qeshift(ENDWC,REG);</code> — the capital stock becomes endogenous and its
 shifter exogenous. The scenario file <code>tmsfse_elastic_capital.cmf</code> repeats the swap before
@@ -940,7 +934,7 @@ the shock of step 4c. Prepare the closure once, then run:</p>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse_elastic --closure C:\gtap33_my_model\prepared\closure_elastic_capital --scenario example_3x3\changed_model\tmsfse_elastic_capital.cmf --scope example_3x3\changed_model\scope_elastic_capital.cmf --paths paths_my_model.toml</span>
 <span class="out">{"name": "tmsfse_elastic", ... <mark>"exit": 0</mark>, ...}</span></pre></div>
 
-<h3><span class="sb">6g</span>Verify, and read the results</h3>
+<h3><span class="sb">6e</span>Verify, and read the results</h3>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse_elastic_ref --setting reference --closure C:\gtap33_my_model\prepared\closure_elastic_capital --scenario example_3x3\changed_model\tmsfse_elastic_capital.cmf --scope example_3x3\changed_model\scope_elastic_capital.cmf --paths paths_my_model.toml</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia compare_runs.jl C:\gtap33_my_model\runs\tmsfse_elastic C:\gtap33_my_model\runs\tmsfse_elastic_ref</span>
@@ -956,11 +950,21 @@ the shock of step 4c. Prepare the closure once, then run:</p>
 <p>The real rental of capital falls in SSA, so with elastic supply SSA's capital stock shrinks and its
 welfare gain is smaller; the EU's loss is smaller because its capital stock grows.</p>
 
-<div class="ok"><b>Checked against GEMPACK.</b> The same changed model, compiled with the free trial,
-was also solved by GEMPACK's GEMSIM (Gragg, 80/120/160 steps) under both closures: all 719 results of
-each agree within the yardstick (largest gaps 0.00002 percentage points and US$ 0.005 million).</div>
+<div class="ok"><b>Checked against GEMPACK.</b> The same changed model was also compiled with TABLO of
+the free GEMPACK trial and solved by GEMPACK's GEMSIM (Gragg, 80/120/160 steps) under both closures: all
+719 results of each agree with the solver's, with the model condensed from its text, within the yardstick
+(largest gaps 0.00002 percentage points and US$ 0.005 million). On the full GTAP 12b Data Base the
+standard model condensed from its text gives the same matrix, the same factor and the same results as
+the compiled model of <code>model\</code> (558,424 results, none outside the yardstick).</div>
 
-<h3><span class="sb">6h</span>A change of your own — what the solver supports</h3>
+<div class="note"><b>If you have GEMPACK</b> and prefer its compiler: compile the changed model in its
+folder with <code>tablo -sti gtapv7.sti</code> (with the free trial or any executable-image licence,
+change the line <code>wfp</code> of <code>gtapv7.sti</code> to <code>pgs</code> first). A folder that
+holds TABLO's files (<code>gtapv7.axt</code> and <code>gtapv7.axs</code>, or <code>gtapv7.gst</code> and
+<code>gtapv7.gss</code>) is run from them, as before version 1.2.0, and then they must be compiled again
+after every change. <code>model/README.md</code> has the details.</div>
+
+<h3><span class="sb">6f</span>A change of your own — what the solver supports</h3>
 <ul>
   <li><b>Supported:</b> new coefficients, parameters, formulas, variables and equations over the sets of
       the model; changes to the existing ones; new sets whose elements are listed in the model file (as
@@ -978,11 +982,11 @@ each agree within the yardstick (largest gaps 0.00002 percentage points and US$ 
       needs a new variable to be exogenous under the standard closure, add it to the
       <code>Exogenous</code> list of both: your scope file, and a copy of <code>model\standard.cmf</code>
       in the model folder. Or leave the standard closure as it is and switch the change on with swaps,
-      as in 6f.</li>
+      as in 6d.</li>
   <li><b>Full database:</b> the same steps, with the <code>model</code> entry added to
       <code>paths.toml</code> (and a work folder of its own) and the preparation of 5d repeated for the
-      changed model. Tried so far on the 3×3 example; verify a first full-database run against the
-      <code>reference</code> setting as in 5f.</li>
+      changed model. Tried on the 3×3 example and, under the standard closure, on GTAP 12b; verify a
+      first full-database run of your own change against the <code>reference</code> setting as in 5f.</li>
 </ul>
 <p>More: <code>model/README.md</code> (section “A changed model”) and
 <code>example_3x3/changed_model/README.md</code> in the repository.</p>
@@ -996,17 +1000,18 @@ each agree within the yardstick (largest gaps 0.00002 percentage points and US$ 
   <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
   <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of 5a.</td></tr>
   <tr><td>Run stops with the memory guard (free commit below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>.</td></tr>
-  <tr><td>Launcher prints <b>“needs refinement”</b> at the end</td><td>The run finished, but one interval's residual was above 0.005. Do not use the results; rerun at <code>--setting reference</code> and compare.</td></tr>
+  <tr><td>Launcher prints <b>“needs refinement”</b> at the end</td><td>The run finished, but an interval's residual stayed above 0.005 even after the extra sweeps. Do not use the results; rerun at <code>--setting reference</code> and compare.</td></tr>
   <tr><td>A linear solve fails twice (120 iterations)</td><td>The shock is far beyond anything tested (the stress test covered tariff cuts to −95%). Split the shock or reconsider the scenario.</td></tr>
   <tr><td>First run after preparation is a minute slower than promised</td><td>Normal: it compiles the model's generated code once and keeps it (step 4c). Also normal: a one-time package rebuild (~2 min) after any change to <code>scripts\</code>.</td></tr>
   <tr><td>Everything is twice as slow as the times quoted here</td><td>Laptop on battery or the process throttled: plug in; the launcher opts itself out of Windows throttling, but OEM power-saver modes can still cap the CPU. Also check nothing else occupies the machine.</td></tr>
   <tr><td>Runs stall reading files</td><td>The package, database or work folder is in a cloud-synced directory — move it to a local disk.</td></tr>
-  <tr><td>TABLO: “This licence does not allow TABLO to generate Fortran code”</td><td>An executable-image licence (the trial included): change the line <code>wfp</code> of <code>gtapv7.sti</code> to <code>pgs</code> and compile again (6d).</td></tr>
-  <tr><td>“… were not compiled from the gtapv7.tab beside them (first difference at line …)”</td><td>The model file or condensation file changed after the last compilation: run <code>tablo -sti gtapv7.sti</code> in the model folder again (6d).</td></tr>
+  <tr><td>“the model in … cannot be condensed: equation …”</td><td>The solver names the equation or the substitution and what is wrong with it: an equation must be linear in the variables, without a constant, and use only names the model file declares (6b, 6f).</td></tr>
+  <tr><td>“model condensed again …”, then the run stops (<code>solve.log</code>: “Native matrix cache identity differs …”)</td><td>The model file or the condensation file changed after the preparation: run <code>prepare.jl</code> again for the changed model (6c).</td></tr>
+  <tr><td>Only with files compiled by TABLO in the model folder: “… were not compiled from the gtapv7.tab beside them (first difference at line …)”</td><td>The model file changed after TABLO compiled it: compile again, or delete TABLO's files and let the solver condense the model.</td></tr>
   <tr><td>“… holds both gtapv7.axt/gtapv7.axs and gtapv7.gst/gtapv7.gss”</td><td>Keep the pair of your last compilation and delete the other two files.</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: “Unknown compiled TAB array … Put new statements before that comment”</td><td>Your change stands after the comment <code>END OF GTAP model equations</code>: move it above that comment and compile again (6c, 6d).</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: a coefficient “gets its values only from a formula after the last equation”</td><td>Move the <code>Formula</code> (or <code>Read</code>) of that coefficient in front of the equations that use it and compile again.</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code> says a variable or equation “ranges over the set …, whose elements the solver cannot work out”</td><td>Your change brings in a set read from a file or worked out from other sets. List the set's elements in the model file, or express the change over the existing sets (6h).</td></tr>
+  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: “Unknown compiled TAB array … Put new statements before that comment”</td><td>Your change stands after the comment <code>END OF GTAP model equations</code>: move it above that comment (6b).</td></tr>
+  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: a coefficient “gets its values only from a formula after the last equation”</td><td>Move the <code>Formula</code> (or <code>Read</code>) of that coefficient in front of the equations that use it.</td></tr>
+  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code> says a variable or equation “ranges over the set …, whose elements the solver cannot work out”</td><td>Your change brings in a set read from a file or worked out from other sets. List the set's elements in the model file, or express the change over the existing sets (6f).</td></tr>
 </table>
 
 <!-- ============================ CHEAT SHEET ============================ -->
@@ -1032,8 +1037,7 @@ each agree within the yardstick (largest gaps 0.00002 percentage points and US$ 
 <span class="in">julia compare_runs.jl D:\gtap_work\runs\eu_tha D:\gtap_work\runs\eu_tha_ref</span>
 
 <span class="lbl"># ---- a changed model (paths_my_model.toml: database='example_3x3', work='C:\gtap33_my_model', model='C:\gtap\my_model')</span>
-<span class="in">Copy-Item model\gtapv7.tab, model\gtapv7.sti C:\gtap\my_model</span>          <span class="lbl"># then edit gtapv7.tab there</span>
-<span class="in">cd C:\gtap\my_model; tablo -sti gtapv7.sti; cd C:\gtap-fast-solver</span>     <span class="lbl"># trial licence: wfp -> pgs in gtapv7.sti first</span>
+<span class="in">Copy-Item model\gtapv7.tab, model\gtapv7.sti C:\gtap\my_model</span>          <span class="lbl"># then edit gtapv7.tab there; the solver condenses it, no TABLO</span>
 <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_my_model.toml</span>
 <span class="in">julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_my_model.toml</span></pre></div>
 
@@ -1060,8 +1064,10 @@ asks (the model's reference is in <code>model/README.md</code>).</p>
   benchmark machine — a Windows 11 laptop, Intel Core Ultra 9 185H, 64 GB RAM; the installation was
   also verified end to end on a second machine (128 GB). Terminal transcripts in steps 4b–4f are
   from an actual verification run of 9 December 2026 (paths adapted to this guide's folder names).
-  Step 6 was followed as written on 11 December 2026, in a fresh copy of the package, with TABLO of
-  the free GEMPACK trial (Release 12.2.001); its results were checked against GEMPACK's GEMSIM.</p>
+  Step 6 was followed as written on 11 December 2026, in a fresh copy of the package, with a model
+  folder that held only the two text files; its results were checked against GEMPACK's GEMSIM
+  (Release 12.2.001) and against the same model compiled by TABLO. This guide describes version 1.2.0
+  of the solver.</p>
   <p><b>Licence and data.</b> The package's code is MIT-licensed. The model files in
   <code>model/</code> are GTAP's (published by the Center for Global Trade Analysis as a public
   download); the 3×3 database is the teaching aggregation shipped publicly with RunGTAP; the GTAP

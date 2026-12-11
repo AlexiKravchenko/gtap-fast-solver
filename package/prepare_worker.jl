@@ -31,7 +31,7 @@ function assemble(model, db, scope, out)
     mkpath(out)
     # the compiled pair: gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss (TABLO's output for GEMSIM)
     compiled = GTAPModelFolder.compiled_model_files(model)
-    compiled === nothing && error("no compiled model in $model (gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss)")
+    compiled === nothing && error("no condensed model in $model (gtapv7.jct and gtapv7.jcs, made by prepare.jl; or TABLO's gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss)")
     provider = prepare_native_condensed_provider(compiled.table, compiled.statements,
         joinpath(model, "gtapv7.tab"), joinpath(model, "gtapv7.sti"), joinpath(db, "sets.har"),
         joinpath(db, "basedata.har"), joinpath(db, "default.prm"))

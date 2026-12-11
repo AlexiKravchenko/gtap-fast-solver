@@ -15,9 +15,13 @@ minutes** after a one-time preparation of about 10 minutes. GEMPACK with Gragg's
 [ESCAP Working Paper ESCAP/2-WP/177](https://hdl.handle.net/20.500.12870/11090), documents the
 method, the benchmark and the accuracy checks in full.
 
-The compiled standard model comes with the solver, so **no GEMPACK installation is needed** to
-prepare a database or run a scenario. GEMPACK's TABLO is needed only to compile a *changed* model
+The compiled standard model comes with the solver, and a *changed* model is condensed by the solver
+itself from its text (`gtapv7.tab` and `gtapv7.sti`), so **no GEMPACK installation is needed** — not
+to prepare a database, not to run a scenario, and since version 1.2.0 not to change the model
 (see [Using your own model](#using-your-own-model)).
+
+This is **version 1.2.0** (11 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
+added and when; `julia run_fast.jl --version` prints the version, and every run records it.
 
 **New here?** A step-by-step visual **installation guide** — from download to a full-scale
 simulation, with screenshots, expected output and troubleshooting — is at
@@ -61,7 +65,8 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
 | `compare_runs.jl` | Compares two runs result by result against the yardstick. |
 | `launcher_common.jl` | Shared helpers of the three scripts (standard library only). |
 | `paths.example.toml` | Template for the settings file `paths.toml`. |
-| `scripts/` | The solver itself (19 Julia files). |
+| `scripts/` | The solver itself (21 Julia files). |
+| `VERSION`, `CHANGELOG.md` | The version of the solver, and what each version added and when (see [Versions](#versions)). |
 | `package/` | The same solver wrapped as a Julia package, so compiled code is kept between runs. |
 | `packages/PardisoILP64/` | PARDISO wrapper (Pardiso.jl 1.1.2 for MKL with 64-bit integers, MIT licence). |
 | `model/` | The standard GTAP model, version 7, already compiled (`model/README.md` has details and full provenance). |
@@ -191,6 +196,10 @@ of files after `--scenario`; they are paired in order:
 julia run_fast.jl --name eu_tha gbr_ind --scenario scenarios\eu_tha_standard.cmf scenarios\gbr_ind_standard.cmf --scope scenarios\scope_standard.cmf
 ```
 
+The launcher ends with two lines to read: the check of the run against the model's demand equations
+(see [Accuracy](#accuracy)), and a JSON line with the times, `needs_refinement`, the sweeps taken
+beyond the setting (`extra_sweeps`) and the version of the solver.
+
 `julia run_fast.jl --help` lists every option.
 
 ## Compare two runs
@@ -223,49 +232,104 @@ results and the summary to CSV files.
 | `--shock-path` | `geometric` | How a shock moves from 0 to its full size along the path: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels, as GEMPACK does. The main results agree either way; path-dependent results (the welfare decomposition) match GEMPACK's on `level`. |
 | `--factor-precision` | `single` | `double` uses a factor in double precision (prepared with `prepare.jl factor --factor-precision double`). Measured on two machines: the results are the same and the solve is 7 to 15 per cent **slower** — the larger factor moves more data through memory. Keep `single` unless you are measuring. |
 | `--acceleration` | off | Brings back the acceleration step at the last sweep of an interval. It was measured to gain nothing. |
+| `--extra-sweeps` | `3` | An interval whose stage residual after the sweeps of the setting is still above the limit is swept again, up to this many more times, until it is at or below the limit. An interval at or below the limit is not touched, so ordinary runs take the passes and give the results they did before version 1.2.0. `0` switches it off. |
+| `--refine-limit` | `0.005` | That limit. A run that ends an interval above it is marked `needs refinement`. |
+| `--behaviour-check` | `on` | After the run, evaluates the demand equations of the standard model in levels at the end state and reports the largest gap (see [Accuracy](#accuracy)). Takes a few seconds. |
 | `--heap-hint` | `18G` | Julia's heap-size hint for the solver process. Lower it (for example `--heap-hint 10G`) when memory is tight. |
 | `--integrated-reports` | `off` | `on` integrates the reports of the Section 301 study (qfe, and qxs to the region `usa`) along the path and writes them with the run. Needs a region named `usa` in the database; results do not depend on it. |
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
 | `--paths` | `paths.toml` | Another settings file for one call. |
 | `--model-dir` | `model/` | A model folder of your own for one call. |
 | `--dry-run` | — | Writes the command files only, runs nothing. |
+| `--version` | — | Prints the version of the solver. |
 
 The launcher also opts its process out of Windows power throttling (without that a run can take
 twice as long) and keeps compiled code between runs.
 
 ## Using your own model
 
-`model/` holds the standard GTAP model, version 7, already compiled: GTAP's `gtapv7.tab` and
-`gtapv7.sti`, and the two files TABLO wrote when it compiled the model (`gtapv7.axt`,
-`gtapv7.axs`), plus the base command file `standard.cmf`. To run a changed version of the model:
+`model/` holds the standard GTAP model, version 7: GTAP's `gtapv7.tab` and `gtapv7.sti`, the two
+files TABLO wrote when it compiled the model (`gtapv7.axt`, `gtapv7.axs`), and the base command file
+`standard.cmf`. To run a changed version of the model you need only the two text files:
 
 1. Copy `gtapv7.tab` and `gtapv7.sti` to a folder of your own and change `gtapv7.tab` there,
    above the comment `END OF GTAP model equations`.
-2. Compile it there with GEMPACK's TABLO: `tablo -sti gtapv7.sti`. Any GEMPACK licence will do,
-   including the free trial (<https://www.copsmodels.com/gpeidl.htm>): with an executable-image
-   licence, change the line `wfp` of `gtapv7.sti` to `pgs` first, and TABLO writes `gtapv7.gst` and
-   `gtapv7.gss` instead of `gtapv7.axt` and `gtapv7.axs`. The solver reads either pair.
-3. Name the folder with the `model` entry of the settings file, or with `--model-dir` for one call,
+2. Name the folder with the `model` entry of the settings file, or with `--model-dir` for one call,
    and prepare the database again for it.
 
-`example_3x3/changed_model/README.md` works this through on the small example — a supply of capital
-that responds to its real rental rate — with the results to expect; on that example the solver and
-GEMPACK's GEMSIM agree on every result. `model/README.md` says what a changed model may contain.
-`prepare.jl` and `run_fast.jl` check the model folder before anything else, including that its
-compiled files were compiled from the `gtapv7.tab` and `gtapv7.sti` beside them;
-`configuration.json` of a run records which model was used.
+That is all. At the first call the solver condenses the model itself — it leaves out and substitutes
+the variables as `gtapv7.sti` says, which is the work TABLO does for GEMPACK — and writes the result
+beside the model file (`gtapv7.jct`, `gtapv7.jcs`; about two seconds). After a change of `gtapv7.tab`
+or `gtapv7.sti` it does so again and asks for the closures to be prepared again. A model it cannot
+condense (an equation that is not linear in the variables, for example) is refused with the equation
+named.
+
+GEMPACK is not needed. If the folder holds files compiled by TABLO (`gtapv7.axt` and `gtapv7.axs`, or
+`gtapv7.gst` and `gtapv7.gss` from the free trial), the solver uses those instead, as before
+version 1.2.0; `model/README.md` describes that route too.
+
+`example_3x3/changed_model/README.md` works a change through on the small example — a supply of
+capital that responds to its real rental rate — with the results to expect. On that example the
+solver, with the model condensed from text, and GEMPACK's GEMSIM agree on every result; on the full
+GTAP 12b Data Base the condensed standard model gives the matrix, the factor and the results of the
+compiled one. `model/README.md` says what a changed model may contain. `configuration.json` of a run
+records which model was used.
 
 ## Accuracy
 
 Every linear solve is tested against the current matrix in double precision, so a solve that ends
 has met its tolerance whatever the quality of the preconditioning factor. Each run writes its
 residuals (`results\collocation_accuracy.csv`) and its iteration counts (`nonlinear_passes.csv`).
-When the stage residual after the last sweep of an interval is above 0.005, the launcher prints
+When the stage residual after the sweeps of the setting is above 0.005, the interval is swept again
+(up to three more times, `--extra-sweeps`) until it is at or below that limit; the launcher says how
+many sweeps were added. If an interval still ends above the limit, the launcher prints
 `needs refinement` with the interval and the residual (and sets `needs_refinement` in its closing
 JSON line): the calculation finished, but do not use the results until a finer setting confirms
-them. For a new kind of shock or database, compare the `accurate` setting against `reference` as
+them. More sweeps cure sweeps that had not settled; they do not make four intervals enough for a
+shock that needs eight, which only the comparison with `reference` shows.
+
+**A check from outside the solver.** The solver follows the linearised equations of the model. The
+model behind them is written in levels, with demands of constant elasticity of substitution, and at
+the true solution those levels equations hold exactly whatever the size of the shock. After every
+run the launcher evaluates them at the end state — the composite of domestic and imported goods for
+private households, government, investment and firms, imports by source with their composite price,
+and the shares of the endowments in value added — from the database before, the updated database and
+the solved price and quantity changes, and prints the largest gap:
+
+```text
+behaviour check: 150 values of the demand equations in levels, largest gap -4.3e-5 per cent (imports by source: quantity, mnfcs|row|row), 0 above 0.01
+```
+
+`results\behaviour_check.csv` has one line per group. A gap is in per cent of a price or quantity, or
+in percentage points of a share; gaps of 0.0001 or less are the precision of the stored data. On the
+3×3 example a cut of 90 per cent in the power of a tariff solved at the `fast` setting without the
+extra sweeps gives a largest gap of 0.23 with 14 values above 0.01 (and 75 results outside the
+yardstick against the reference run); with the extra sweeps the gap is 0.002 and 2 results are
+outside. On GTAP 12b the check covers 2.5 million values in a few seconds: the largest gap of an
+ordinary run (EU–Thailand) is 0.0004; a cut of 95 per cent solved at `fast` without the extra sweeps
+shows 0.08 with 7 values above 0.01 and 80 results outside the yardstick, and with the extra sweeps
+(four were taken) no result is outside. The check covers the demand side of the standard model; a group whose names a changed model
+lacks, or whose technical-change variables a scenario shocks, is left out and said so. It is a
+warning light, not a proof: a run can pass it and still differ from the reference in a few results. For a new kind of shock or database, compare the `accurate` setting against `reference` as
 shown under [Compare two runs](#compare-two-runs). The technical paper documents the agreement with
 GEMPACK on seven cases and a stress test with tariff cuts of up to 95 per cent.
+
+## Versions
+
+The file `VERSION` holds the version of the solver; [CHANGELOG.md](CHANGELOG.md) lists what each
+version added and when, back to the first publication. Each version is a tag of the repository:
+
+| Version | Date | In one line |
+|---|---|---|
+| 1.2.0 | 11 December 2026 | A changed model without GEMPACK; more sweeps where needed; the check against the demand equations; versions |
+| 1.1.0 | 11 December 2026 | A changed model compiled with TABLO, worked example, checks of a model folder |
+| 1.0.1 | 10 December 2026 | Julia 1.13: preparation as fast as on 1.11; times measured again; how to cite |
+| 1.0.0 | 8 December 2026 | First public version, the state of the technical paper (tag `paper-r1`) |
+
+`julia run_fast.jl --version` and `julia prepare.jl --version` print the version; the closing JSON
+line of each call and `configuration.json` of each run carry it as `solver_version`, so a result can
+always be traced to the code that made it. `git checkout v1.1.0` gives the solver as it was then.
+Closures prepared with an earlier version stay valid.
 
 ## Troubleshooting
 

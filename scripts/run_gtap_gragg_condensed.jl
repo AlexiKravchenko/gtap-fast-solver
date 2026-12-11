@@ -2607,7 +2607,14 @@ function gauss_collocation_interval(
     linear_tolerance_schedule=Float64[],
     frozen_predictor_lanes=trajectory_lanes,
     frozen_predictor_tolerance=nothing,
+    refinement_limit=0.0,
+    refinement_iterations=0,
 )
+    # (version 1.2.0) Sweeps beyond those of the setting: when the stage residual after the last sweep of the
+    # setting is still above `refinement_limit` (the limit above which the launcher says "needs refinement"), the
+    # interval is swept again, up to `refinement_iterations` more times, until the residual is at or below the
+    # limit.  An interval that is below the limit after the sweeps of the setting is not touched.
+    last_iteration = iterations + (refinement_limit > 0.0 ? max(refinement_iterations, 0) : 0)
     tableau = gauss_legendre_tableau(stages)
     lambdas = lambda_start .+ interval .* tableau.c
     frozen_derivatives = nothing
@@ -2677,7 +2684,7 @@ function gauss_collocation_interval(
     final_gap = nothing
     previous_endpoint_estimate = nothing
 
-    for iteration in 1:iterations
+    for iteration in 1:last_iteration
         linear_tolerance = isempty(linear_tolerance_schedule) ? nothing :
             linear_tolerance_schedule[min(iteration, length(linear_tolerance_schedule))]
         derivatives = collocation_derivatives(
@@ -2714,6 +2721,9 @@ function gauss_collocation_interval(
         maximum_scaled_header = gaps[maximum_scaled_gap_index].maximum_scaled_header
         maximum_scaled_component =
             gaps[maximum_scaled_gap_index].maximum_scaled_component
+        # the sweeps of the setting are done and no further one is called for (version 1.2.0)
+        sweeps_done = iteration == last_iteration ||
+            (iteration >= iterations && maximum_scaled <= refinement_limit)
         iteration_endpoint_estimate = state_coordinate == "log" ?
             weighted_log_advance(initial, derivatives, tableau.b, Float64(interval)) :
             weighted_advance(initial, derivatives, tableau.b, Float64(interval))
@@ -2755,7 +2765,7 @@ function gauss_collocation_interval(
             iteration >= anderson_start && !acceleration_safeguarded
             anderson_stage_update(
                 acceleration_history;
-                states_needed=!(iteration == iterations || (iteration >= minimum_iterations && (
+                states_needed=!(sweeps_done || (iteration >= minimum_iterations && (
                     (scaled_tolerance > 0.0 &&
                         max(maximum_scaled, maximum_solution_scaled) <= scaled_tolerance) ||
                     (tolerance > 0.0 && maximum_scaled <= tolerance && maximum_solution <= tolerance) ||
@@ -2797,7 +2807,7 @@ function gauss_collocation_interval(
             (adaptive_gate > 0.0 &&
                 max(maximum_scaled, maximum_solution_scaled) <= adaptive_gate)
         )
-        final_iteration = tolerance_reached || iteration == iterations
+        final_iteration = tolerance_reached || sweeps_done
         endpoint_accelerated = accelerated_endpoint && acceleration_accepted && final_iteration
         effective_derivatives = if endpoint_accelerated
             selected_history = acceleration_history[
@@ -2830,6 +2840,10 @@ function gauss_collocation_interval(
             frozen_secant_correction=0.0,
             linear_tolerance=linear_tolerance === nothing ? NaN : linear_tolerance,
         ))
+        iteration >= iterations && !sweeps_done && !tolerance_reached && println(
+            "gauss interval=$interval_index: stage residual $maximum_scaled after sweep $iteration is above ",
+            "$refinement_limit; one more sweep (at most $last_iteration)",
+        )
         println(
             "gauss interval=$interval_index iteration=$iteration " *
             "max_scaled_stage_residual=$maximum_scaled " *
@@ -2856,10 +2870,10 @@ function gauss_collocation_interval(
         ))
         previous_endpoint_estimate = iteration_endpoint_estimate
         stage_states = next_states
-        if tolerance_reached
+        if tolerance_reached || sweeps_done
             break
         end
-        iteration < iterations && GC.gc()
+        iteration < last_iteration && GC.gc()
     end
 
     final_derivatives === nothing && error("No Gauss collocation sweep was completed")
@@ -3128,6 +3142,11 @@ function main(cli_args=ARGS; resident_cache=nothing)
         Int,
         get(args, "collocation-minimum-iterations", "1"),
     )
+    # (version 1.2.0) sweeps beyond the schedule while the stage residual is above the limit; 0: none
+    collocation_refinement_limit = parse(Float64, get(args, "collocation-refinement-limit", "0.0"))
+    collocation_refinement_iterations = parse(Int, get(args, "collocation-refinement-iterations", "0"))
+    collocation_refinement_limit >= 0.0 || error("The refinement limit must be nonnegative")
+    collocation_refinement_iterations >= 0 || error("The number of refinement sweeps must be nonnegative")
     collocation_acceleration = lowercase(get(args, "collocation-acceleration", "none"))
     collocation_anderson_depth = parse(Int, get(args, "collocation-anderson-depth", "3"))
     collocation_anderson_start = parse(Int, get(args, "collocation-anderson-start", "3"))
@@ -5792,6 +5811,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 prepare_factor_refresh_batch=prepare_factor_refresh_batch,
                 linear_tolerance_schedule=
                     collocation_gmres_tolerance_schedules[interval_index],
+                refinement_limit=collocation_refinement_limit,
+                refinement_iterations=collocation_refinement_iterations,
             )
             minimum_vxsb = minimum(endpoint.data["vxsb"])
             minimum_vxsb >= -1e-6 || error(

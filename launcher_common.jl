@@ -16,11 +16,28 @@ const PATH_ENTRIES = ["model", "database", "work", "base_cmf", "standard", "runs
 # The model comes with the solver: the folder model\ beside the scripts holds the standard GTAP model, version 7,
 # already compiled (GTAP's model file and its condensation file, and the two files that TABLO, the compiler of
 # GEMPACK, wrote for them), with the base command file of the standard closure.  Nobody needs TABLO to run it.
-# Someone who changes the model file compiles it with TABLO and names the folder of the result (entry model of
-# paths.toml, or --model-dir); model\README.md says how.  The compiled pair is gtapv7.axt/gtapv7.axs (TABLO's
-# output for a program) or gtapv7.gst/gtapv7.gss (its output for GEMSIM); the reader of the solver tells which.
+# Someone who changes the model file names the folder that holds it and the condensation file (entry model of
+# paths.toml, or --model-dir); model\README.md says how.  The solver condenses such a model itself, into the pair
+# gtapv7.jct/gtapv7.jcs (version 1.2.0).  If the folder holds a pair compiled by TABLO instead - gtapv7.axt/
+# gtapv7.axs (TABLO's output for a program) or gtapv7.gst/gtapv7.gss (its output for GEMSIM) - that pair is used.
 include(joinpath(@__DIR__, "scripts", "gtap_axt_reader.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_model_folder.jl"))
+# A model folder without files of TABLO is condensed by the solver itself, from the model file and the condensation
+# file (scripts\gtap_tab_condenser.jl; Julia's standard library only, like the rest of the launchers).
+include(joinpath(@__DIR__, "scripts", "gtap_tab_compiler.jl"))
+include(joinpath(@__DIR__, "scripts", "gtap_tab_condenser.jl"))
+# The check of a finished run against the demand equations of the model in levels (version 1.2.0).
+include(joinpath(@__DIR__, "scripts", "gtap_har_state.jl"))
+include(joinpath(@__DIR__, "scripts", "gtap_behaviour_check.jl"))
+
+"""
+The version of the solver: the first line of the file VERSION beside the launchers.  CHANGELOG.md says what
+each version added and when; every run and every prepared closure records the version that made it.
+"""
+function solver_version(here::AbstractString)
+    path = joinpath(here, "VERSION")
+    return isfile(path) ? String(strip(first(eachline(path)))) : "unknown"
+end
 const MODEL_SOURCES = ["gtapv7.tab", "gtapv7.sti"]
 
 "The folder of the model that comes with the solver."
@@ -46,27 +63,60 @@ end
 
 """
 The four files of a model folder, checked, as `(tab, sti, table, statements)`: the model file, the condensation
-file and the two files TABLO compiled from them (`gtapv7.axt` and `gtapv7.axs`, or `gtapv7.gst` and
-`gtapv7.gss`).  Stops with an error that says what a model folder holds if a file is missing, and with one that
-says to compile again if the compiled files were not made from the model file and condensation file beside them
-(TABLO keeps a copy of both in the table file; lines are compared without regard to spacing).
+file and the condensed model made from them - the two files TABLO compiled (`gtapv7.axt` and `gtapv7.axs`, or
+`gtapv7.gst` and `gtapv7.gss`) if the folder holds them, otherwise the pair the solver makes itself, here and
+now if need be (`gtapv7.jct`, `gtapv7.jcs`).  Stops with an error that says what a model folder holds if a file
+is missing, and with one that says to compile again if files of TABLO were not made from the model file and
+condensation file beside them (a copy of both is kept in the table file; lines are compared without regard to
+spacing).
 """
 function model_files(model_dir::AbstractString, here::AbstractString)
-    compiled = isdir(model_dir) ? GTAPModelFolder.compiled_model_files(model_dir) : nothing
     absent = [name for name in MODEL_SOURCES if !isfile(joinpath(model_dir, name))]
-    compiled === nothing && push!(absent, "gtapv7.axt and gtapv7.axs (or gtapv7.gst and gtapv7.gss)")
     if !isempty(absent)
         is_builtin_model(model_dir, here) && error("the model that comes with the solver is incomplete: ",
             join(absent, ", "), " missing in $model_dir.  Restore the folder model\\ from the repository.")
         error("the model folder $model_dir lacks ", join(absent, ", "), ".  A model folder of your own holds ",
-            "gtapv7.tab, gtapv7.sti and the two files that TABLO writes when it compiles them: gtapv7.axt and ",
-            "gtapv7.axs (option wfp of gtapv7.sti) or gtapv7.gst and gtapv7.gss (option pgs); see ",
+            "gtapv7.tab and gtapv7.sti (the solver condenses the model itself; files compiled by TABLO, ",
+            "gtapv7.axt and gtapv7.axs or gtapv7.gst and gtapv7.gss, are used if they are there); see ",
             "model\\README.md.  Without --model-dir, and without the entry model in paths.toml, the solver uses ",
             "the standard GTAP model that comes with it.")
+    end
+    compiled = GTAPModelFolder.compiled_model_files(model_dir)
+    if compiled === nothing || GTAPModelFolder.is_own_condensation(compiled)
+        compiled = own_condensation(model_dir)
     end
     GTAPModelFolder.check_compiled_sources(model_dir, compiled)
     return (tab=joinpath(model_dir, "gtapv7.tab"), sti=joinpath(model_dir, "gtapv7.sti"), table=compiled.table,
         statements=compiled.statements)
+end
+
+"""
+The pair of files the solver makes itself from `gtapv7.tab` and `gtapv7.sti` of a model folder that holds no file
+of TABLO (`gtapv7.jct`, `gtapv7.jcs`), made now if it is not there, or if the model file or the condensation
+file has changed since it was made.  Closures prepared with the pair of before are then no longer those of the
+model: the solver refuses them, and they are prepared again.
+"""
+function own_condensation(model_dir::AbstractString)
+    own = GTAPModelFolder.own_condensed_files(model_dir)
+    GTAPModelFolder.own_condensation_current(model_dir, GTAPTabCondenser.CONDENSATION_VERSION) && return own
+    again = isfile(own.table)
+    started = time()
+    made = try
+        GTAPTabCondenser.condense_files(joinpath(model_dir, "gtapv7.tab"), joinpath(model_dir, "gtapv7.sti"),
+            own.table * ".new", own.statements * ".new")
+    catch problem
+        rm(own.table * ".new"; force=true)
+        rm(own.statements * ".new"; force=true)
+        problem isa ErrorException || rethrow()
+        error("the model in $model_dir cannot be condensed: ", problem.msg)
+    end
+    mv(own.table * ".new", own.table; force=true)
+    mv(own.statements * ".new", own.statements; force=true)
+    println("model condensed", again ? " again (gtapv7.tab or gtapv7.sti has changed; closures prepared before " *
+        "are to be prepared again)" : "", ": ", basename(own.table), " and ", basename(own.statements), " in ",
+        model_dir, "; ", made.blocks + made.constants, " blocks of the matrix, ", made.backsolves,
+        " variables substituted, ", round(time() - started; digits=1), " s")
+    return own
 end
 
 """
@@ -78,8 +128,8 @@ and edit it), or the file named with `--paths`.  Two entries are needed:
     work       where the solver writes: the prepared closures, the runs and the compiled code it keeps
 
 The model needs no entry: it is the standard GTAP model that comes with the solver (the folder model\\ beside
-the scripts).  Six entries are optional: model (a model folder of the user: gtapv7.tab, gtapv7.sti and the
-files TABLO wrote for them, gtapv7.axt and gtapv7.axs or gtapv7.gst and gtapv7.gss), base_cmf (standard.cmf of the model folder if it has
+the scripts).  Six entries are optional: model (a model folder of the user: gtapv7.tab and gtapv7.sti, with
+files compiled by TABLO if there are any), base_cmf (standard.cmf of the model folder if it has
 one, otherwise that of the model that comes with the solver), standard (work\\prepared\\standard), runs
 (work\\runs), kept_code (work\\kept_code) and project (the package folder).
 A relative path is taken from the folder of the settings file.  Every one of them can still be given on the

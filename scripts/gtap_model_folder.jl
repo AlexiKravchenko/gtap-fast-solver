@@ -22,11 +22,48 @@ only one of them can come from the last compilation.
 function compiled_model_files(model_dir::AbstractString)
     pairs = (("gtapv7.axt", "gtapv7.axs"), ("gtapv7.gst", "gtapv7.gss"))
     found = [pair for pair in pairs if isfile(joinpath(model_dir, pair[1])) && isfile(joinpath(model_dir, pair[2]))]
-    isempty(found) && return nothing
+    if isempty(found)
+        # no file of TABLO: the pair the solver made itself from the model file and the condensation file
+        own = own_condensed_files(model_dir)
+        return isfile(own.table) && isfile(own.statements) ? own : nothing
+    end
     length(found) == 1 || error("the model folder $model_dir holds both gtapv7.axt/gtapv7.axs and ",
         "gtapv7.gst/gtapv7.gss; keep the pair of the last compilation of the model and remove the other")
     table, statements = only(found)
     return (table=joinpath(model_dir, table), statements=joinpath(model_dir, statements))
+end
+
+"""
+The pair of files the solver writes when it condenses a model itself, from `gtapv7.tab` and `gtapv7.sti`, without
+TABLO (gtap_tab_condenser.jl): `gtapv7.jct` in the place of TABLO's table file and `gtapv7.jcs` in the place of
+its statements file, in the same layout.  They are used when the folder holds no pair of TABLO.
+"""
+own_condensed_files(model_dir::AbstractString) =
+    (table=joinpath(model_dir, "gtapv7.jct"), statements=joinpath(model_dir, "gtapv7.jcs"))
+
+"Was this pair made by the solver itself?"
+is_own_condensation(compiled) = endswith(lowercase(compiled.table), ".jct")
+
+"""
+Is the pair the solver made itself still that of the model file and the condensation file beside it, and made by
+the condensation of this version (`version`, a number the condensation stores in the table file under `JCVN`)?
+"""
+function own_condensation_current(model_dir::AbstractString, version::Integer)
+    own = own_condensed_files(model_dir)
+    isfile(own.table) && isfile(own.statements) || return false
+    bytes = read(own.table)
+    records = AR._records(bytes)
+    positions, _ = AR._outer_fields(bytes, records)
+    all(header -> haskey(positions, header), ("JCVN", "TBFL", "STFL")) || return false
+    AR._read_outer_2i(bytes, records, positions, "JCVN") == Int32[version] || return false
+    for (name, header) in (("gtapv7.tab", "TBFL"), ("gtapv7.sti", "STFL"))
+        on_disk = same_text.(readlines(joinpath(model_dir, name)))
+        kept = same_text.(AR._read_outer_1c(bytes, records, positions, header))
+        while !isempty(on_disk) && isempty(on_disk[end]); pop!(on_disk); end
+        while !isempty(kept) && isempty(kept[end]); pop!(kept); end
+        on_disk == kept || return false
+    end
+    return true
 end
 
 """
@@ -74,5 +111,6 @@ function check_compiled_sources(model_dir::AbstractString, compiled)
 end
 
 export compiled_model_files, compiled_sources, check_compiled_sources
+export own_condensed_files, is_own_condensation, own_condensation_current
 
 end
