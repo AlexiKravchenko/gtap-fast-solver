@@ -1,0 +1,30 @@
+! Scope of the changed model of this folder (elastic_capital.tab added to gtapv7.tab): the standard GE closure of
+! ..\scope_3x3.cmf with the supply of capital made elastic, and the same shock lines.
+Exogenous
+         pop
+         psaveslack pfactwld
+         profitslack incomeslack endwslack
+         cgdslack
+         tradslack
+         ams atm atf ats atd
+         aosec aoreg avasec avareg
+         aintsec aintreg aintall
+         afcom afsec afreg afecom afesec afereg
+         aoall afall afeall
+         au dppriv dpgov dpsave
+         to tinc
+         tpreg tm tms tx txs
+         qe
+         qesf;
+Rest endogenous;
+
+! The change switched on: capital supply follows its real rental (qe of capital endogenous, its shifter exogenous).
+Swap qe(ENDWC,REG) = qeshift(ENDWC,REG);
+
+! Every variable element that a scenario of this example may shock (the values here do not matter):
+Shock tms("Food","SSA","EU") = 1;
+Shock tms("Mnfcs","SSA","EU") = 1;
+Shock tms("Svces","SSA","EU") = 1;
+Shock txs("Food","EU","SSA") = 1;
+Shock txs("Mnfcs","EU","SSA") = 1;
+Shock txs("Svces","EU","SSA") = 1;

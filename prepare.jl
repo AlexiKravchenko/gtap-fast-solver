@@ -50,8 +50,8 @@ The folders of the installation come from paths.toml beside this file (copy path
 given for one call instead:
   --paths FILE        another settings file than paths.toml
   --model-dir FOLDER  a model folder of your own: gtapv7.tab, gtapv7.sti and the two files TABLO wrote for them
-                      (gtapv7.axt, gtapv7.axs).  Default: the standard GTAP model that comes with the solver
-                      (folder model\\), for which nothing has to be compiled
+                      (gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss).  Default: the standard GTAP
+                      model that comes with the solver (folder model\\), for which nothing has to be compiled
   --db FOLDER         basedata.har, default.prm, sets.har
   --project FOLDER    Julia project to take the package versions from, if the package has no Manifest.toml
 """
@@ -86,7 +86,9 @@ function main(arguments)
         for needed in (joinpath(db, "basedata.har"), joinpath(db, "default.prm"), joinpath(db, "sets.har"))
             isfile(needed) || error("missing $needed")
         end
-        model_files(model, HERE)                   # stops with what a model folder holds if one is missing
+        # stops with what a model folder holds if a file is missing, or if its compiled files are not those of its
+        # model file
+        model_files(model, HERE)
         isfile(joinpath(out, "matrix", "artifact.complete")) &&
             error("$out already holds a prepared matrix; choose another folder (nothing is overwritten)")
         isfile(joinpath(out, "factor", "checkpoint.complete")) &&

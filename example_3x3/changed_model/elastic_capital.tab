@@ -1,0 +1,22 @@
+
+!< ------------------------------------------------------------------------
+   Added to the standard GTAP model, version 7, just above the comment
+   "END OF GTAP model equations": an example of a changed model
+   (gtap-fast-solver, example_3x3\changed_model\README.md).
+
+   The supply of capital responds to its real rental rate with the
+   elasticity ETAK.  Under the standard closure (qe exogenous) the new
+   equation only works out the shifter qeshift, and the model gives the
+   results of the standard model.  With qe(ENDWC,REG) swapped for
+   qeshift(ENDWC,REG) the supply of capital is elastic.
+   ------------------------------------------------------------------------ >!
+Coefficient (parameter)(all,r,REG)
+    ETAK(r) # elasticity of capital supply with respect to its real rental #;
+Formula (initial)(all,r,REG)
+    ETAK(r) = 1.0;
+Variable (all,e,ENDWC)(all,r,REG)
+    qeshift(e,r) # shifter of the supply of capital e in r #;
+Equation E_qeshift
+# supply of capital responds to its real rental rate #
+(all,e,ENDWC)(all,r,REG)
+    qe(e,r) = ETAK(r) * pefactreal(e,r) + qeshift(e,r);

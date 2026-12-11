@@ -17,8 +17,11 @@ const PATH_ENTRIES = ["model", "database", "work", "base_cmf", "standard", "runs
 # already compiled (GTAP's model file and its condensation file, and the two files that TABLO, the compiler of
 # GEMPACK, wrote for them), with the base command file of the standard closure.  Nobody needs TABLO to run it.
 # Someone who changes the model file compiles it with TABLO and names the folder of the result (entry model of
-# paths.toml, or --model-dir); model\README.md says how.
-const MODEL_FILES = ["gtapv7.tab", "gtapv7.sti", "gtapv7.axt", "gtapv7.axs"]
+# paths.toml, or --model-dir); model\README.md says how.  The compiled pair is gtapv7.axt/gtapv7.axs (TABLO's
+# output for a program) or gtapv7.gst/gtapv7.gss (its output for GEMSIM); the reader of the solver tells which.
+include(joinpath(@__DIR__, "scripts", "gtap_axt_reader.jl"))
+include(joinpath(@__DIR__, "scripts", "gtap_model_folder.jl"))
+const MODEL_SOURCES = ["gtapv7.tab", "gtapv7.sti"]
 
 "The folder of the model that comes with the solver."
 builtin_model(here::AbstractString) = joinpath(here, "model")
@@ -42,17 +45,28 @@ function base_cmf_of(model_dir::AbstractString, here::AbstractString)
 end
 
 """
-The four files of a model folder, checked: an error that says what a model folder holds if one is missing.
+The four files of a model folder, checked, as `(tab, sti, table, statements)`: the model file, the condensation
+file and the two files TABLO compiled from them (`gtapv7.axt` and `gtapv7.axs`, or `gtapv7.gst` and
+`gtapv7.gss`).  Stops with an error that says what a model folder holds if a file is missing, and with one that
+says to compile again if the compiled files were not made from the model file and condensation file beside them
+(TABLO keeps a copy of both in the table file; lines are compared without regard to spacing).
 """
 function model_files(model_dir::AbstractString, here::AbstractString)
-    absent = [name for name in MODEL_FILES if !isfile(joinpath(model_dir, name))]
-    isempty(absent) && return [joinpath(model_dir, name) for name in MODEL_FILES]
-    is_builtin_model(model_dir, here) && error("the model that comes with the solver is incomplete: ",
-        join(absent, ", "), " missing in $model_dir.  Restore the folder model\\ from the repository.")
-    error("the model folder $model_dir lacks ", join(absent, ", "), ".  A model folder of your own holds ",
-        "gtapv7.tab, gtapv7.sti and the two files that TABLO writes when it compiles them (gtapv7.axt, ",
-        "gtapv7.axs); see model\\README.md.  Without --model-dir, and without the entry model in paths.toml, ",
-        "the solver uses the standard GTAP model that comes with it.")
+    compiled = isdir(model_dir) ? GTAPModelFolder.compiled_model_files(model_dir) : nothing
+    absent = [name for name in MODEL_SOURCES if !isfile(joinpath(model_dir, name))]
+    compiled === nothing && push!(absent, "gtapv7.axt and gtapv7.axs (or gtapv7.gst and gtapv7.gss)")
+    if !isempty(absent)
+        is_builtin_model(model_dir, here) && error("the model that comes with the solver is incomplete: ",
+            join(absent, ", "), " missing in $model_dir.  Restore the folder model\\ from the repository.")
+        error("the model folder $model_dir lacks ", join(absent, ", "), ".  A model folder of your own holds ",
+            "gtapv7.tab, gtapv7.sti and the two files that TABLO writes when it compiles them: gtapv7.axt and ",
+            "gtapv7.axs (option wfp of gtapv7.sti) or gtapv7.gst and gtapv7.gss (option pgs); see ",
+            "model\\README.md.  Without --model-dir, and without the entry model in paths.toml, the solver uses ",
+            "the standard GTAP model that comes with it.")
+    end
+    GTAPModelFolder.check_compiled_sources(model_dir, compiled)
+    return (tab=joinpath(model_dir, "gtapv7.tab"), sti=joinpath(model_dir, "gtapv7.sti"), table=compiled.table,
+        statements=compiled.statements)
 end
 
 """
@@ -65,7 +79,7 @@ and edit it), or the file named with `--paths`.  Two entries are needed:
 
 The model needs no entry: it is the standard GTAP model that comes with the solver (the folder model\\ beside
 the scripts).  Six entries are optional: model (a model folder of the user: gtapv7.tab, gtapv7.sti and the
-files TABLO wrote for them, gtapv7.axt and gtapv7.axs), base_cmf (standard.cmf of the model folder if it has
+files TABLO wrote for them, gtapv7.axt and gtapv7.axs or gtapv7.gst and gtapv7.gss), base_cmf (standard.cmf of the model folder if it has
 one, otherwise that of the model that comes with the solver), standard (work\\prepared\\standard), runs
 (work\\runs), kept_code (work\\kept_code) and project (the package folder).
 A relative path is taken from the folder of the settings file.  Every one of them can still be given on the

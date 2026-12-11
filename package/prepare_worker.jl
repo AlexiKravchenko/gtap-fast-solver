@@ -12,7 +12,7 @@ using MKL, Pardiso
 
 for name in ("gtap_condensed_eq4", "gtap_axt_reader", "gtap_axt_compiler", "gtap_har_state", "gtap_tab_compiler",
     "gtap_tab_formula_codegen", "gtap_axt_native", "gtap_axs_reader", "gtap_axs_native", "gtap_native_condensed",
-    "gtap_nonlinear_state", "gtap_pardiso_gmres")
+    "gtap_nonlinear_state", "gtap_pardiso_gmres", "gtap_model_folder")
     include(joinpath(@__DIR__, "..", "scripts", name * ".jl"))
 end
 using .GTAPNativeCondensed, .GTAPCondensedEQ4, .GTAPNonlinearState, .GTAPPardisoGMRES
@@ -29,7 +29,10 @@ which a run reads instead of working it out again).
 function assemble(model, db, scope, out)
     started = time()
     mkpath(out)
-    provider = prepare_native_condensed_provider(joinpath(model, "gtapv7.axt"), joinpath(model, "gtapv7.axs"),
+    # the compiled pair: gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss (TABLO's output for GEMSIM)
+    compiled = GTAPModelFolder.compiled_model_files(model)
+    compiled === nothing && error("no compiled model in $model (gtapv7.axt and gtapv7.axs, or gtapv7.gst and gtapv7.gss)")
+    provider = prepare_native_condensed_provider(compiled.table, compiled.statements,
         joinpath(model, "gtapv7.tab"), joinpath(model, "gtapv7.sti"), joinpath(db, "sets.har"),
         joinpath(db, "basedata.har"), joinpath(db, "default.prm"))
     context = StateContext(joinpath(db, "basedata.har"), joinpath(db, "default.prm"))

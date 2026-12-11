@@ -28,24 +28,34 @@ Keep the files as they are, byte for byte: a change in a single byte makes the s
 closure as made for another model. For a git repository, `..\.gitattributes` tells git to leave the line
 endings of the five files alone.
 
-## A changed model: the option that needs TABLO
+## A changed model
 
-Someone who wants to change the model changes the model file and compiles it again. That is the one thing for
-which GEMPACK, with its compiler TABLO, is needed.
+To run a changed version of the standard GTAP model, change the model file in a folder of your own, compile
+it with TABLO, the compiler of GEMPACK, and name the folder. Compiling is the one thing for which GEMPACK is
+needed, and any GEMPACK licence will do, the free trial included. A worked example, with the results to expect
+and a check against GEMPACK: `..\example_3x3\changed_model\README.md`.
 
-1. Copy this folder to a place of your own and change `gtapv7.tab` there. Keep the file names.
+1. Copy `gtapv7.tab` and `gtapv7.sti` of this folder to a folder of your own and change `gtapv7.tab` there.
+   Keep the file names.
 2. Compile the model in that folder with TABLO, with the condensation of `gtapv7.sti`:
 
    ```powershell
    tablo -sti gtapv7.sti
    ```
 
-   TABLO writes `gtapv7.axt` and `gtapv7.axs` anew. It also writes a Fortran program (`gtapv7.for`), which the
-   solver does not use: nothing has to be compiled or linked after TABLO. This needs a GEMPACK licence with
-   which TABLO may write a program (the condensation file ends with `wfp`), that is, a source-code licence
-   that is valid and activated. With an executable-image licence TABLO writes the auxiliary files of GEMSIM
-   instead; whether the solver reads those has not been tried.
-3. Name the folder, in `paths.toml` or for one call:
+   - **Source-code licence of GEMPACK:** `gtapv7.sti` as it is. Its option `wfp` writes a program, and TABLO
+     writes `gtapv7.axt` and `gtapv7.axs`. It also writes the program itself (`gtapv7.for`), which the solver
+     does not use: nothing has to be compiled or linked after TABLO.
+   - **Executable-image licence**, including the free trial of GEMPACK (<https://www.copsmodels.com/gpeidl.htm>:
+     Release 12.2.001, a Limited Executable-Image licence for six months): change the line `wfp` of
+     `gtapv7.sti` to `pgs` first. TABLO then prepares the model for GEMSIM and writes `gtapv7.gst` and
+     `gtapv7.gss`. The limit on size of that licence applies to simulations with GEMSIM, not to compiling.
+
+   The solver reads either pair. For the standard model the two pairs give it the same model: the files of
+   this folder (TABLO of Release 12.1.004) and the pair `pgs` of TABLO 12.2.001 hold the same 39 sets,
+   594 coefficients, 268 variables, 218 equations, 618 formulas, 375 blocks of the condensed matrix,
+   72 backsolves and 495 constant factors (11 December 2026).
+3. Name the folder, in the settings file or for one call:
 
    ```toml
    model = 'C:\gtap\my_model'
@@ -60,27 +70,69 @@ which GEMPACK, with its compiler TABLO, is needed.
    ```
 
 4. Prepare again. A prepared closure belongs to the model it was made with: the solver compares the files of
-   the model with those the closure was prepared for and stops if they differ.
+   the model with those the closure was prepared for and stops if they differ. A settings file of its own for
+   the changed model (with its own `work` folder) keeps its prepared folders and runs apart from those of the
+   standard model.
 
 If the folder has a `standard.cmf` of its own, that is the base command file; otherwise the one of this folder
-is used, which fits as long as the changed model keeps the variables of the standard closure.
+is used, which fits as long as the changed model keeps the variables of the standard closure. A change that is
+switched on by a closure of its own can also use swaps, as the worked example does: the `Swap` lines go in the
+scope file (prepared with `prepare.jl closure`) and are repeated in each scenario file.
+
+### What the solver checks
+
+Each check stops with a message that says what to do. `prepare.jl` and `run_fast.jl` check the model folder
+before anything else:
+
+- The folder holds `gtapv7.tab`, `gtapv7.sti` and one compiled pair. A folder with both pairs is refused, since
+  only one of them can come from the last compilation.
+- The compiled files were compiled from the `gtapv7.tab` and `gtapv7.sti` beside them. TABLO keeps a copy of
+  both in the compiled table file; the solver compares it with the two files, line by line and without regard
+  to spacing. So compile again after every change of `gtapv7.tab` or `gtapv7.sti`.
+
+The preparation then checks the model itself (the message is in `assemble.log` of the prepared folder):
+
+- Every variable and equation ranges over sets whose elements the solver can work out, and the statements of
+  the change stand where the solver evaluates them (next section).
+
+### What a changed model may contain
+
+- New coefficients, parameters, formulas, variables and equations over the sets of the model, and changes to
+  the existing ones, **above the comment `END OF GTAP model equations`** (line 4379 of `gtapv7.tab`). The
+  solver evaluates the formulas of the model file up to its last equation; the reports that follow that
+  comment (welfare summary, volumes, data checks) are GEMPACK's and not evaluated by the solver, so an
+  equation put after them makes the preparation stop with a message that says to move it. Give a coefficient
+  its values (`Read` or `Formula`) before the equations that use it, as TABLO asks: a coefficient that an
+  equation uses and that gets its values only after the last equation is refused.
+- New sets whose elements are listed in the model file, as `ENDWC # capital endowment # (capital)` is. The
+  solver gives elements to the sets read from the database (`REG`, `COMM`, `MARG`, `ACTS`, `ENDW`), to those
+  the standard model works out from them (`NMRG`, `ENDWM`, `ENDWS`, `ENDWMS`, `ENDWF`, `DEMD`, `UACT`,
+  `UCOM`) and to sets with listed elements. A new set read from a file, or worked out from data or from other
+  sets, is not supported: a model with a variable or an equation over such a set is refused at preparation.
+- Data: the solver reads coefficients from the files `GTAPDATA` and `GTAPPARM` of the model, that is,
+  `basedata.har` and `default.prm` of the database folder. A new coefficient read from data needs its header
+  in one of these two files; a read from another file is not supported.
+- The solver reads what the standard GTAP model, version 7, uses of the TABLO language. A change that brings in
+  other constructs may not be read; the preparation then stops with an error.
 
 What has been tried and what has not:
 
-- Tried: a copy of this folder named with `--model-dir` gives the same command files as the model that comes
-  with the solver, and a folder without the two TABLO files is refused with a message that says what is
-  missing (dry runs, `..\..\..\2026_12_03_003_preloaded_gtap_model`).
-- Not tried: a model that was changed, and a model compiled with another release of GEMPACK than 12.1. The
-  solver reads what the standard GTAP model, version 7, uses of the TABLO language and of the two compiled
-  files; a change that brings in other constructs may not be read.
-- Tried and not possible on the machine the solver was developed on (3 December 2026): compiling the standard
-  model afresh. TABLO of GEMPACK Release 12.2 stops there at once, because the licence file of that machine is
-  an installer-generated executable-image licence that has expired and is not activated.
-- Ready for whoever has the two files from a machine with a full licence: `read_compiled.jl` in the `code`
-  folder of `2026_12_03_003_preloaded_gtap_model` reads two model folders with the solver's own readers and
-  compares them item by item, in a few seconds and without GEMPACK. For the files of this folder it counts 39
-  sets, 594 coefficients, 268 variables, 218 equations, 618 formulas, 375 blocks of the condensed matrix,
-  72 backsolves and 495 constant factors.
+- Tried (11 December 2026): a changed model, the worked example of `..\example_3x3\changed_model` (a parameter
+  set by a formula, a new variable and a new equation, switched on by a swap), compiled with TABLO of the free
+  trial of GEMPACK 12.2.001 into the pair for GEMSIM. On the 3×3 example the solver and GEMSIM 12.2 (Gragg,
+  80/120/160 steps) agree on all 719 results under each of the two closures (largest gaps 0.00002 percentage
+  points and US$ 0.005 million), and under the standard closure the changed model gives the results of the
+  standard model.
+- Tried (11 December 2026): each check of the previous section, with a model file changed but not compiled
+  again, a folder with both pairs, a folder without compiled files, a new set worked out from other sets, an
+  equation added at the end of the model file, and a formula put after the last equation.
+- Tried (3 December 2026): a copy of this folder named with `--model-dir` gives the same command files as the
+  model that comes with the solver.
+- Not tried: a changed model on the full GTAP Data Base, and changes that bring in constructs of the TABLO
+  language that the standard model does not use.
+- `read_compiled.jl` in the `code` folder of `2026_12_03_003_preloaded_gtap_model` (in the author's records)
+  reads two model folders with the solver's own readers and compares them item by item, in a few seconds and
+  without GEMPACK; it gave the counts of step 2.
 
 ## Why the model files are here
 

@@ -213,6 +213,23 @@ function gtap_runtime_sets(axt::AXTProgram, sets_path, parameter_path)
         name = lowercase(raw_name)
         sets[number] = copy(get(named, name, String[]))
     end
+    # A set that is neither worked out above nor listed with its elements in the model file stays empty.  In the
+    # standard model four sets are (ALLOCEFF, ENDWACTS, COSTS, GDPIN); only three report coefficients range over
+    # them.  A variable or an equation over such a set cannot be laid out (until 11 December 2026 the solver
+    # stopped later with "Unresolved AXT layout ..."), so a changed model that has one is refused here, with the
+    # reason (model\README.md, what a changed model may contain).
+    unfilled = Set(number for (number, raw_name) in pairs(axt.set_names) if !haskey(named, lowercase(raw_name)))
+    for (kind, layouts) in (("variable", axt.variables), ("equation", axt.equations))
+        for layout in layouts
+            index = findfirst(in(unfilled), layout.set_numbers)
+            index === nothing && continue
+            error("the $kind $(layout.name) of the model ranges over the set ",
+                axt.set_names[layout.set_numbers[index]], ", whose elements the solver cannot work out.  It knows ",
+                "the sets read from the database (REG, COMM, MARG, ACTS, ENDW), those the standard model derives ",
+                "from them (NMRG, ENDWM, ENDWS, ENDWMS, ENDWF, DEMD, UACT, UCOM) and sets whose elements are ",
+                "listed in the model file; see model\\README.md")
+        end
+    end
     return sets
 end
 
@@ -1267,6 +1284,51 @@ function _allocate_coefficients(axt, layouts, tab_context)
     return coefficients, source_numbers, scalar_numbers
 end
 
+"The names of the coefficients and variables an expression of the model file refers to, lower case."
+function _tab_names!(found::Set{String}, expression)
+    if expression isa TC.TabIdentifier
+        push!(found, lowercase(expression.name))
+    elseif expression isa TC.TabCall
+        push!(found, lowercase(expression.name))
+        foreach(argument -> _tab_names!(found, argument), expression.arguments)
+    elseif expression isa TC.TabUnary
+        _tab_names!(found, expression.operand)
+    elseif expression isa TC.TabBinary
+        _tab_names!(found, expression.left)
+        _tab_names!(found, expression.right)
+    elseif expression isa TC.TabSum
+        _tab_names!(found, expression.body)
+    elseif expression isa TC.TabIf
+        _tab_names!(found, expression.condition)
+        _tab_names!(found, expression.when_true)
+        _tab_names!(found, expression.when_false)
+    end
+    return found
+end
+
+"""
+(11 December 2026) The formulas of the model file are evaluated up to its last equation (`through`).  A coefficient
+that an equation uses and that gets its values only from a formula after that point would stay at zero; TABLO
+merely warns about such an order.  Refused here, with the coefficient named.
+"""
+function _check_tab_formula_order(program, through)
+    used = Set{String}()
+    foreach(equation -> _tab_names!(used, equation.expression), program.equations)
+    assigned = Set{String}(lowercase(read.name) for read in program.reads)
+    for formula in program.formulas
+        formula.source_index <= through && push!(assigned, lowercase(formula.target.name))
+    end
+    for formula in program.formulas
+        formula.source_index > through || continue
+        target = lowercase(formula.target.name)
+        target in used && !(target in assigned) && error("the coefficient $target of gtapv7.tab gets its values ",
+            "only from a formula after the last equation of the model, and an equation uses it.  The solver ",
+            "evaluates the formulas up to the last equation: put the formula before the equations that use ",
+            "$target and compile the model again (model\\README.md, what a changed model may contain).")
+    end
+    return nothing
+end
+
 function prepare_axt_native_state(
     axt_path,
     tab_path,
@@ -1294,10 +1356,22 @@ function prepare_axt_native_state(
     tab_context = TC.initialize_tab_context(tab_program, named_sets; inputs=inputs)
     tab_context_done = time_ns()
     through = maximum(equation.source_index for equation in tab_program.equations)
-    source_formula_pass = FC.compile_tab_formula_pass(
-        tab_context;
-        through_source_index=through,
-    )
+    _check_tab_formula_order(tab_program, through)
+    source_formula_pass = try
+        FC.compile_tab_formula_pass(
+            tab_context;
+            through_source_index=through,
+        )
+    catch problem
+        # (11 December 2026) the formulas of the reports at the end of the standard model (welfare summary,
+        # volumes, data checks) cannot be evaluated here; they come into the pass when an equation is put after
+        # them
+        occursin("Unknown compiled TAB array", sprint(showerror, problem)) || rethrow()
+        error(sprint(showerror, problem), ".  The solver evaluates the formulas of gtapv7.tab up to the last ",
+            "equation of the model, and cannot evaluate those of the reports that follow the comment \"END OF ",
+            "GTAP model equations\" in the standard model.  Put new statements before that comment and compile ",
+            "the model again (model\\README.md, what a changed model may contain).")
+    end
     source_compile_done = time_ns()
     coefficient_layouts = _resolve_layouts(axt.coefficients, sets)
     variable_layouts = _resolve_layouts(axt.variables, sets)

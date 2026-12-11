@@ -61,12 +61,12 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
 | `compare_runs.jl` | Compares two runs result by result against the yardstick. |
 | `launcher_common.jl` | Shared helpers of the three scripts (standard library only). |
 | `paths.example.toml` | Template for the settings file `paths.toml`. |
-| `scripts/` | The solver itself (18 Julia files). |
+| `scripts/` | The solver itself (19 Julia files). |
 | `package/` | The same solver wrapped as a Julia package, so compiled code is kept between runs. |
 | `packages/PardisoILP64/` | PARDISO wrapper (Pardiso.jl 1.1.2 for MKL with 64-bit integers, MIT licence). |
 | `model/` | The standard GTAP model, version 7, already compiled (`model/README.md` has details and full provenance). |
 | `scenarios/` | Example scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. These need the licensed GTAP Data Base. |
-| `example_3x3/` | A complete small example — database included — to test the solver **without** the GTAP Data Base (`example_3x3/README.md`). |
+| `example_3x3/` | A complete small example — database included — to test the solver **without** the GTAP Data Base (`example_3x3/README.md`), and in `example_3x3/changed_model/` a changed version of the standard model worked through step by step. |
 | `replication/` | The technical paper's replication set: the table-source CSV files behind every number of the paper, and the scripts of the adaptive-GEMPACK and common-shock-path experiments (`replication/README.md`). |
 | `docs/` | The step-by-step visual installation guide, served at <https://alexikravchenko.github.io/gtap-fast-solver/>. |
 | `CITATION.cff` | How to cite: the technical paper as the preferred citation (see [How to cite](#how-to-cite)). |
@@ -237,11 +237,23 @@ twice as long) and keeps compiled code between runs.
 
 `model/` holds the standard GTAP model, version 7, already compiled: GTAP's `gtapv7.tab` and
 `gtapv7.sti`, and the two files TABLO wrote when it compiled the model (`gtapv7.axt`,
-`gtapv7.axs`), plus the base command file `standard.cmf`. To run a model you changed, compile it
-with GEMPACK's TABLO and name its folder with the `model` entry of `paths.toml` or with
-`--model-dir` for one call. `model/README.md` gives the steps. `prepare.jl` and `run_fast.jl` both
-check the model folder before anything else; `configuration.json` of a run records which model was
-used.
+`gtapv7.axs`), plus the base command file `standard.cmf`. To run a changed version of the model:
+
+1. Copy `gtapv7.tab` and `gtapv7.sti` to a folder of your own and change `gtapv7.tab` there,
+   above the comment `END OF GTAP model equations`.
+2. Compile it there with GEMPACK's TABLO: `tablo -sti gtapv7.sti`. Any GEMPACK licence will do,
+   including the free trial (<https://www.copsmodels.com/gpeidl.htm>): with an executable-image
+   licence, change the line `wfp` of `gtapv7.sti` to `pgs` first, and TABLO writes `gtapv7.gst` and
+   `gtapv7.gss` instead of `gtapv7.axt` and `gtapv7.axs`. The solver reads either pair.
+3. Name the folder with the `model` entry of the settings file, or with `--model-dir` for one call,
+   and prepare the database again for it.
+
+`example_3x3/changed_model/README.md` works this through on the small example — a supply of capital
+that responds to its real rental rate — with the results to expect; on that example the solver and
+GEMPACK's GEMSIM agree on every result. `model/README.md` says what a changed model may contain.
+`prepare.jl` and `run_fast.jl` check the model folder before anything else, including that its
+compiled files were compiled from the `gtapv7.tab` and `gtapv7.sti` beside them;
+`configuration.json` of a run records which model was used.
 
 ## Accuracy
 

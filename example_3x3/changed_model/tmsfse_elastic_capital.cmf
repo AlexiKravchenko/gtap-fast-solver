@@ -1,0 +1,5 @@
+! The experiment TMSFSE of ..\tmsfse.cmf (10 per cent reduction in the power of the EU's import tariff on food
+! from Sub-Saharan Africa) on the changed model of this folder, with the supply of capital elastic.  A scenario of
+! a closure with swaps repeats the Swap lines of its scope file.
+Swap qe(ENDWC,REG) = qeshift(ENDWC,REG);
+Shock tms("Food","SSA","EU") = -10;
