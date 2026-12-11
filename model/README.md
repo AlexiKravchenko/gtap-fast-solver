@@ -179,7 +179,7 @@ What has been tried and what has not:
   bring in constructs of the TABLO language that the standard model does not use.
 - `read_compiled.jl` in the `code` folder of `2026_12_03_003_preloaded_gtap_model` (in the author's records)
   reads two model folders with the solver's own readers and compares them item by item, in a few seconds and
-  without GEMPACK; it gave the counts of step 2.
+  without GEMPACK; it gave the counts quoted under "With TABLO, if you prefer".
 
 ## Why the model files are here
 

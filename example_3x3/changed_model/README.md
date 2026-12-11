@@ -19,7 +19,7 @@ TABLO and want to use it, see "With TABLO" at the end.)
 
 ## Steps
 
-From the package folder (here `C:\gtap-fast-solver`), after step 4 of the install guide.
+From the package folder (here `C:\gtap-fast-solver`), after route A (the demo) of the installation guide. This is route C of that guide.
 
 **1. A model folder of your own**, with the model file and the condensation file of `model\`:
 
@@ -52,7 +52,7 @@ model    = 'C:\gtap\my_model'
 ```
 
 **4. Prepare, and run under the standard closure.** Under the standard closure the change is switched off,
-so the run must give the results of step 4 of the install guide — the check that the changed model was
+so the run must give the results of route A of the installation guide — the check that the changed model was
 read as it should be:
 
 ```powershell

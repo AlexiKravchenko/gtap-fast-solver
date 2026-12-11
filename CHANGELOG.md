@@ -9,6 +9,16 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.2.1 — 11 December 2026
+
+Changed (documents only; the solver is that of 1.2.0)
+- The installation guide is no longer six steps in a row. It is a set-up done once (steps 1 to 3)
+  and then three routes that do not build on one another: **A** run the demo, **B** use the standard
+  GTAP model on your database, **C** make a model of your own. New flow chart, contents and headings;
+  what were steps 4, 5 and 6 (4a ... 6f) are routes A, B and C (A1 ... C6). The old links `#step4`,
+  `#step5` and `#step6` still work.
+- README and the worked example refer to the routes.
+
 ## 1.2.0 — 11 December 2026
 
 Added
@@ -31,7 +41,7 @@ Added
 
 Changed
 - The messages about a model folder: only `gtapv7.tab` and `gtapv7.sti` are required.
-- README, `model/README.md`, the installation guide (step 6) and the worked example describe the
+- README, `model/README.md`, the installation guide (step 6, route C since 1.2.1) and the worked example describe the
   route without TABLO first.
 
 Not changed: the prepared folders of earlier versions stay valid (no file that enters their identity

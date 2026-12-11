@@ -20,12 +20,14 @@ itself from its text (`gtapv7.tab` and `gtapv7.sti`), so **no GEMPACK installati
 to prepare a database, not to run a scenario, and since version 1.2.0 not to change the model
 (see [Using your own model](#using-your-own-model)).
 
-This is **version 1.2.0** (11 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
+This is **version 1.2.1** (11 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
 added and when; `julia run_fast.jl --version` prints the version, and every run records it.
 
-**New here?** A step-by-step visual **installation guide** — from download to a full-scale
-simulation, with screenshots, expected output and troubleshooting — is at
-**<https://alexikravchenko.github.io/gtap-fast-solver/>** (`docs/index.html` of this repository).
+**New here?** A step-by-step visual **installation guide**, with screenshots, expected output and
+troubleshooting, is at **<https://alexikravchenko.github.io/gtap-fast-solver/>** (`docs/index.html`
+of this repository). It sets the package up once and then takes one of three routes: **A** run the
+demo that comes with the package, **B** use the standard GTAP model on your own database, **C** make
+a model of your own.
 
 ## How to cite
 
@@ -321,6 +323,7 @@ version added and when, back to the first publication. Each version is a tag of 
 
 | Version | Date | In one line |
 |---|---|---|
+| 1.2.1 | 11 December 2026 | Documents: the guide as a set-up and three routes (demo, standard model, your own model) |
 | 1.2.0 | 11 December 2026 | A changed model without GEMPACK; more sweeps where needed; the check against the demand equations; versions |
 | 1.1.0 | 11 December 2026 | A changed model compiled with TABLO, worked example, checks of a model folder |
 | 1.0.1 | 10 December 2026 | Julia 1.13: preparation as fast as on 1.11; times measured again; how to cite |

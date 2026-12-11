@@ -126,8 +126,8 @@
   <div class="meta">
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
-    <span class="chip">Needs: <b>Julia only</b> (1.11 or newer) — no GEMPACK, not even to change the model (step 6)</span>
-    <span class="chip">Solver version: <b>1.2.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
+    <span class="chip">Needs: <b>Julia only</b> (1.11 or newer) — no GEMPACK, not even to change the model (route C)</span>
+    <span class="chip">Solver version: <b>1.2.1</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
     <span class="chip">Guide date: <b>11 December 2026</b></span>
   </div>
 </header>
@@ -136,12 +136,18 @@
   <b>Contents</b>
   <ol>
     <li><a href="#overview">What you are installing, and what you need</a></li>
-    <li><a href="#step1">Step 1 — Download the package</a></li>
-    <li><a href="#step2">Step 2 — Install Julia</a></li>
-    <li><a href="#step3">Step 3 — One-time package setup</a></li>
-    <li><a href="#step4">Step 4 — Run the test scenario (3×3 example, no GTAP licence needed)</a></li>
-    <li><a href="#step5">Step 5 — Run the fully disaggregated simulation (GTAP 12b, 163×65)</a></li>
-    <li><a href="#step6">Step 6 — Run a changed version of the standard GTAP model</a></li>
+    <li><b style="display:inline;text-transform:none;letter-spacing:0;font-size:inherit;color:inherit">Set up, once</b>
+      <ol>
+        <li><a href="#step1">Step 1 — Download the package</a></li>
+        <li><a href="#step2">Step 2 — Install Julia</a></li>
+        <li><a href="#step3">Step 3 — One-time package setup</a></li>
+      </ol></li>
+    <li><b style="display:inline;text-transform:none;letter-spacing:0;font-size:inherit;color:inherit">Then take the route you need</b>
+      <ul style="list-style:none;padding-left:22px;margin:0">
+        <li><a href="#demo">Route A — Run the demo (3×3 example, no GTAP licence needed)</a></li>
+        <li><a href="#standard">Route B — Use the standard GTAP model on your database (GTAP 12b, 163×65)</a></li>
+        <li><a href="#own-model">Route C — Make a model of your own (change the GTAP model)</a></li>
+      </ul></li>
     <li><a href="#trouble">Troubleshooting</a></li>
     <li><a href="#cheat">One-page command cheat-sheet</a></li>
     <li><a href="#cite">How to cite</a></li>
@@ -158,76 +164,103 @@ for other closures. On the full GTAP&nbsp;12b Data&nbsp;Base a scenario solves i
 minutes</b>; GEMPACK's Gragg method takes 17–73 minutes for the same cases on the same machine. The
 compiled standard model ships with the package, so <b>no GEMPACK installation is needed</b>. To run a
 changed version of the model, you change the model file — plain text — and point the solver at it: the
-solver condenses the model itself (<a href="#step6">step 6</a>).</p>
+solver condenses the model itself (<a href="#own-model">route C</a>).</p>
 
 <figure>
 <div class="svgfig">
-<svg viewBox="0 0 960 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Five-step roadmap">
+<svg viewBox="0 0 960 452" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Set up once, then one of three routes: run the demo, use the standard model on your database, or make a model of your own">
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 L10 5 L0 10 z" fill="#5b6777"/>
     </marker>
   </defs>
   <style>
-    .bx{fill:#f5f7fa;stroke:#c7d0da;stroke-width:1.5;rx:12}
-    .bx.hot{fill:#eef4fe;stroke:#1f6feb}
+    .band{fill:#fafbfc;stroke:#d9e0e7;stroke-width:1.2;stroke-dasharray:5 4}
+    .bx{fill:#f5f7fa;stroke:#c7d0da;stroke-width:1.5}
+    .ra{fill:#eefaf5;stroke:#0d8a6a;stroke-width:1.8}
+    .rb{fill:#eef4fe;stroke:#1f6feb;stroke-width:1.8}
+    .rc{fill:#fff8e6;stroke:#b7791f;stroke-width:1.8}
+    .cap{font:700 12px 'Segoe UI',sans-serif;fill:#5b6777;letter-spacing:.08em}
     .tt{font:600 14px 'Segoe UI',sans-serif;fill:#1b2430}
-    .ss{font:12px 'Segoe UI',sans-serif;fill:#5b6777}
+    .rt{font:700 16px 'Segoe UI',sans-serif;fill:#1b2430}
+    .ss{font:12.5px 'Segoe UI',sans-serif;fill:#5b6777}
+    .nd{font:600 12px 'Segoe UI',sans-serif;fill:#1b2430}
     .num{font:700 15px 'Segoe UI',sans-serif;fill:#fff}
-    .tc{font:600 11px 'Segoe UI',sans-serif;fill:#0d8a6a}
+    .tc{font:600 11.5px 'Segoe UI',sans-serif;fill:#0d8a6a}
+    .ln{stroke:#5b6777;stroke-width:2;fill:none}
   </style>
-  <!-- boxes -->
-  <g>
-    <rect class="bx" x="8"   y="38" width="168" height="78" rx="12"/>
-    <rect class="bx" x="200" y="38" width="168" height="78" rx="12"/>
-    <rect class="bx" x="392" y="38" width="168" height="78" rx="12"/>
-    <rect class="bx" x="584" y="38" width="168" height="78" rx="12"/>
-    <rect class="bx hot" x="776" y="38" width="176" height="78" rx="12"/>
-  </g>
-  <!-- arrows -->
-  <line x1="176" y1="77" x2="198" y2="77" stroke="#5b6777" stroke-width="2" marker-end="url(#arr)"/>
-  <line x1="368" y1="77" x2="390" y2="77" stroke="#5b6777" stroke-width="2" marker-end="url(#arr)"/>
-  <line x1="560" y1="77" x2="582" y2="77" stroke="#5b6777" stroke-width="2" marker-end="url(#arr)"/>
-  <line x1="752" y1="77" x2="774" y2="77" stroke="#5b6777" stroke-width="2" marker-end="url(#arr)"/>
-  <!-- step badges -->
-  <g>
-    <circle cx="30" cy="38" r="14" fill="#1b2430"/><text class="num" x="30" y="43" text-anchor="middle">1</text>
-    <circle cx="222" cy="38" r="14" fill="#1b2430"/><text class="num" x="222" y="43" text-anchor="middle">2</text>
-    <circle cx="414" cy="38" r="14" fill="#1b2430"/><text class="num" x="414" y="43" text-anchor="middle">3</text>
-    <circle cx="606" cy="38" r="14" fill="#1b2430"/><text class="num" x="606" y="43" text-anchor="middle">4</text>
-    <circle cx="798" cy="38" r="14" fill="#1f6feb"/><text class="num" x="798" y="43" text-anchor="middle">5</text>
-  </g>
-  <!-- labels -->
-  <text class="tt" x="92"  y="70" text-anchor="middle">Download the</text>
-  <text class="tt" x="92"  y="88" text-anchor="middle">package</text>
-  <text class="tc" x="92"  y="108" text-anchor="middle">~2 min</text>
 
-  <text class="tt" x="284" y="70" text-anchor="middle">Install</text>
-  <text class="tt" x="284" y="88" text-anchor="middle">Julia</text>
-  <text class="tc" x="284" y="108" text-anchor="middle">~5 min</text>
+  <!-- set up, once -->
+  <rect class="band" x="6" y="6" width="948" height="124" rx="14"/>
+  <text class="cap" x="24" y="28">SET UP, ONCE  ·  ABOUT 10 MINUTES  ·  ANY WINDOWS MACHINE</text>
+  <rect class="bx" x="24"  y="48" width="280" height="66" rx="12"/>
+  <rect class="bx" x="340" y="48" width="280" height="66" rx="12"/>
+  <rect class="bx" x="656" y="48" width="280" height="66" rx="12"/>
+  <line class="ln" x1="304" y1="81" x2="338" y2="81" marker-end="url(#arr)"/>
+  <line class="ln" x1="620" y1="81" x2="654" y2="81" marker-end="url(#arr)"/>
+  <circle cx="46" cy="48" r="14" fill="#1b2430"/><text class="num" x="46" y="53" text-anchor="middle">1</text>
+  <circle cx="362" cy="48" r="14" fill="#1b2430"/><text class="num" x="362" y="53" text-anchor="middle">2</text>
+  <circle cx="678" cy="48" r="14" fill="#1b2430"/><text class="num" x="678" y="53" text-anchor="middle">3</text>
+  <text class="tt" x="164" y="80" text-anchor="middle">Download the package</text>
+  <text class="tc" x="164" y="100" text-anchor="middle">~2 min</text>
+  <text class="tt" x="480" y="80" text-anchor="middle">Install Julia</text>
+  <text class="tc" x="480" y="100" text-anchor="middle">~5 min</text>
+  <text class="tt" x="796" y="80" text-anchor="middle">One-time package setup</text>
+  <text class="tc" x="796" y="100" text-anchor="middle">~3–5 min, the only online step</text>
 
-  <text class="tt" x="476" y="70" text-anchor="middle">One-time setup</text>
-  <text class="ss" x="476" y="88" text-anchor="middle">Pkg.instantiate()</text>
-  <text class="tc" x="476" y="108" text-anchor="middle">~3–5 min, online</text>
+  <!-- the fork -->
+  <line class="ln" x1="480" y1="130" x2="480" y2="176"/>
+  <rect x="352" y="141" width="256" height="24" rx="12" fill="#1b2430"/>
+  <text x="480" y="158" text-anchor="middle" style="font:600 12.5px 'Segoe UI',sans-serif;fill:#fff">then take the route you need</text>
+  <line class="ln" x1="164" y1="176" x2="796" y2="176"/>
+  <line class="ln" x1="164" y1="176" x2="164" y2="200" marker-end="url(#arr)"/>
+  <line class="ln" x1="480" y1="176" x2="480" y2="200" marker-end="url(#arr)"/>
+  <line class="ln" x1="796" y1="176" x2="796" y2="200" marker-end="url(#arr)"/>
 
-  <text class="tt" x="668" y="70" text-anchor="middle">Test scenario</text>
-  <text class="ss" x="668" y="88" text-anchor="middle">3×3 example, no licence</text>
-  <text class="tc" x="668" y="108" text-anchor="middle">~5 min</text>
+  <!-- the three routes -->
+  <rect class="ra" x="24"  y="202" width="280" height="182" rx="14"/>
+  <rect class="rb" x="340" y="202" width="280" height="182" rx="14"/>
+  <rect class="rc" x="656" y="202" width="280" height="182" rx="14"/>
+  <circle cx="50" cy="202" r="16" fill="#0d8a6a"/><text class="num" x="50" y="207" text-anchor="middle">A</text>
+  <circle cx="366" cy="202" r="16" fill="#1f6feb"/><text class="num" x="366" y="207" text-anchor="middle">B</text>
+  <circle cx="682" cy="202" r="16" fill="#b7791f"/><text class="num" x="682" y="207" text-anchor="middle">C</text>
 
-  <text class="tt" x="864" y="62" text-anchor="middle">Full simulation</text>
-  <text class="ss" x="864" y="80" text-anchor="middle">GTAP 12b, 163×65</text>
-  <text class="tc" x="864" y="100" text-anchor="middle">prepare ~10 min once,</text>
-  <text class="tc" x="864" y="113" text-anchor="middle">then ~3 min / scenario</text>
+  <text class="rt" x="164" y="240" text-anchor="middle">Run the demo</text>
+  <text class="ss" x="164" y="262" text-anchor="middle">the 3×3 example that comes with</text>
+  <text class="ss" x="164" y="279" text-anchor="middle">the package, two textbook experiments</text>
+  <text class="nd" x="164" y="310" text-anchor="middle">Needs: nothing more</text>
+  <text class="ss" x="164" y="327" text-anchor="middle">no GTAP licence, any laptop</text>
+  <text class="tc" x="164" y="362" text-anchor="middle">~5 min end to end</text>
+
+  <text class="rt" x="480" y="240" text-anchor="middle">Use the standard GTAP model</text>
+  <text class="ss" x="480" y="262" text-anchor="middle">your scenarios on the full database</text>
+  <text class="ss" x="480" y="279" text-anchor="middle">(GTAP 12b: 163 regions × 65 sectors)</text>
+  <text class="nd" x="480" y="310" text-anchor="middle">Needs: the GTAP Data Base</text>
+  <text class="ss" x="480" y="327" text-anchor="middle">(licensed) and 64 GB of memory</text>
+  <text class="tc" x="480" y="354" text-anchor="middle">prepare ~10 min once,</text>
+  <text class="tc" x="480" y="369" text-anchor="middle">then ~3 min per scenario</text>
+
+  <text class="rt" x="796" y="240" text-anchor="middle">Make a model of your own</text>
+  <text class="ss" x="796" y="262" text-anchor="middle">change the model file (plain text);</text>
+  <text class="ss" x="796" y="279" text-anchor="middle">the solver condenses it — no GEMPACK</text>
+  <text class="nd" x="796" y="310" text-anchor="middle">Needs: a text editor</text>
+  <text class="ss" x="796" y="327" text-anchor="middle">runs on the demo data or on your database</text>
+  <text class="tc" x="796" y="362" text-anchor="middle">~8 min for the worked example</text>
+
+  <!-- what every route does -->
+  <rect x="24" y="406" width="912" height="36" rx="10" fill="#f5f7fa" stroke="#c7d0da" stroke-width="1.2"/>
+  <text x="480" y="429" text-anchor="middle" style="font:13px 'Segoe UI',sans-serif;fill:#1b2430"><tspan style="font-weight:700">Every route is the same three moves:</tspan>  prepare the database once  →  run scenarios  →  check the run</text>
 </svg>
 </div>
-<figcaption><b>Figure 1.</b> The five steps of this guide. Steps 1–4 work on any ordinary Windows
-laptop and need no GTAP licence. Only step 5 needs the licensed GTAP Data&nbsp;Base and a 64&nbsp;GB
-machine.</figcaption>
+<figcaption><b>Figure 1.</b> Set up once (steps 1–3), then take the route you need. The routes do not
+build on one another: go straight to <b>B</b> if you have the GTAP Data&nbsp;Base, or to <b>C</b> to
+change the model. Route&nbsp;A is the quickest proof that the installation works, and the worked
+example of route&nbsp;C compares its results with the demo run of route&nbsp;A.</figcaption>
 </figure>
 
 <h3>System requirements</h3>
 <table>
-  <tr><th style="width:26%">Requirement</th><th>Test scenario (steps 1–4)</th><th>Full GTAP 12b simulation (step 5)</th></tr>
+  <tr><th style="width:26%">Requirement</th><th>Set-up, the demo (route A) and the worked example of route C</th><th>Full GTAP 12b Data Base (route B, and route C on your database)</th></tr>
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
   <tr><td>Julia</td><td colspan="2">Julia <b>1.11 or newer</b> (checked on the current release, 1.13) — installed in step 2; no other software is needed (no GEMPACK, no Python, no R)</td></tr>
   <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time</td></tr>
@@ -237,6 +270,9 @@ machine.</figcaption>
 </table>
 
 <!-- ============================ STEP 1 ============================ -->
+<h2 class="plain" id="setup">Set up, once</h2>
+<p>Three steps, about ten minutes, on any Windows machine. They are the same whatever you do afterwards.</p>
+
 <h2 class="step" id="step1"><span class="n">1</span>Download the package</h2>
 <p class="steptime">⏱ about 2 minutes &nbsp;·&nbsp; nothing to configure</p>
 
@@ -338,11 +374,11 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 ├─ <span class="star">prepare.jl</span>           <span class="c">← one-time preparation of a database / closure</span>
 ├─ <span class="star">compare_runs.jl</span>      <span class="c">← compares two runs result by result</span>
 ├─ <span class="f">launcher_common.jl</span>   <span class="c">← shared helpers of the three scripts</span>
-├─ <span class="f">paths.example.toml</span>   <span class="c">← template for the settings file (steps 4 and 5)</span>
+├─ <span class="f">paths.example.toml</span>   <span class="c">← template for the settings file (routes A and B)</span>
 ├─ <span class="f">README.md</span>, <span class="f">LICENSE</span>
 ├─ <span class="d">model\</span>               <span class="c">← the standard GTAP model v7, ALREADY COMPILED — no GEMPACK needed</span>
-├─ <span class="d">example_3x3\</span>         <span class="c">← the test scenario of step 4: small database + 2 experiments; changed_model\ for step 6</span>
-├─ <span class="d">scenarios\</span>           <span class="c">← full-database example scenarios of step 5 (3 FTAs × 2 closures)</span>
+├─ <span class="d">example_3x3\</span>         <span class="c">← the test scenario of route A: small database + 2 experiments; changed_model\ for route C</span>
+├─ <span class="d">scenarios\</span>           <span class="c">← full-database example scenarios of route B (3 FTAs × 2 closures)</span>
 ├─ <span class="d">scripts\</span>             <span class="c">← the solver itself (19 Julia files)</span>
 ├─ <span class="d">package\</span>             <span class="c">← the solver wrapped as a Julia package (keeps compiled code)</span>
 ├─ <span class="d">packages\PardisoILP64\</span> <span class="c">← PARDISO linear-algebra wrapper</span>
@@ -407,7 +443,7 @@ Successfully installed</span></pre></div>
 <div class="ok"><b>Checkpoint.</b> <code>julia --version</code> answers with <b>1.11 or newer</b>.
 If PowerShell does not recognize <code>julia</code>, open a new window first.</div>
 
-<div class="note"><b>If you change Julia later</b> Prepared work folders (steps 4b and 5d) are tied
+<div class="note"><b>If you change Julia later</b> Prepared work folders (steps A2 and B4) are tied
 to the Julia <i>minor</i> version they were made with. After a change — say 1.13&nbsp;→&nbsp;1.14 — run
 <code>prepare.jl</code> again; the solver refuses folders prepared under another version with
 “Native matrix cache identity differs from the compiled model inputs or code.”</div>
@@ -445,8 +481,20 @@ Precompiling project...</span></pre></div>
 <code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once and retry. On a
 plain Windows machine this is not normally needed.</div>
 
-<!-- ============================ STEP 4 ============================ -->
-<h2 class="step" id="step4"><span class="n">4</span>Run the test scenario — the 3×3 example</h2>
+<!-- ============================ ROUTE A ============================ -->
+<!-- ============================ THE THREE ROUTES ============================ -->
+<h2 class="plain" id="routes">Then take the route you need</h2>
+<p>With the set-up done, the package is ready for three different things. Each route below is complete
+in itself — the same three moves each time: prepare the database once, run scenarios, check the run.</p>
+<table>
+  <tr><th style="width:7%">Route</th><th style="width:31%">You want to…</th><th>You need</th><th style="width:24%">Time</th></tr>
+  <tr><td><a href="#demo"><b>A</b></a></td><td><a href="#demo">Run the demo</a> — see the solver work, prove the installation</td><td>Nothing more: the 3×3 example and its data are in the package</td><td>~5 min</td></tr>
+  <tr><td><a href="#standard"><b>B</b></a></td><td><a href="#standard">Use the standard GTAP model</a> for your own scenarios on the full database</td><td>The licensed GTAP Data Base and 64&nbsp;GB of memory</td><td>~10 min once, then ~3 min per scenario</td></tr>
+  <tr><td><a href="#own-model"><b>C</b></a></td><td><a href="#own-model">Make a model of your own</a> — add an equation, change behaviour, then run it</td><td>A text editor; no GEMPACK. The worked example uses the demo data of route A</td><td>~8 min for the worked example</td></tr>
+</table>
+
+<a id="step4"></a>
+<h2 class="step" id="demo"><span class="n" style="background:#0d8a6a">A</span>Run the demo — the 3×3 example</h2>
 <p class="steptime">⏱ about 5 minutes end to end &nbsp;·&nbsp; no GTAP licence, any laptop</p>
 
 <p>The repository bundles a complete small example in <code>example_3x3\</code>: the classic GTAP
@@ -529,7 +577,7 @@ factorizing the model's matrix) happens <b>once</b>, in <code>prepare.jl</code>;
 afterwards reuses the stored factor, which is why runs are fast.</figcaption>
 </figure>
 
-<h3><span class="sb">4a</span>Point the solver at the example — a 3-line settings file</h3>
+<h3><span class="sb">A1</span>Point the solver at the example — a 3-line settings file</h3>
 <p>In the package folder, create a file named <code>paths_3x3.toml</code> (Notepad is fine:
 right-click → New → Text Document, then rename — make sure the extension is <code>.toml</code>, not
 <code>.toml.txt</code>) with this content:</p>
@@ -543,7 +591,7 @@ are. A relative path (like <code>example_3x3</code>) is taken from the folder of
 if the launcher reports it cannot find <code>basedata.har</code>, give the full path instead, e.g.
 <code>'C:\gtap-fast-solver\example_3x3'</code>.</div>
 
-<h3><span class="sb">4b</span>Prepare the example database (~1½ minutes, once)</h3>
+<h3><span class="sb">A2</span>Prepare the example database (~1½ minutes, once)</h3>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
@@ -564,7 +612,7 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 <p>Nearly all of the ~1½ minutes is Julia compiling the solver on first use — it is kept, so you pay
 it once. On this tiny model the matrix itself has only 734 unknowns.</p>
 
-<h3><span class="sb">4c</span>Run the first experiment — a 10% tariff cut</h3>
+<h3><span class="sb">A3</span>Run the first experiment — a 10% tariff cut</h3>
 <p><code>tmsfse.cmf</code> is the textbook experiment <i>“10 per cent reduction in the power of the
 import tariff on food from SSA into the EU”</i> — a single line:
 <code>Shock tms("Food","SSA","EU") = -10;</code></p>
@@ -595,7 +643,7 @@ kept code: 32 new functions, 0 further methods for code kept earlier, 22.8 s in 
       command to the prompt, of which the solve itself is under a second.</li>
 </ul>
 
-<h3><span class="sb">4d</span>Run the second experiment</h3>
+<h3><span class="sb">A4</span>Run the second experiment</h3>
 <p><code>unieussa.cmf</code> is the other textbook experiment: full unilateral liberalization of the
 EU with respect to SSA (all EU tariffs on SSA goods and EU export taxes/subsidies toward SSA
 removed).</p>
@@ -604,10 +652,10 @@ removed).</p>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name unieussa --scenario example_3x3\unieussa.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
 <span class="out">{"name": "unieussa", ... <mark>"exit": 0</mark>, "process_seconds": 3.9, <mark>"solve_seconds": 0.8</mark>, ...}</span></pre></div>
 
-<h3><span class="sb">4e</span>Look at the results</h3>
+<h3><span class="sb">A5</span>Look at the results</h3>
 <pre class="tree"><span class="d">C:\gtap33_work\</span>
-├─ <span class="d">prepared\standard\</span>        <span class="c">← the matrix and its factor (made in 4b, reused by every run)</span>
-├─ <span class="d">kept_code\</span>                <span class="c">← compiled model code (made in 4c, reused by every run)</span>
+├─ <span class="d">prepared\standard\</span>        <span class="c">← the matrix and its factor (made in A2, reused by every run)</span>
+├─ <span class="d">kept_code\</span>                <span class="c">← compiled model code (made in A3, reused by every run)</span>
 └─ <span class="d">runs\</span>
    ├─ <span class="d">tmsfse\</span>
    │  ├─ <span class="f">solve.log</span>           <span class="c">← the full solver log</span>
@@ -625,7 +673,7 @@ removed).</p>
   <tr><td><code>unieussa</code> — full EU liberalization w.r.t. SSA</td><td class="num">+31.9%</td><td class="num">+2,595 / −2,096 / −576</td></tr>
 </table>
 
-<h3><span class="sb">4f</span>Verify accuracy the official way — run the reference setting and compare</h3>
+<h3><span class="sb">A6</span>Verify accuracy the official way — run the reference setting and compare</h3>
 <p>This is the same check you will later apply to full-size runs: solve the same scenario at the
 <code>reference</code> setting (twice the intervals, up to six sweeps — the finer run that the normal
 settings are judged by), then compare result by result:</p>
@@ -652,11 +700,12 @@ yardstick (716 compared)”, every part of the system works: Julia, the packages
 factorizer, the bundled model, preparation, solving and comparison. You are ready for the full
 database.</div>
 
-<!-- ============================ STEP 5 ============================ -->
-<h2 class="step" id="step5"><span class="n">5</span>Run the fully disaggregated simulation — GTAP 12b, 163 regions × 65 sectors</h2>
+<!-- ============================ ROUTE B ============================ -->
+<a id="step5"></a>
+<h2 class="step" id="standard"><span class="n" style="background:#1f6feb">B</span>Use the standard GTAP model on your database — GTAP 12b, 163 regions × 65 sectors</h2>
 <p class="steptime">⏱ one-time preparation ~10 min · then ~3 min per scenario &nbsp;·&nbsp; needs the licensed GTAP Data Base and 64 GB RAM</p>
 
-<h3><span class="sb">5a</span>Get the database files</h3>
+<h3><span class="sb">B1</span>Get the database files</h3>
 <p>You need three files of the <b>full (unaggregated) GTAP 12b Data Base</b>:
 <code>basedata.har</code>, <code>default.prm</code> and <code>sets.har</code>. They come with a GTAP
 Data Base licence from the
@@ -673,7 +722,7 @@ three files in one folder on a local disk:</p>
 be put into any public or shared folder. The solver only reads it; keep it where only licensed
 users can see it.</div>
 
-<h3><span class="sb">5b</span>Before you start: memory and disk</h3>
+<h3><span class="sb">B2</span>Before you start: memory and disk</h3>
 <ul>
   <li><b>64 GB of RAM.</b> A full solve uses roughly 50 GB of commit charge. <b>Close the big
       memory users first</b> — above all web browsers — and run <b>one solve at a time</b>. The
@@ -685,16 +734,16 @@ users can see it.</div>
       power throttling — without that a run can take twice as long.)</li>
 </ul>
 
-<h3><span class="sb">5c</span>Set the folders — <code>paths.toml</code></h3>
+<h3><span class="sb">B3</span>Set the folders — <code>paths.toml</code></h3>
 <p>Copy <code>paths.example.toml</code> to <code>paths.toml</code> (same folder) and set the two
 entries. This is the default settings file, so the full-database commands below need no
 <code>--paths</code> option:</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>paths.toml &nbsp;—&nbsp; in C:\gtap-fast-solver\</div>
-<pre><span class="in">database = 'C:\gtap\gtap12b'   </span><span class="lbl"># the folder of 5a</span>
+<pre><span class="in">database = 'C:\gtap\gtap12b'   </span><span class="lbl"># the folder of B1</span>
 <span class="in">work     = 'D:\gtap_work'      </span><span class="lbl"># 25 GB free, fast local disk</span></pre></div>
 
-<h3><span class="sb">5d</span>Prepare the database — once, ~10 minutes</h3>
+<h3><span class="sb">B4</span>Prepare the database — once, ~10 minutes</h3>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>
@@ -708,9 +757,9 @@ entries. This is the default settings file, so the full-database commands below 
 <p>What happens: the model's matrix for the full database (51.8 million values) is assembled and
 <b>factorized once</b> — about 10 minutes and 18 GB of disk in all. This is the one-time cost that
 makes every later run fast; it is never repeated for this database (nothing prepared is ever
-overwritten). Check the same three fields as in step 4b.</p>
+overwritten). Check the same three fields as in step A2.</p>
 
-<h3><span class="sb">5e</span>Run a full-scale scenario — ~3 minutes</h3>
+<h3><span class="sb">B5</span>Run a full-scale scenario — ~3 minutes</h3>
 <p>The repository ships six ready full-database scenarios (three FTAs × two closures). The standard
 first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
 
@@ -726,11 +775,11 @@ minutes</b> at the default <code>accurate</code> setting — the first run of a 
 minute more, while the model's generated code is compiled and kept. The same cases take GEMPACK's
 Gragg method 17–73 minutes on the same machine, depending on its setting.</p>
 
-<p>Results land in <code>D:\gtap_work\runs\eu_tha\results\</code> — the same files as in step 4e,
+<p>Results land in <code>D:\gtap_work\runs\eu_tha\results\</code> — the same files as in step A5,
 now with 643,184 compared results per run; <code>julia_integrated_solution.csv</code> holds every
 variable the condensed system keeps, including <code>ev</code>, the welfare change by region.</p>
 
-<h3><span class="sb">5f</span>Verify, as for every new kind of scenario or database</h3>
+<h3><span class="sb">B6</span>Verify, as for every new kind of scenario or database</h3>
 <p>Run the same scenario once at the <code>reference</code> setting (roughly four times the work of
 <code>accurate</code>) and compare — agreement shows that the default setting carries your kind of
 shock:</p>
@@ -750,7 +799,7 @@ end of a run, the calculation finished but an interval's residual stayed high: d
 results until a finer setting confirms them. The line <b>“behaviour check”</b> is the second thing to
 read: more than a few values above 0.01 say the same.</p>
 
-<h3><span class="sb">5g</span>Your own experiment — how scenario and scope files work</h3>
+<h3><span class="sb">B7</span>Your own experiment — how scenario and scope files work</h3>
 
 <figure>
 <div class="svgfig">
@@ -814,11 +863,11 @@ the matrix out.</figcaption>
       value), prepare it into a folder of its own with
       <code>julia prepare.jl standard --scope my_scope.cmf --out D:\gtap_work\prepared\my_scope</code>,
       and point the run at it with <code>--standard D:\gtap_work\prepared\my_scope</code>.</li>
-  <li><b>Verify once</b> against <code>--setting reference</code> as in 5f — it is the official check
+  <li><b>Verify once</b> against <code>--setting reference</code> as in B6 — it is the official check
       for a new kind of scenario.</li>
 </ol>
 
-<h3><span class="sb">5h</span>Useful variations</h3>
+<h3><span class="sb">B8</span>Useful variations</h3>
 <div class="cardgrid">
   <div class="card"><h4>Several scenarios, one process (saves start-up)</h4>
     <p style="font-size:14px">Each scenario after the first costs only its solve + ~2 s:</p>
@@ -847,11 +896,12 @@ julia run_fast.jl --name eu_tha_rigid ^
 </table>
 <p><code>julia run_fast.jl --help</code> lists every option.</p>
 
-<!-- ============================ STEP 6 ============================ -->
-<h2 class="step" id="step6"><span class="n">6</span>Run a changed version of the standard GTAP model</h2>
+<!-- ============================ ROUTE C ============================ -->
+<a id="step6"></a>
+<h2 class="step" id="own-model"><span class="n" style="background:#b7791f">C</span>Make a model of your own — a changed version of the standard GTAP model</h2>
 <p class="steptime">⏱ about 8 minutes on the 3×3 example &nbsp;·&nbsp; needs nothing but the package — no GEMPACK, no TABLO (since version 1.2.0)</p>
 
-<p>Steps 4 and 5 run the standard GTAP model that comes compiled in <code>model\</code>. To run a model
+<p>Routes A and B run the standard GTAP model that comes compiled in <code>model\</code>. To run a model
 of your own — the standard model with an equation added, a behavioural assumption changed or a
 parameter set otherwise — you change the model file, which is plain text, and point the solver at the
 folder. The solver <b>condenses the model itself</b>: it leaves out and substitutes the variables as
@@ -859,17 +909,17 @@ the condensation file <code>gtapv7.sti</code> says, which is the work GEMPACK's 
 Nothing of GEMPACK is needed.</p>
 
 <p>The example makes the <b>supply of capital respond to its real rental rate</b> (elasticity 1) and
-runs it on the 3×3 database of step 4. Its files are in <code>example_3x3\changed_model\</code>. The
+runs it on the 3×3 database of route A. Its files are in <code>example_3x3\changed_model\</code>. The
 steps are the same for a change of your own and for the full database.</p>
 
-<h3><span class="sb">6a</span>Make a model folder of your own</h3>
+<h3><span class="sb">C1</span>Make a model folder of your own</h3>
 <p>It holds the model file and the condensation file of <code>model\</code>, and nothing else; keep
 their names.</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">New-Item -ItemType Directory C:\gtap\my_model</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">Copy-Item model\gtapv7.tab, model\gtapv7.sti C:\gtap\my_model</span></pre></div>
 
-<h3><span class="sb">6b</span>Change the model</h3>
+<h3><span class="sb">C2</span>Change the model</h3>
 <p>For a change of your own, edit <code>C:\gtap\my_model\gtapv7.tab</code> in any text editor. New
 statements go <b>above the comment <code>END OF GTAP model equations</code></b> (line 4379): the
 solver evaluates the formulas of the model file up to its last equation, and the reports that follow
@@ -895,14 +945,14 @@ opens that comment:</p>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">$tab[0..($at-1)] + (Get-Content example_3x3\changed_model\elastic_capital.tab) + $tab[$at..($tab.Count-1)] | Set-Content C:\gtap\my_model\gtapv7.tab</span></pre></div>
 <p>Under the standard closure the capital stock <code>qe</code> is exogenous, so the new equation only
 works out <code>qeshift</code> and the model gives the standard results. Swapping <code>qe</code> of
-capital for <code>qeshift</code> switches the change on (6d).</p>
+capital for <code>qeshift</code> switches the change on (C4).</p>
 
-<h3><span class="sb">6c</span>Point the solver at it — and check that the change is off by default</h3>
+<h3><span class="sb">C3</span>Point the solver at it — and check that the change is off by default</h3>
 <p>A settings file of its own, with its own work folder (prepared files belong to one model):</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>paths_my_model.toml &nbsp;—&nbsp; in C:\gtap-fast-solver\</div>
 <pre><span class="in">database = 'example_3x3'
 work     = 'C:\gtap33_my_model'
-model    = 'C:\gtap\my_model'   </span><span class="lbl"># the folder of 6a and 6b</span></pre></div>
+model    = 'C:\gtap\my_model'   </span><span class="lbl"># the folder of C1 and C2</span></pre></div>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_my_model.toml</span>
 <span class="out"><mark>model condensed: gtapv7.jct and gtapv7.jcs in C:\gtap\my_model; 873 blocks of the matrix, 72 variables substituted, 1.8 s</mark>
@@ -915,7 +965,7 @@ variables in one run only: 0 in the first, 1 in the second
 <mark>no result outside the yardstick (716 compared)</mark></span></pre></div>
 <p>The line <code>model condensed</code> is the solver doing TABLO's work, in about two seconds; the two
 files it names are written beside your model file. Under the standard closure the change is switched
-off, so the results must be those of step 4: the check that the changed model was read as it should be.
+off, so the results must be those of route A: the check that the changed model was read as it should be.
 The one variable in the second run only is the new <code>qeshift</code>.</p>
 <div class="note"><b>After every change</b> of <code>gtapv7.tab</code> or <code>gtapv7.sti</code> the
 solver condenses the model again by itself at the next call (<code>model condensed again</code>) and
@@ -923,18 +973,18 @@ refuses the closures prepared for the model of before: run <code>prepare.jl</cod
 cannot condense — an equation that is not linear in the variables, a name it does not know — is refused
 with the equation named.</div>
 
-<h3><span class="sb">6d</span>Switch the change on — a closure with a swap</h3>
+<h3><span class="sb">C4</span>Switch the change on — a closure with a swap</h3>
 <p><code>scope_elastic_capital.cmf</code> is <code>scope_3x3.cmf</code> plus one line,
 <code>Swap qe(ENDWC,REG) = qeshift(ENDWC,REG);</code> — the capital stock becomes endogenous and its
 shifter exogenous. The scenario file <code>tmsfse_elastic_capital.cmf</code> repeats the swap before
-the shock of step 4c. Prepare the closure once, then run:</p>
+the shock of step A3. Prepare the closure once, then run:</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl closure --scope example_3x3\changed_model\scope_elastic_capital.cmf --out C:\gtap33_my_model\prepared\closure_elastic_capital --paths paths_my_model.toml</span>
 <span class="out">{"prepared": "closure", ... <mark>"assemble_exit": 0</mark>, ... "matrix_complete": true}</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse_elastic --closure C:\gtap33_my_model\prepared\closure_elastic_capital --scenario example_3x3\changed_model\tmsfse_elastic_capital.cmf --scope example_3x3\changed_model\scope_elastic_capital.cmf --paths paths_my_model.toml</span>
 <span class="out">{"name": "tmsfse_elastic", ... <mark>"exit": 0</mark>, ...}</span></pre></div>
 
-<h3><span class="sb">6e</span>Verify, and read the results</h3>
+<h3><span class="sb">C5</span>Verify, and read the results</h3>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse_elastic_ref --setting reference --closure C:\gtap33_my_model\prepared\closure_elastic_capital --scenario example_3x3\changed_model\tmsfse_elastic_capital.cmf --scope example_3x3\changed_model\scope_elastic_capital.cmf --paths paths_my_model.toml</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia compare_runs.jl C:\gtap33_my_model\runs\tmsfse_elastic C:\gtap33_my_model\runs\tmsfse_elastic_ref</span>
@@ -964,7 +1014,7 @@ holds TABLO's files (<code>gtapv7.axt</code> and <code>gtapv7.axs</code>, or <co
 <code>gtapv7.gss</code>) is run from them, as before version 1.2.0, and then they must be compiled again
 after every change. <code>model/README.md</code> has the details.</div>
 
-<h3><span class="sb">6f</span>A change of your own — what the solver supports</h3>
+<h3><span class="sb">C6</span>A change of your own — what the solver supports</h3>
 <ul>
   <li><b>Supported:</b> new coefficients, parameters, formulas, variables and equations over the sets of
       the model; changes to the existing ones; new sets whose elements are listed in the model file (as
@@ -982,11 +1032,11 @@ after every change. <code>model/README.md</code> has the details.</div>
       needs a new variable to be exogenous under the standard closure, add it to the
       <code>Exogenous</code> list of both: your scope file, and a copy of <code>model\standard.cmf</code>
       in the model folder. Or leave the standard closure as it is and switch the change on with swaps,
-      as in 6d.</li>
+      as in C4.</li>
   <li><b>Full database:</b> the same steps, with the <code>model</code> entry added to
-      <code>paths.toml</code> (and a work folder of its own) and the preparation of 5d repeated for the
+      <code>paths.toml</code> (and a work folder of its own) and the preparation of B4 repeated for the
       changed model. Tried on the 3×3 example and, under the standard closure, on GTAP 12b; verify a
-      first full-database run of your own change against the <code>reference</code> setting as in 5f.</li>
+      first full-database run of your own change against the <code>reference</code> setting as in B6.</li>
 </ul>
 <p>More: <code>model/README.md</code> (section “A changed model”) and
 <code>example_3x3/changed_model/README.md</code> in the repository.</p>
@@ -996,22 +1046,22 @@ after every change. <code>model/README.md</code> has the details.</div>
 <table>
   <tr><th style="width:38%">Symptom</th><th>Fix</th></tr>
   <tr><td><code>julia</code> is not recognized</td><td>Open a <b>new</b> PowerShell window (PATH is read at start). If it persists, re-run the installer of step 2a, or check <code>juliaup status</code>.</td></tr>
-  <tr><td>“Native matrix cache identity differs from the compiled model inputs or code”</td><td>The folders were prepared under another Julia minor version (for instance before a Julia update). Run <code>prepare.jl</code> again (steps 4b / 5d).</td></tr>
+  <tr><td>“Native matrix cache identity differs from the compiled model inputs or code”</td><td>The folders were prepared under another Julia minor version (for instance before a Julia update). Run <code>prepare.jl</code> again (steps A2 / B4).</td></tr>
   <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
-  <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of 5a.</td></tr>
+  <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of B1.</td></tr>
   <tr><td>Run stops with the memory guard (free commit below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>.</td></tr>
   <tr><td>Launcher prints <b>“needs refinement”</b> at the end</td><td>The run finished, but an interval's residual stayed above 0.005 even after the extra sweeps. Do not use the results; rerun at <code>--setting reference</code> and compare.</td></tr>
   <tr><td>A linear solve fails twice (120 iterations)</td><td>The shock is far beyond anything tested (the stress test covered tariff cuts to −95%). Split the shock or reconsider the scenario.</td></tr>
-  <tr><td>First run after preparation is a minute slower than promised</td><td>Normal: it compiles the model's generated code once and keeps it (step 4c). Also normal: a one-time package rebuild (~2 min) after any change to <code>scripts\</code>.</td></tr>
+  <tr><td>First run after preparation is a minute slower than promised</td><td>Normal: it compiles the model's generated code once and keeps it (step A3). Also normal: a one-time package rebuild (~2 min) after any change to <code>scripts\</code>.</td></tr>
   <tr><td>Everything is twice as slow as the times quoted here</td><td>Laptop on battery or the process throttled: plug in; the launcher opts itself out of Windows throttling, but OEM power-saver modes can still cap the CPU. Also check nothing else occupies the machine.</td></tr>
   <tr><td>Runs stall reading files</td><td>The package, database or work folder is in a cloud-synced directory — move it to a local disk.</td></tr>
-  <tr><td>“the model in … cannot be condensed: equation …”</td><td>The solver names the equation or the substitution and what is wrong with it: an equation must be linear in the variables, without a constant, and use only names the model file declares (6b, 6f).</td></tr>
-  <tr><td>“model condensed again …”, then the run stops (<code>solve.log</code>: “Native matrix cache identity differs …”)</td><td>The model file or the condensation file changed after the preparation: run <code>prepare.jl</code> again for the changed model (6c).</td></tr>
+  <tr><td>“the model in … cannot be condensed: equation …”</td><td>The solver names the equation or the substitution and what is wrong with it: an equation must be linear in the variables, without a constant, and use only names the model file declares (C2, C6).</td></tr>
+  <tr><td>“model condensed again …”, then the run stops (<code>solve.log</code>: “Native matrix cache identity differs …”)</td><td>The model file or the condensation file changed after the preparation: run <code>prepare.jl</code> again for the changed model (C3).</td></tr>
   <tr><td>Only with files compiled by TABLO in the model folder: “… were not compiled from the gtapv7.tab beside them (first difference at line …)”</td><td>The model file changed after TABLO compiled it: compile again, or delete TABLO's files and let the solver condense the model.</td></tr>
   <tr><td>“… holds both gtapv7.axt/gtapv7.axs and gtapv7.gst/gtapv7.gss”</td><td>Keep the pair of your last compilation and delete the other two files.</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: “Unknown compiled TAB array … Put new statements before that comment”</td><td>Your change stands after the comment <code>END OF GTAP model equations</code>: move it above that comment (6b).</td></tr>
+  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: “Unknown compiled TAB array … Put new statements before that comment”</td><td>Your change stands after the comment <code>END OF GTAP model equations</code>: move it above that comment (C2).</td></tr>
   <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: a coefficient “gets its values only from a formula after the last equation”</td><td>Move the <code>Formula</code> (or <code>Read</code>) of that coefficient in front of the equations that use it.</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code> says a variable or equation “ranges over the set …, whose elements the solver cannot work out”</td><td>Your change brings in a set read from a file or worked out from other sets. List the set's elements in the model file, or express the change over the existing sets (6f).</td></tr>
+  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code> says a variable or equation “ranges over the set …, whose elements the solver cannot work out”</td><td>Your change brings in a set read from a file or worked out from other sets. List the set's elements in the model file, or express the change over the existing sets (C6).</td></tr>
 </table>
 
 <!-- ============================ CHEAT SHEET ============================ -->
@@ -1062,17 +1112,17 @@ asks (the model's reference is in <code>model/README.md</code>).</p>
   Paper ESCAP/2-WP/177 (method, controlled benchmark, stress test and accuracy checks in full;
   <a href="#cite">How to cite</a>). Timings quoted are measured values from the
   benchmark machine — a Windows 11 laptop, Intel Core Ultra 9 185H, 64 GB RAM; the installation was
-  also verified end to end on a second machine (128 GB). Terminal transcripts in steps 4b–4f are
+  also verified end to end on a second machine (128 GB). Terminal transcripts in steps A2–A6 are
   from an actual verification run of 9 December 2026 (paths adapted to this guide's folder names).
-  Step 6 was followed as written on 11 December 2026, in a fresh copy of the package, with a model
+  Route C was followed as written on 11 December 2026, in a fresh copy of the package, with a model
   folder that held only the two text files; its results were checked against GEMPACK's GEMSIM
-  (Release 12.2.001) and against the same model compiled by TABLO. This guide describes version 1.2.0
+  (Release 12.2.001) and against the same model compiled by TABLO. This guide describes version 1.2.1
   of the solver.</p>
   <p><b>Licence and data.</b> The package's code is MIT-licensed. The model files in
   <code>model/</code> are GTAP's (published by the Center for Global Trade Analysis as a public
   download); the 3×3 database is the teaching aggregation shipped publicly with RunGTAP; the GTAP
   Data Base itself is licensed separately and is not included.</p>
-  <p>Guide prepared 9 December 2026; step 6 added 11 December 2026.</p>
+  <p>Guide prepared 9 December 2026; the changed model (now route C) added 11 December 2026; arranged as a set-up and three routes the same day.</p>
 </footer>
 
 </div>
