@@ -142,6 +142,7 @@
     <li><a href="#step5">Step 5 — Run the fully disaggregated simulation (GTAP 12b, 163×65)</a></li>
     <li><a href="#trouble">Troubleshooting</a></li>
     <li><a href="#cheat">One-page command cheat-sheet</a></li>
+    <li><a href="#cite">How to cite</a></li>
   </ol>
 </nav>
 
@@ -867,10 +868,25 @@ julia run_fast.jl --name eu_tha_rigid ^
 <span class="in">julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>
 <span class="in">julia compare_runs.jl D:\gtap_work\runs\eu_tha D:\gtap_work\runs\eu_tha_ref</span></pre></div>
 
+<!-- ============================ HOW TO CITE ============================ -->
+<h2 class="plain" id="cite">How to cite</h2>
+<p>If you use this solver in your work — a publication, a report, a policy brief or a model of your
+own built on it — <b>please cite the technical paper that documents it</b>:</p>
+
+<div class="note">Kravchenko, A. (2026). <i>A fast Julia solver for the GTAP model: Speed and
+accuracy on the full GTAP 12b Data Base</i> (Trade, Investment and Innovation Working Paper Series,
+ESCAP/2-WP/177). United Nations Economic and Social Commission for Asia and the Pacific.
+<a href="https://hdl.handle.net/20.500.12870/11090">https://hdl.handle.net/20.500.12870/11090</a></div>
+
+<p>The repository's <b>Cite this repository</b> button on GitHub gives the same reference in APA and
+BibTeX. Please cite the GTAP model and Data Base as well, as the Center for Global Trade Analysis
+asks (the model's reference is in <code>model/README.md</code>).</p>
+
 <footer>
   <p><b>Sources.</b> The repository's <code>README.md</code> and <code>example_3x3/README.md</code>
-  (github.com/AlexiKravchenko/gtap-fast-solver); the accompanying technical paper (method, controlled
-  benchmark, stress test and accuracy checks in full). Timings quoted are measured values from the
+  (github.com/AlexiKravchenko/gtap-fast-solver); the accompanying technical paper, ESCAP Working
+  Paper ESCAP/2-WP/177 (method, controlled benchmark, stress test and accuracy checks in full;
+  <a href="#cite">How to cite</a>). Timings quoted are measured values from the
   benchmark machine — a Windows 11 laptop, Intel Core Ultra 9 185H, 64 GB RAM; the installation was
   also verified end to end on a second machine (128 GB). Terminal transcripts in steps 4b–4f are
   from an actual verification run of 9 December 2026 (paths adapted to this guide's folder names).</p>

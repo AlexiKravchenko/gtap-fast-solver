@@ -11,8 +11,9 @@ On the full GTAP 12b Data Base (163 regions, 65 sectors), a scenario solves in *
 minutes** after a one-time preparation of about 10 minutes. GEMPACK with Gragg's method takes 17 to
 73 minutes for the same cases on the same machine, depending on its setting. All compared results
 (643,184 per case) agree with a finer reference solution within a common yardstick (defined under
-[Compare two runs](#compare-two-runs) below). The accompanying technical paper documents the method,
-the benchmark and the accuracy checks in full.
+[Compare two runs](#compare-two-runs) below). The accompanying technical paper,
+[ESCAP Working Paper ESCAP/2-WP/177](https://hdl.handle.net/20.500.12870/11090), documents the
+method, the benchmark and the accuracy checks in full.
 
 The compiled standard model comes with the solver, so **no GEMPACK installation is needed** to
 prepare a database or run a scenario. GEMPACK's TABLO is needed only to compile a *changed* model
@@ -21,6 +22,34 @@ prepare a database or run a scenario. GEMPACK's TABLO is needed only to compile 
 **New here?** A step-by-step visual **installation guide** — from download to a full-scale
 simulation, with screenshots, expected output and troubleshooting — is at
 **<https://alexikravchenko.github.io/gtap-fast-solver/>** (`docs/index.html` of this repository).
+
+## How to cite
+
+If you use this solver in your work — a publication, a report, a policy brief or a model of your
+own built on it — **please cite the technical paper that documents it**:
+
+> Kravchenko, A. (2026). *A fast Julia solver for the GTAP model: Speed and accuracy on the full
+> GTAP 12b Data Base* (Trade, Investment and Innovation Working Paper Series, ESCAP/2-WP/177).
+> United Nations Economic and Social Commission for Asia and the Pacific.
+> https://hdl.handle.net/20.500.12870/11090
+
+```bibtex
+@techreport{kravchenko2026fastjulia,
+  author      = {Kravchenko, Alexey},
+  title       = {A Fast {Julia} Solver for the {GTAP} Model: Speed and Accuracy on the Full {GTAP} 12b Data Base},
+  institution = {United Nations Economic and Social Commission for Asia and the Pacific},
+  address     = {Bangkok},
+  type        = {Trade, Investment and Innovation Working Paper Series},
+  number      = {ESCAP/2-WP/177},
+  year        = {2026},
+  month       = dec,
+  url         = {https://hdl.handle.net/20.500.12870/11090}
+}
+```
+
+GitHub's **Cite this repository** button (in the right-hand sidebar, from `CITATION.cff`) gives the
+same reference. Please cite the GTAP model and Data Base as well, as the Center for Global Trade
+Analysis asks; `model/README.md` gives the model's reference.
 
 ## Contents
 
@@ -39,6 +68,7 @@ simulation, with screenshots, expected output and troubleshooting — is at
 | `example_3x3/` | A complete small example — database included — to test the solver **without** the GTAP Data Base (`example_3x3/README.md`). |
 | `replication/` | The technical paper's replication set: the table-source CSV files behind every number of the paper, and the scripts of the adaptive-GEMPACK and common-shock-path experiments (`replication/README.md`). |
 | `docs/` | The step-by-step visual installation guide, served at <https://alexikravchenko.github.io/gtap-fast-solver/>. |
+| `CITATION.cff` | How to cite: the technical paper as the preferred citation (see [How to cite](#how-to-cite)). |
 
 ## Requirements
 
@@ -57,8 +87,11 @@ simulation, with screenshots, expected output and troubleshooting — is at
   [Center for Global Trade Analysis](https://www.gtap.agecon.purdue.edu/) and is **not part of this
   repository**.
 - **Memory**: a solve of the full GTAP 12b database uses roughly 50 GB, so 64 GB of RAM is enough;
-  run one solve at a time. Smaller aggregations need correspondingly less (untested so far). Tested
-  on Windows 11 with 64 GB and with 128 GB.
+  run one solve at a time. Tested on Windows 11 with 64 GB and with 128 GB. Smaller aggregations
+  need far less, and the solver has been run on them: the 3×3 example in this repository, 77
+  GTAPv7 examples of RunGTAP 3.75's course versions (482 to 2,208 unknowns after condensation,
+  against 558,424 for the full database), and a 10×10 aggregation of GTAP 12b, on which it was
+  benchmarked against the adaptive methods of GEMPACK 12.2 (technical paper, section 8.6).
 - **Disk**: the work folder needs about 25 GB free for a full database, of which the prepared
   matrix and factor take about 18 GB.
 

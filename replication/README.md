@@ -1,6 +1,9 @@
 # Replication set
 
-The shareable material behind the technical paper. The paper's tagged source is `paper-r1`
+The shareable material behind the technical paper: Kravchenko, A. (2026), *A fast Julia solver
+for the GTAP model: Speed and accuracy on the full GTAP 12b Data Base*, ESCAP Trade, Investment and
+Innovation Working Paper ESCAP/2-WP/177, <https://hdl.handle.net/20.500.12870/11090> (how to cite
+it: the main README). The paper's tagged source is `paper-r1`
 (the repository root); the raw run archive — logs, receipts and solution files — is held by
 the author.
 

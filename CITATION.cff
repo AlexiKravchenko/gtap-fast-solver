@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: >-
+  If you use this solver, please cite the technical paper that documents it,
+  given below as the preferred citation.
+title: "gtap-fast-solver: a fast Julia solver for the standard GTAP model"
+type: software
+authors:
+  - family-names: Kravchenko
+    given-names: Alexey
+repository-code: "https://github.com/AlexiKravchenko/gtap-fast-solver"
+url: "https://alexikravchenko.github.io/gtap-fast-solver/"
+license: MIT
+keywords:
+  - computable general equilibrium
+  - GTAP
+  - Julia
+  - numerical solution methods
+  - trade policy simulation
+preferred-citation:
+  type: report
+  authors:
+    - family-names: Kravchenko
+      given-names: Alexey
+  title: "A fast Julia solver for the GTAP model: Speed and accuracy on the full GTAP 12b Data Base"
+  collection-title: "Trade, Investment and Innovation Working Paper Series"
+  number: "ESCAP/2-WP/177"
+  year: 2026
+  month: 12
+  date-published: "2026-12-10"
+  institution:
+    name: "United Nations Economic and Social Commission for Asia and the Pacific"
+    city: Bangkok
+  publisher:
+    name: "United Nations Economic and Social Commission for Asia and the Pacific"
+    city: Bangkok
+  url: "https://hdl.handle.net/20.500.12870/11090"
+  identifiers:
+    - type: url
+      value: "https://hdl.handle.net/20.500.12870/11090"
+      description: "Handle of the paper in the ESCAP repository"
