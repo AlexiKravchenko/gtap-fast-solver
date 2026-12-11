@@ -48,8 +48,9 @@ own built on it — **please cite the technical paper that documents it**:
 ```
 
 GitHub's **Cite this repository** button (in the right-hand sidebar, from `CITATION.cff`) gives the
-same reference. Please cite the GTAP model and Data Base as well, as the Center for Global Trade
-Analysis asks; `model/README.md` gives the model's reference.
+paper in APA and BibTeX ready to copy; its converter leaves out the series number, so the reference
+above is the complete one. Please cite the GTAP model and Data Base as well, as the Center for
+Global Trade Analysis asks; `model/README.md` gives the model's reference.
 
 ## Contents
 
