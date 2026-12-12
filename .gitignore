@@ -1,4 +1,7 @@
 desktop.ini
 Thumbs.db
 paths.toml
+paths_*.toml
+.work/
+issue_report.md
 

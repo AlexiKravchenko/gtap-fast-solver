@@ -9,6 +9,28 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.4.0 — 12 December 2026
+
+Added (the solver itself is that of 1.3.0; prepared folders stay valid)
+- Guides for AI coding agents: `AGENTS.md` (orientation, environment, a smoke test on the 3×3 example
+  with the values to expect, rules, how to check a change, releasing), `CLAUDE.md` and
+  `.github/copilot-instructions.md` pointing to it, and `docs/agents/`: `ARCHITECTURE.md` (method,
+  processes, every file's job, the folders the solver writes, what makes a prepared folder valid),
+  `RECIPES.md` (step-by-step tasks and a table of failures) and `GLOSSARY.md`. Every command in them
+  was run as written.
+- For OpenAI Codex: `docs/agents/CODEX.md` (how Codex finds the instructions, its sandbox and network,
+  a Codex Cloud set-up script, not yet tried on Linux) and folder rules that Codex loads by itself:
+  `scripts/AGENTS.md`, `model/AGENTS.md`, `docs/AGENTS.md`. The smoke test writes inside the repository
+  (`.work\`), within a coding agent's sandbox.
+- **Reporting problems**: `report_issue.jl` drafts a GitHub issue with every detail needed (versions,
+  git commit, Julia, machine, command, error, settings, size of the database, model, run configuration
+  and the end of its logs; home folder and user name replaced; no data of the database) and prints a
+  link that opens the issue filled in. Nothing is sent. An issue template
+  (`.github/ISSUE_TEMPLATE/bug_report.md`); README "Troubleshooting" asks users to report; AGENTS.md
+  asks agents to offer the user a report on any failure that is not a mistake of use, and never to
+  submit one without the user's yes.
+- `.gitignore` leaves out `paths_*.toml`, `.work/` and `issue_report.md`.
+
 ## 1.3.0 — 12 December 2026
 
 Added

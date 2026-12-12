@@ -15,7 +15,7 @@ minutes** after a one-time preparation of about 10 minutes. GEMPACK with Gragg's
 [ESCAP Working Paper ESCAP/2-WP/177](https://hdl.handle.net/20.500.12870/11090), documents the
 method, the benchmark and the accuracy checks in full.
 
-This is **version 1.3.0** (12 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
+This is **version 1.4.0** (12 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
 added and when; `julia run_fast.jl --version` prints the version, and every run records it.
 
 **New here?** A step-by-step visual **installation guide**, with screenshots, expected output and
@@ -61,8 +61,10 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
 | `run_fast.jl` | The launcher: runs one or more scenarios. |
 | `prepare.jl` | One-time preparation of a database and of closures with swaps. |
 | `compare_runs.jl` | Compares two runs result by result against the yardstick. |
+| `report_issue.jl` | Drafts a problem report for GitHub issues with every detail needed (see [Troubleshooting](#troubleshooting)). |
 | `aggregate.jl` | Aggregates a GTAP Data Base to the regions, sectors and endowments you choose (see [Your own aggregation](#your-own-aggregation)). |
 | `launcher_common.jl` | Shared helpers of the scripts (standard library only). |
+| `AGENTS.md`, `CLAUDE.md`, `docs/agents/` | Guides for AI coding agents (Codex, Claude Code, Copilot and others): orientation, rules, smoke test, architecture, task recipes, glossary, Codex set-up. |
 | `paths.example.toml` | Template for the settings file `paths.toml`. |
 | `scripts/` | The solver itself, and the aggregation with its reader and writer of header array files. |
 | `VERSION`, `CHANGELOG.md` | The version of the solver, and what each version added and when (see [Versions](#versions)). |
@@ -353,6 +355,7 @@ version added and when, back to the first publication. Each version is a tag of 
 
 | Version | Date | In one line |
 |---|---|---|
+| 1.4.0 | 12 December 2026 | Guides for AI coding agents, Codex included (`AGENTS.md`, `docs/agents/`); `report_issue.jl` to report problems on GitHub |
 | 1.3.0 | 12 December 2026 | Your own aggregation of the GTAP Data Base (`aggregate.jl`) |
 | 1.2.1 | 11 December 2026 | Documents: the guide as a set-up and three routes (demo, standard model, your own model) |
 | 1.2.0 | 11 December 2026 | A changed model condensed from its text; more sweeps where needed; the check against the demand equations; versions |
@@ -366,6 +369,20 @@ always be traced to the code that made it. `git checkout v1.1.0` gives the solve
 Closures prepared with an earlier version stay valid.
 
 ## Troubleshooting
+
+**Something not listed here, or a result that looks wrong?** Please report it on
+[GitHub issues](https://github.com/AlexiKravchenko/gtap-fast-solver/issues). `report_issue.jl` drafts
+the report with every detail needed — versions, machine, command, error, settings, the end of the logs —
+and prints a link that opens the issue filled in; nothing is sent until you submit it, and no data of
+the database goes into it:
+
+```powershell
+julia run_fast.jl --name mine ... 2>&1 | Tee-Object error.txt
+julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file error.txt --run D:\gtap_work\runs\mine
+```
+
+AI coding agents working with the solver are asked (in `AGENTS.md`) to offer you such a report when
+something fails.
 
 - **The wrapper does not load**: `packages/PardisoILP64/deps/deps.jl` must exist (it is in the
   repository). If Julia still cannot find MKL, run

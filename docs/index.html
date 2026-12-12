@@ -127,7 +127,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (1.11 or newer)</span>
-    <span class="chip">Solver version: <b>1.3.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
+    <span class="chip">Solver version: <b>1.4.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
     <span class="chip">Guide date: <b>12 December 2026</b></span>
   </div>
 </header>
@@ -1102,6 +1102,13 @@ after every change. <code>model/README.md</code> has the details.</div>
 
 <!-- ============================ TROUBLESHOOT ============================ -->
 <h2 class="plain" id="trouble">Troubleshooting</h2>
+<div class="note"><b>Something not in this table, or a result that looks wrong?</b> Please report it on
+<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/issues">GitHub issues</a>. From the package
+folder, <code>report_issue.jl</code> drafts the report with every detail needed — versions, machine,
+command, error, settings, the end of the logs — and prints a link that opens the issue filled in. Nothing
+is sent until you submit it, and no data of the database goes into it:
+<pre>julia run_fast.jl --name mine ... 2&gt;&amp;1 | Tee-Object error.txt
+julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file error.txt --run D:\gtap_work\runs\mine</pre></div>
 <table>
   <tr><th style="width:38%">Symptom</th><th>Fix</th></tr>
   <tr><td><code>julia</code> is not recognized</td><td>Open a <b>new</b> PowerShell window (PATH is read at start). If it persists, re-run the installer of step 2a, or check <code>juliaup status</code>.</td></tr>
@@ -1182,7 +1189,8 @@ asks (the model's reference is in <code>model/README.md</code>).</p>
   Route C was followed as written on 11 December 2026, in a fresh copy of the package, with a model
   folder that held only the two text files; its results were checked against an independent solution
   of the same model. Step B1a was followed as written on 12 December 2026, in a fresh copy of the
-  package. This guide describes version 1.3.0 of the solver.</p>
+  package. This guide describes version 1.4.0 of the solver. For AI coding agents working on the package,
+  <code>AGENTS.md</code> and <code>docs/agents/</code> in the repository are the starting point.</p>
   <p><b>Licence and data.</b> The package's code is MIT-licensed. The model files in
   <code>model/</code> are GTAP's (published by the Center for Global Trade Analysis as a public
   download); the 3×3 database is the teaching aggregation shipped publicly with RunGTAP; the GTAP
