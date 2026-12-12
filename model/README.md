@@ -1,8 +1,7 @@
 # The model that comes with the solver
 
 This folder holds the standard GTAP model, version 7, already compiled. `run_fast.jl` and `prepare.jl` use it
-unless another model folder is named, so nothing of GEMPACK is needed to prepare a database or run a scenario
-— nor, since version 1.2.0, to run a changed model (section "A changed model" below).
+unless another model folder is named (section "A changed model" below).
 
 | File | What it is | Where it comes from |
 |---|---|---|
@@ -13,7 +12,7 @@ unless another model folder is named, so nothing of GEMPACK is needed to prepare
 
 The solver reads the equations of the condensed model from `gtapv7.axt` and `gtapv7.axs`, the formulas of the
 coefficients and the list of data to read from `gtapv7.tab`, and which variables are condensed out from
-`gtapv7.sti`. It runs no GEMPACK program.
+`gtapv7.sti`.
 
 SHA-256 of the files (a prepared closure belongs to the model with exactly these files):
 
@@ -32,8 +31,7 @@ endings of the five files alone.
 ## A changed model
 
 To run a changed version of the standard GTAP model, change the model file in a folder of your own and name
-the folder. Nothing of GEMPACK is needed: since version 1.2.0 (11 December 2026) the solver condenses the model
-itself. A worked example, with the results to expect and a check against GEMPACK:
+the folder; the solver condenses the model itself. A worked example, with the results to expect:
 `..\example_3x3\changed_model\README.md`.
 
 1. Copy `gtapv7.tab` and `gtapv7.sti` of this folder to a folder of your own and change `gtapv7.tab` there.
@@ -71,8 +69,7 @@ leave out (they are held at zero) and which to substitute, each with the equatio
 (`scripts\gtap_tab_condenser.jl`) writes every equation as a sum of coefficient times variable, drops the
 omitted variables, solves each named equation for its variable and puts the result in every other equation,
 adds like terms, and writes down the blocks of the matrix of the equations that are left and, for each
-substituted variable, how to work it out afterwards. This is the algebra TABLO does for GEMPACK. The result
-goes to `gtapv7.jct` and `gtapv7.jcs`, in the layout of TABLO's files, so that the rest of the solver reads it as
+substituted variable, how to work it out afterwards. The result goes to `gtapv7.jct` and `gtapv7.jcs`, in the layout of TABLO's files, so that the rest of the solver reads it as
 it reads those. The two files hold a copy of the model file and of the condensation file: after a change of
 either, the next call condenses the model again (`model condensed again`) and the closures prepared before are
 refused.
@@ -81,10 +78,9 @@ For the standard model the result is TABLO's: on the 3×3 example and on the ful
 has the same entries in the same places (values equal to rounding), its factor is the same, and the results
 are the same (716 and 558,424 results, none outside the yardstick).
 
-### With TABLO, if you prefer
+### With files compiled by TABLO
 
-A folder that holds files compiled by TABLO is run from them, as before version 1.2.0; the solver's own pair
-is then not made. Compile in the model folder with the condensation of `gtapv7.sti`:
+A folder that holds files compiled by TABLO is run from them; the solver's own pair is then not made. Compile in the model folder with the condensation of `gtapv7.sti`:
 
 ```powershell
 tablo -sti gtapv7.sti
@@ -159,7 +155,7 @@ What has been tried and what has not:
   719 results, none outside the yardstick), the same matrix, and for the worked example agreement with
   GEMSIM 12.2 on all 719 results under each closure. On the full GTAP 12b Data Base: the same matrix, the same
   factor and the same results as with the files of this folder (EU–Thailand, 558,424 results, none outside),
-  and the worked example under the standard closure. Three checks that need no GEMPACK, since a condensation
+  and the worked example under the standard closure. Three checks of the condensation itself, since it
   must not change the solution: no substitution at all, the substitutions in reverse order, and five more
   substitutions through equations whose own coefficient is not a number; all give the standard results (the
   first and the last with the factor in double precision: their single-precision factor fails the solver's
@@ -178,8 +174,8 @@ What has been tried and what has not:
 - Not tried: the closure of the worked example with its swap on the full GTAP Data Base, and changes that
   bring in constructs of the TABLO language that the standard model does not use.
 - `read_compiled.jl` in the `code` folder of `2026_12_03_003_preloaded_gtap_model` (in the author's records)
-  reads two model folders with the solver's own readers and compares them item by item, in a few seconds and
-  without GEMPACK; it gave the counts quoted under "With TABLO, if you prefer".
+  reads two model folders with the solver's own readers and compares them item by item, in a few seconds; it
+  gave the counts quoted under "With files compiled by TABLO".
 
 ## Why the model files are here
 

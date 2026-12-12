@@ -91,9 +91,8 @@ julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
 The folders of the installation come from paths.toml beside this file (copy paths.example.toml).  Each can be
 given for one call instead:
   --paths FILE              another settings file than paths.toml
-  --model-dir FOLDER        a model folder of your own: gtapv7.tab and gtapv7.sti; the solver condenses the
-                            model itself, and uses files compiled by TABLO if the folder holds them (default:
-                            the standard GTAP model that comes with the solver, model\\)
+  --model-dir FOLDER        a model folder of your own: gtapv7.tab and gtapv7.sti, which the solver condenses
+                            (default: the standard GTAP model that comes with the solver, model\\)
   --base-cmf FILE           base command file with the standard closure (default: standard.cmf of the model)
   --db FOLDER               basedata.har, default.prm, sets.har
   --standard FOLDER         prepared standard closure: matrix\\, structure.jls, factor\\ (factor_double\\)

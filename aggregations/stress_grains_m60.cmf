@@ -1,0 +1,4 @@
+! A stress test, not a policy: the power of Western Europe's import tariff on grains and crops from Southeast
+! Asia falls by 60 per cent, which turns a tariff of about 1 per cent into an import subsidy of about 59 per cent.
+! It is the "difficult" shock of the 10x10 benchmark of the technical paper (section 8.6).
+Shock tms("GrainsCrops","SEAsia","WestEurope") = -60;

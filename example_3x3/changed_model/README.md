@@ -13,9 +13,8 @@ are the same for the full database.
 
 ## What you need
 
-The package, and nothing else. Since version 1.2.0 the solver condenses a changed model itself from its
-text, the work GEMPACK's compiler TABLO does; no GEMPACK licence and no TABLO are needed. (If you have
-TABLO and want to use it, see "With TABLO" at the end.)
+The package, and nothing else: the solver condenses a changed model itself from its text. (A model
+compiled with TABLO can be used too, see "With TABLO" at the end.)
 
 ## Steps
 

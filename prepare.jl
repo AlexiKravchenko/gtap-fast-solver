@@ -50,9 +50,8 @@ julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more fac
 The folders of the installation come from paths.toml beside this file (copy paths.example.toml).  Each can be
 given for one call instead:
   --paths FILE        another settings file than paths.toml
-  --model-dir FOLDER  a model folder of your own: gtapv7.tab and gtapv7.sti.  The solver condenses the model
-                      itself (no GEMPACK needed); files compiled by TABLO in the folder are used if they are
-                      there.  Default: the standard GTAP model that comes with the solver (folder model\\)
+  --model-dir FOLDER  a model folder of your own: gtapv7.tab and gtapv7.sti, which the solver condenses.
+                      Default: the standard GTAP model that comes with the solver (folder model\\)
   --version           print the version of the solver (file VERSION; CHANGELOG.md says what it added)
   --db FOLDER         basedata.har, default.prm, sets.har
   --project FOLDER    Julia project to take the package versions from, if the package has no Manifest.toml

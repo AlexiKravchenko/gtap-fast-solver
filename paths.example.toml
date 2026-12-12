@@ -3,6 +3,7 @@
 # backslashes of a Windows path are read as they are.  A relative path is taken from the folder of this file.
 
 # The GTAP database: basedata.har, default.prm, sets.har.  Licensed data: keep it out of the repository.
+# An aggregation made with aggregate.jl is a database like any other (aggregations\README.md).
 database = 'C:\gtap\gtap12b'
 
 # Where the solver writes: prepared closures (about 18 GB for the standard closure, 3.5 GB for each closure
@@ -10,10 +11,9 @@ database = 'C:\gtap\gtap12b'
 work = 'D:\gtap_work'
 
 # The model needs no line.  The standard GTAP model, version 7, comes with the solver, already compiled (the
-# folder model\ beside this file), and nothing of GEMPACK is needed to run it.
+# folder model\ beside this file).
 # Only if you have changed the model file: name the folder that holds your gtapv7.tab and gtapv7.sti.  The solver
-# condenses the model itself (nothing of GEMPACK is needed; files compiled by TABLO are used if the folder holds
-# them).  model\README.md says how.  A closure prepared for one model does not fit another: prepare again after changing the model.
+# condenses the model itself.  model\README.md says how.  A closure prepared for one model does not fit another: prepare again after changing the model.
 # model = 'C:\gtap\my_model'
 
 # Optional.  Without these lines the places are the ones on the right.

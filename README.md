@@ -15,19 +15,15 @@ minutes** after a one-time preparation of about 10 minutes. GEMPACK with Gragg's
 [ESCAP Working Paper ESCAP/2-WP/177](https://hdl.handle.net/20.500.12870/11090), documents the
 method, the benchmark and the accuracy checks in full.
 
-The compiled standard model comes with the solver, and a *changed* model is condensed by the solver
-itself from its text (`gtapv7.tab` and `gtapv7.sti`), so **no GEMPACK installation is needed** — not
-to prepare a database, not to run a scenario, and since version 1.2.0 not to change the model
-(see [Using your own model](#using-your-own-model)).
-
-This is **version 1.2.1** (11 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
+This is **version 1.3.0** (12 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
 added and when; `julia run_fast.jl --version` prints the version, and every run records it.
 
 **New here?** A step-by-step visual **installation guide**, with screenshots, expected output and
 troubleshooting, is at **<https://alexikravchenko.github.io/gtap-fast-solver/>** (`docs/index.html`
 of this repository). It sets the package up once and then takes one of three routes: **A** run the
-demo that comes with the package, **B** use the standard GTAP model on your own database, **C** make
-a model of your own.
+demo that comes with the package, **B** use the standard GTAP model on your own database (on the
+full database or on an aggregation of it made with the solver's own `aggregate.jl`), **C** make a
+model of your own.
 
 ## How to cite
 
@@ -65,14 +61,16 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
 | `run_fast.jl` | The launcher: runs one or more scenarios. |
 | `prepare.jl` | One-time preparation of a database and of closures with swaps. |
 | `compare_runs.jl` | Compares two runs result by result against the yardstick. |
-| `launcher_common.jl` | Shared helpers of the three scripts (standard library only). |
+| `aggregate.jl` | Aggregates a GTAP Data Base to the regions, sectors and endowments you choose (see [Your own aggregation](#your-own-aggregation)). |
+| `launcher_common.jl` | Shared helpers of the scripts (standard library only). |
 | `paths.example.toml` | Template for the settings file `paths.toml`. |
-| `scripts/` | The solver itself (21 Julia files). |
+| `scripts/` | The solver itself, and the aggregation with its reader and writer of header array files. |
 | `VERSION`, `CHANGELOG.md` | The version of the solver, and what each version added and when (see [Versions](#versions)). |
 | `package/` | The same solver wrapped as a Julia package, so compiled code is kept between runs. |
 | `packages/PardisoILP64/` | PARDISO wrapper (Pardiso.jl 1.1.2 for MKL with 64-bit integers, MIT licence). |
 | `model/` | The standard GTAP model, version 7, already compiled (`model/README.md` has details and full provenance). |
 | `scenarios/` | Example scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. These need the licensed GTAP Data Base. |
+| `aggregations/` | A worked aggregation of GTAP 12b to 10 regions × 10 sectors, with its scope and a scenario (`aggregations/README.md`). |
 | `example_3x3/` | A complete small example — database included — to test the solver **without** the GTAP Data Base (`example_3x3/README.md`), and in `example_3x3/changed_model/` a changed version of the standard model worked through step by step. |
 | `replication/` | The technical paper's replication set: the table-source CSV files behind every number of the paper, and the scripts of the adaptive-GEMPACK and common-shock-path experiments (`replication/README.md`). |
 | `docs/` | The step-by-step visual installation guide, served at <https://alexikravchenko.github.io/gtap-fast-solver/>. |
@@ -82,7 +80,8 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
 
 - **Julia 1.11 or newer** (from [julialang.org](https://julialang.org/downloads); the current
   stable release is fine). Nothing else has to be installed; the solver's packages, including
-  Intel's Math Kernel Library with PARDISO, are fetched by Julia in pinned versions. The technical
+  Intel's Math Kernel Library with PARDISO, are fetched by Julia in pinned versions. (For those
+  who know GTAP's usual tools: GEMPACK is not needed for any step, and neither is GTAPAgg.) The technical
   paper's benchmark ran on Julia 1.11.3; the solver is checked on the current release, 1.13.4,
   against it: the same results (643,184 results of a full-database run compared, none outside the
   yardstick; the 3×3 example likewise), with set-up as short as on 1.11 and run times the same
@@ -95,13 +94,13 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
   [Center for Global Trade Analysis](https://www.gtap.agecon.purdue.edu/) and is **not part of this
   repository**.
 - **Memory**: a solve of the full GTAP 12b database uses roughly 50 GB, so 64 GB of RAM is enough;
-  run one solve at a time. Tested on Windows 11 with 64 GB and with 128 GB. Smaller aggregations
-  need far less, and the solver has been run on them: the 3×3 example in this repository, 77
-  GTAPv7 examples of RunGTAP 3.75's course versions (482 to 2,208 unknowns after condensation,
-  against 558,424 for the full database), and a 10×10 aggregation of GTAP 12b, on which it was
-  benchmarked against the adaptive methods of GEMPACK 12.2 (technical paper, section 8.6).
+  run one solve at a time. Tested on Windows 11 with 64 GB and with 128 GB. **With less memory,
+  aggregate the database first** ([Your own aggregation](#your-own-aggregation)): a 10×10
+  aggregation of GTAP 12b runs in under 4 GB, which any recent laptop has. The solver has also
+  been run on the 3×3 example in this repository and on 77 GTAPv7 examples of RunGTAP 3.75's
+  course versions (482 to 2,208 unknowns after condensation, against 558,424 for the full database).
 - **Disk**: the work folder needs about 25 GB free for a full database, of which the prepared
-  matrix and factor take about 18 GB.
+  matrix and factor take about 18 GB; for a 10×10 aggregation, 20 MB.
 
 ## Try it without the GTAP Data Base
 
@@ -112,6 +111,41 @@ among them "10 per cent reduction in the power of the import tariff on food from
 After [Install](#install) below, follow `example_3x3/README.md`: the preparation and each run take
 seconds, and they exercise the whole pipeline — prepare, run, compare. The database is for testing
 and learning only, not for analysis.
+
+## Your own aggregation
+
+The full GTAP Data Base asks for a workstation: 64 GB of memory and 25 GB of disk. Most questions
+do not need all 160 regions and 65 sectors, and a database aggregated to the regions and sectors a
+question needs runs on an ordinary laptop. `aggregate.jl` makes that aggregation, in Julia:
+
+```powershell
+julia aggregate.jl --source C:\gtap\gtap12b --write-mapping my_aggregation.agg
+```
+
+writes a mapping file that keeps every region, sector and endowment as it is, with its long name.
+Edit it — give the new regions, sectors and endowments, and say on each line where each element of
+the database goes — then aggregate:
+
+```powershell
+julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agg --out C:\gtap\my_aggregation
+```
+
+The mapping file has the layout of GTAPAgg's `.agg` files, so a file made with GTAPAgg, or the
+`default.agg` that comes with the GTAP Data Base, works as it is. The flows are summed and the
+elasticities averaged with the weights GTAP's own aggregation programs use; on GTAP 12b and its
+10×10 `default.agg` every array of the result equals that of GTAP's FlexAgg to the precision of the
+files, and a run on it gives the same 5,287 results. It takes about ten seconds.
+
+Then point `database` in the settings file (or `--db` for one call) at the new folder, write a scope
+file with the new names, and prepare and run as below. What it costs, measured on GTAP 12b:
+
+| Database | Unknowns after condensation | Preparation | A run (accurate) | Memory of a run | Prepared on disk |
+|---|---:|---:|---:|---:|---:|
+| Full, 163 regions × 65 sectors | 558,424 | about 10 minutes | about 3 minutes | about 50 GB | 18 GB |
+| 10 regions × 10 sectors | 5,287 | about 2 minutes, nearly all of it Julia compiling | 1.4 s solve, 20 s with start-up | under 4 GB | 20 MB |
+
+`aggregations/README.md` works the 10×10 through from start to end, says what the mapping file
+holds and lists the aggregation rules.
 
 ## Install
 
@@ -144,10 +178,10 @@ be given on the command line of one call (`--paths FILE` names another settings 
 
 ## Scenario files and scope files
 
-The solver takes GEMPACK-style command files, split in two:
+The solver takes command files in the language GTAP users know from RunGTAP, split in two:
 
-- A **scenario file** holds the shocks of one experiment, one line per shock, in GEMPACK's
-  command-file language (`Shock tms("cmd","src","dst") = -42.0;`).
+- A **scenario file** holds the shocks of one experiment, one line per shock
+  (`Shock tms("cmd","src","dst") = -42.0;`).
 - A **scope file** says for which closure and which shocked variables the matrix is laid out. It
   holds the closure statement and one shock line for every variable element that *any* scenario
   will shock (the value there does not matter). One scope file serves many scenarios: a scenario
@@ -250,9 +284,9 @@ twice as long) and keeps compiled code between runs.
 
 ## Using your own model
 
-`model/` holds the standard GTAP model, version 7: GTAP's `gtapv7.tab` and `gtapv7.sti`, the two
-files TABLO wrote when it compiled the model (`gtapv7.axt`, `gtapv7.axs`), and the base command file
-`standard.cmf`. To run a changed version of the model you need only the two text files:
+`model/` holds the standard GTAP model, version 7: GTAP's `gtapv7.tab` and `gtapv7.sti`, the model
+compiled (`gtapv7.axt`, `gtapv7.axs`), and the base command file `standard.cmf`. To run a changed
+version of the model you need only the two text files:
 
 1. Copy `gtapv7.tab` and `gtapv7.sti` to a folder of your own and change `gtapv7.tab` there,
    above the comment `END OF GTAP model equations`.
@@ -260,21 +294,17 @@ files TABLO wrote when it compiled the model (`gtapv7.axt`, `gtapv7.axs`), and t
    and prepare the database again for it.
 
 That is all. At the first call the solver condenses the model itself — it leaves out and substitutes
-the variables as `gtapv7.sti` says, which is the work TABLO does for GEMPACK — and writes the result
-beside the model file (`gtapv7.jct`, `gtapv7.jcs`; about two seconds). After a change of `gtapv7.tab`
+the variables as `gtapv7.sti` says — and writes the result beside the model file (`gtapv7.jct`, `gtapv7.jcs`; about two seconds). After a change of `gtapv7.tab`
 or `gtapv7.sti` it does so again and asks for the closures to be prepared again. A model it cannot
 condense (an equation that is not linear in the variables, for example) is refused with the equation
 named.
 
-GEMPACK is not needed. If the folder holds files compiled by TABLO (`gtapv7.axt` and `gtapv7.axs`, or
-`gtapv7.gst` and `gtapv7.gss` from the free trial), the solver uses those instead, as before
-version 1.2.0; `model/README.md` describes that route too.
+A folder that also holds compiled files of the model is run from those (`model/README.md`).
 
 `example_3x3/changed_model/README.md` works a change through on the small example — a supply of
-capital that responds to its real rental rate — with the results to expect. On that example the
-solver, with the model condensed from text, and GEMPACK's GEMSIM agree on every result; on the full
-GTAP 12b Data Base the condensed standard model gives the matrix, the factor and the results of the
-compiled one. `model/README.md` says what a changed model may contain. `configuration.json` of a run
+capital that responds to its real rental rate — with the results to expect, checked against an
+independent solution. On the full GTAP 12b Data Base the condensed standard model gives the matrix,
+the factor and the results of the compiled one. `model/README.md` says what a changed model may contain. `configuration.json` of a run
 records which model was used.
 
 ## Accuracy
@@ -323,9 +353,10 @@ version added and when, back to the first publication. Each version is a tag of 
 
 | Version | Date | In one line |
 |---|---|---|
+| 1.3.0 | 12 December 2026 | Your own aggregation of the GTAP Data Base (`aggregate.jl`) |
 | 1.2.1 | 11 December 2026 | Documents: the guide as a set-up and three routes (demo, standard model, your own model) |
-| 1.2.0 | 11 December 2026 | A changed model without GEMPACK; more sweeps where needed; the check against the demand equations; versions |
-| 1.1.0 | 11 December 2026 | A changed model compiled with TABLO, worked example, checks of a model folder |
+| 1.2.0 | 11 December 2026 | A changed model condensed from its text; more sweeps where needed; the check against the demand equations; versions |
+| 1.1.0 | 11 December 2026 | Running a changed model, worked example, checks of a model folder |
 | 1.0.1 | 10 December 2026 | Julia 1.13: preparation as fast as on 1.11; times measured again; how to cite |
 | 1.0.0 | 8 December 2026 | First public version, the state of the technical paper (tag `paper-r1`) |
 

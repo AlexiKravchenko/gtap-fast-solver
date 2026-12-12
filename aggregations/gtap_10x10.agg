@@ -1,0 +1,283 @@
+! GTAP 12b aggregated to 10 regions x 10 sectors x 5 endowments: the groups of GTAP's 10x10 default
+! aggregation. Written by aggregate.jl --write-mapping and edited. Layout of GTAPAgg's .agg files:
+! six sections, each opened and closed by a line that starts with "="; lines starting with "!" are notes.
+! Section 1: new sectors (name & description)
+= = = = = =
+GrainsCrops  & Grains and crops
+MeatLstk     & Livestock and meat products
+Extraction   & Mining and extraction
+ProcFood     & Processed food
+TextWapp     & Textiles and clothing
+LightMnfc    & Light manufacturing
+HeavyMnfc    & Heavy manufacturing
+Util_Cons    & Utilities and construction
+TransComm    & Transport and communication
+OthServices  & Other services
+= = = = = =
+! Section 2: sector mapping (code  description  & new sector)
+= = = = = =
+pdr     Paddy rice  & GrainsCrops
+wht     Wheat  & GrainsCrops
+gro     Cereal grains nec  & GrainsCrops
+v_f     Vegetables, fruit, nuts  & GrainsCrops
+osd     Oil seeds  & GrainsCrops
+c_b     Sugar cane, sugar beet  & GrainsCrops
+pfb     Plant-based fibers  & GrainsCrops
+ocr     Crops nec  & GrainsCrops
+ctl     Bovine cattle, sheep and goats, horses  & MeatLstk
+oap     Animal products nec  & MeatLstk
+rmk     Raw milk  & MeatLstk
+wol     Wool, silk-worm cocoons  & MeatLstk
+frs     Forestry  & Extraction
+fsh     Fishing  & Extraction
+coa     Coal  & Extraction
+oil     Oil  & Extraction
+gas     Gas  & Extraction
+oxt     Minerals nec  & Extraction
+cmt     Bovine meat products  & MeatLstk
+omt     Meat products nec  & MeatLstk
+vol     Vegetable oils and fats  & ProcFood
+mil     Dairy products  & ProcFood
+pcr     Processed rice  & GrainsCrops
+sgr     Sugar  & ProcFood
+ofd     Food products nec  & ProcFood
+b_t     Beverages and tobacco products  & ProcFood
+tex     Textiles  & TextWapp
+wap     Wearing apparel  & TextWapp
+lea     Leather products  & LightMnfc
+lum     Wood products  & LightMnfc
+ppp     Paper products, publishing  & LightMnfc
+p_c     Petroleum, coal products  & HeavyMnfc
+chm     Chemical products  & HeavyMnfc
+bph     Basic pharmaceutical products  & HeavyMnfc
+rpp     Rubber and plastic products  & HeavyMnfc
+nmm     Mineral products nec  & HeavyMnfc
+i_s     Ferrous metals  & HeavyMnfc
+nfm     Metals nec  & HeavyMnfc
+fmp     Metal products  & LightMnfc
+ele     Computer, electronic and optical products  & HeavyMnfc
+eeq     Electrical equipment  & HeavyMnfc
+ome     Machinery and equipment nec  & HeavyMnfc
+mvh     Motor vehicles and parts  & LightMnfc
+otn     Transport equipment nec  & LightMnfc
+omf     Manufactures nec  & LightMnfc
+ely     Electricity  & Util_Cons
+gdt     Gas manufacture, distribution  & Util_Cons
+wtr     Water  & Util_Cons
+cns     Construction  & Util_Cons
+trd     Trade  & TransComm
+afs     Accommodation, Food and service activities  & TransComm
+otp     Transport nec  & TransComm
+wtp     Water transport  & TransComm
+atp     Air transport  & TransComm
+whs     Warehousing and support activities  & TransComm
+cmn     Communication  & TransComm
+ofi     Financial services nec  & OthServices
+ins     Insurance  & OthServices
+rsa     Real estate activities  & OthServices
+obs     Business services nec  & OthServices
+ros     Recreational and other services  & OthServices
+osg     Public Administration and defense  & OthServices
+edu     Education  & OthServices
+hht     Human health and social work activities  & OthServices
+dwe     Dwellings  & OthServices
+= = = = = =
+! Section 3: new regions (name & description)
+= = = = = =
+Oceania      & Australia, New Zealand and rest of Oceania
+EastAsia     & East Asia
+SEAsia       & Southeast Asia
+SouthAsia    & South Asia
+NAmerica     & North America
+LatinAmer    & Latin America and the Caribbean
+WestEurope   & Western Europe
+MENA         & Middle East and North Africa
+SSA          & Sub-Saharan Africa
+RestofWorld  & Rest of the world
+= = = = = =
+! Section 4: region mapping (code  description  & new region)
+= = = = = =
+aus  Australia  & Oceania
+nzl  New Zealand  & Oceania
+xoc  Rest of Oceania  & Oceania
+chn  China  & EastAsia
+hkg  China, Hong Kong SAR  & EastAsia
+jpn  Japan  & EastAsia
+kor  Republic of Korea  & EastAsia
+mng  Mongolia  & EastAsia
+twn  Chinese Taipei  & EastAsia
+xea  Rest of East Asia  & EastAsia
+brn  Brunei Darussalam  & EastAsia
+khm  Cambodia  & SEAsia
+idn  Indonesia  & SEAsia
+lao  Lao People's Democratic Republic  & SEAsia
+mys  Malaysia  & SEAsia
+phl  Philippines  & SEAsia
+sgp  Singapore  & SEAsia
+tha  Thailand  & SEAsia
+vnm  Viet Nam  & SEAsia
+xse  Rest of Southeast Asia  & SEAsia
+afg  Afghanistan  & SouthAsia
+bgd  Bangladesh  & SouthAsia
+ind  India  & SouthAsia
+npl  Nepal  & SouthAsia
+pak  Pakistan  & SouthAsia
+lka  Sri Lanka  & SouthAsia
+xsa  Rest of South Asia  & SouthAsia
+can  Canada  & NAmerica
+usa  United States of America  & NAmerica
+mex  Mexico  & NAmerica
+xna  Rest of North America  & NAmerica
+arg  Argentina  & LatinAmer
+bol  Bolivia (Plurinational State of)  & LatinAmer
+bra  Brazil  & LatinAmer
+chl  Chile  & LatinAmer
+col  Colombia  & LatinAmer
+ecu  Ecuador  & LatinAmer
+pry  Paraguay  & LatinAmer
+per  Peru  & LatinAmer
+ury  Uruguay  & LatinAmer
+ven  Venezuela (Bolivarian Republic of)  & LatinAmer
+xsm  Rest of South America  & LatinAmer
+cri  Costa Rica  & LatinAmer
+gtm  Guatemala  & LatinAmer
+hnd  Honduras  & LatinAmer
+nic  Nicaragua  & LatinAmer
+pan  Panama  & LatinAmer
+slv  El Salvador  & LatinAmer
+xca  Rest of Central America  & LatinAmer
+dom  Dominican Republic  & LatinAmer
+hti  Haiti  & LatinAmer
+jam  Jamaica  & LatinAmer
+pri  Puerto Rico  & LatinAmer
+tto  Trinidad and Tobago  & LatinAmer
+xcb  Caribbean  & LatinAmer
+aut  Austria  & WestEurope
+bel  Belgium  & WestEurope
+bgr  Bulgaria  & WestEurope
+hrv  Croatia  & WestEurope
+cyp  Cyprus  & WestEurope
+cze  Czechia  & WestEurope
+dnk  Denmark  & WestEurope
+est  Estonia  & WestEurope
+fin  Finland  & WestEurope
+fra  France  & WestEurope
+deu  Germany  & WestEurope
+grc  Greece  & WestEurope
+hun  Hungary  & WestEurope
+irl  Ireland  & WestEurope
+ita  Italy  & WestEurope
+lva  Latvia  & WestEurope
+ltu  Lithuania  & WestEurope
+lux  Luxembourg  & WestEurope
+mlt  Malta  & WestEurope
+nld  Netherlands  & WestEurope
+pol  Poland  & WestEurope
+prt  Portugal  & WestEurope
+rou  Romania  & WestEurope
+svk  Slovakia  & WestEurope
+svn  Slovenia  & WestEurope
+esp  Spain  & WestEurope
+swe  Sweden  & WestEurope
+gbr  United Kingdom of Great Britain and Northern  & WestEurope
+che  Switzerland  & WestEurope
+nor  Norway  & WestEurope
+xef  Rest of EFTA  & WestEurope
+alb  Albania  & RestofWorld
+srb  Serbia  & RestofWorld
+blr  Belarus  & RestofWorld
+rus  Russian Federation  & RestofWorld
+ukr  Ukraine  & RestofWorld
+xee  Rest of Eastern Europe  & RestofWorld
+xer  Rest of Europe  & RestofWorld
+kaz  Kazakhstan  & RestofWorld
+kgz  Kyrgyzstan  & RestofWorld
+tjk  Tajikistan  & RestofWorld
+uzb  Uzbekistan  & RestofWorld
+xsu  Rest of Former Soviet Union  & RestofWorld
+arm  Armenia  & RestofWorld
+aze  Azerbaijan  & RestofWorld
+geo  Georgia  & RestofWorld
+bhr  Bahrain  & MENA
+irn  Iran (Islamic Republic of)  & MENA
+irq  Iraq  & MENA
+isr  Israel  & MENA
+jor  Jordan  & MENA
+kwt  Kuwait  & MENA
+lbn  Lebanon  & MENA
+omn  Oman  & MENA
+pse  Palestine  & MENA
+qat  Qatar  & MENA
+sau  Saudi Arabia  & MENA
+syr  Syrian Arab Republic  & MENA
+tur  Türkiye  & MENA
+are  United Arab Emirates  & MENA
+xws  Rest of Western Asia  & MENA
+dza  Algeria  & MENA
+egy  Egypt  & MENA
+mar  Morocco  & MENA
+tun  Tunisia  & MENA
+xnf  Rest of North Africa  & MENA
+ben  Benin  & SSA
+bfa  Burkina Faso  & SSA
+cmr  Cameroon  & SSA
+civ  Côte d'Ivoire  & SSA
+gha  Ghana  & SSA
+gin  Guinea  & SSA
+mli  Mali  & SSA
+mrt  Mauritania  & SSA
+ner  Niger  & SSA
+nga  Nigeria  & SSA
+sen  Senegal  & SSA
+tgo  Togo  & SSA
+xwf  Rest of Western Africa  & SSA
+ago  Angola  & SSA
+caf  Central African Republic  & SSA
+tcd  Chad  & SSA
+cog  Congo  & SSA
+cod  Democratic Republic of the Congo  & SSA
+gnq  Equatorial Guinea  & SSA
+gab  Gabon  & SSA
+stp  Sao Tome and Principe  & SSA
+bdi  Burundi  & SSA
+com  Comoros  & SSA
+eth  Ethiopia  & SSA
+ken  Kenya  & SSA
+mdg  Madagascar  & SSA
+mwi  Malawi  & SSA
+mus  Mauritius  & SSA
+moz  Mozambique  & SSA
+rwa  Rwanda  & SSA
+sdn  Sudan  & SSA
+tza  United Republic of Tanzania  & SSA
+uga  Uganda  & SSA
+zmb  Zambia  & SSA
+zwe  Zimbabwe  & SSA
+xec  Rest of Eastern Africa  & SSA
+bwa  Botswana  & SSA
+swz  Eswatini  & SSA
+nam  Namibia  & SSA
+zaf  South Africa  & SSA
+xsc  Rest of Southern African Customs Union  & SSA
+xtw  Rest of the World  & RestofWorld
+= = = = = =
+! Section 5: new endowments (name & mobility & transformation elasticity, or --- to average the database's)
+! The mobility written here is for information: the aggregated endowment takes that of its largest part.
+= = = = = =
+Land         & sluggish &-1.000000 &
+UnSkLab      &   mobile &     ---  &
+SkLab        &   mobile &     ---  &
+Capital      &   mobile &     ---  &
+NatRes       &    fixed &-0.001000 &
+= = = = = =
+! Section 6: endowment mapping (code  description  & new endowment)
+= = = = = =
+Land           Land  & Land
+tech_aspros    Technicians/AssocProfessional  & SkLab
+clerks         Clerks  & UnSkLab
+service_shop   Service/Shop workers  & UnSkLab
+off_mgr_pros   Officials and Managers  & SkLab
+ag_othlowsk    Agricultural and Unskilled  & UnSkLab
+Capital        Capital  & Capital
+NatlRes        Natural Resources  & NatRes
+= = = = = =

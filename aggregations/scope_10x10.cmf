@@ -1,0 +1,41 @@
+! Standard closure of GTAPv7 (as scenarios\scope_standard.cmf) for the 10x10 aggregation of gtap_10x10.agg.
+! The Shock lines list every element a scenario of this aggregation may shock (the values here do not matter):
+! the import tariffs between Southeast Asia and Western Europe, both ways, on every sector.
+Exogenous
+pop
+         psaveslack pfactwld
+         profitslack incomeslack endwslack
+         cgdslack
+         tradslack
+         ams atm atf ats atd
+         aosec aoreg avasec avareg
+         aintsec aintreg aintall
+         afcom afsec afreg afecom afesec afereg
+         aoall afall afeall
+         au dppriv dpgov dpsave
+         to tinc
+         tpreg tm tms tx txs
+         qe
+         qesf;
+Rest endogenous;
+
+Shock tms("GrainsCrops","SEAsia","WestEurope") = 1;
+Shock tms("GrainsCrops","WestEurope","SEAsia") = 1;
+Shock tms("MeatLstk","SEAsia","WestEurope") = 1;
+Shock tms("MeatLstk","WestEurope","SEAsia") = 1;
+Shock tms("Extraction","SEAsia","WestEurope") = 1;
+Shock tms("Extraction","WestEurope","SEAsia") = 1;
+Shock tms("ProcFood","SEAsia","WestEurope") = 1;
+Shock tms("ProcFood","WestEurope","SEAsia") = 1;
+Shock tms("TextWapp","SEAsia","WestEurope") = 1;
+Shock tms("TextWapp","WestEurope","SEAsia") = 1;
+Shock tms("LightMnfc","SEAsia","WestEurope") = 1;
+Shock tms("LightMnfc","WestEurope","SEAsia") = 1;
+Shock tms("HeavyMnfc","SEAsia","WestEurope") = 1;
+Shock tms("HeavyMnfc","WestEurope","SEAsia") = 1;
+Shock tms("Util_Cons","SEAsia","WestEurope") = 1;
+Shock tms("Util_Cons","WestEurope","SEAsia") = 1;
+Shock tms("TransComm","SEAsia","WestEurope") = 1;
+Shock tms("TransComm","WestEurope","SEAsia") = 1;
+Shock tms("OthServices","SEAsia","WestEurope") = 1;
+Shock tms("OthServices","WestEurope","SEAsia") = 1;

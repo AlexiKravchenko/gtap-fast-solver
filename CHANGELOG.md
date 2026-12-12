@@ -9,6 +9,28 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.3.0 — 12 December 2026
+
+Added
+- **Your own aggregation of the GTAP Data Base**, for machines without the 64 GB the full database
+  needs: `aggregate.jl` aggregates `basedata.har`, `sets.har` and `default.prm` to the regions,
+  sectors and endowments of a mapping file in the layout of GTAPAgg's `.agg` files, in Julia
+  (`scripts/gtap_aggregate.jl`, with a reader and writer of header array files,
+  `scripts/gtap_har_io.jl`). `--write-mapping` writes a file to start from. The rules are those of
+  GTAP's own aggregation programs; on GTAP 12b and its 10×10 `default.agg` every array equals that of
+  FlexAgg to the precision of the files, and a run on it gives the same 5,287 results.
+- `aggregations/`: the worked 10 regions × 10 sectors example (mapping, scope, two scenarios) and
+  its README, with the measured cost of the full database against an aggregation.
+- README "Your own aggregation"; the installation guide's route B starts with the choice between
+  the full database and an aggregation.
+
+Changed
+- Documents: that GEMPACK is not needed is said once, under the requirements, instead of in many
+  places.
+
+Not changed: the solver. Prepared folders of earlier versions stay valid. After the update the
+launcher builds its package once more (about a minute), as after any change in `scripts/`.
+
 ## 1.2.1 — 11 December 2026
 
 Changed (documents only; the solver is that of 1.2.0)
@@ -22,7 +44,7 @@ Changed (documents only; the solver is that of 1.2.0)
 ## 1.2.0 — 11 December 2026
 
 Added
-- **A changed model needs no GEMPACK.** The solver condenses a model itself from `gtapv7.tab` and
+- **A changed model is condensed from its text.** The solver condenses a model itself from `gtapv7.tab` and
   `gtapv7.sti` (`scripts/gtap_tab_condenser.jl`): a model folder that holds only these two files is
   prepared and run. The result is written beside them as `gtapv7.jct` and `gtapv7.jcs` and made again
   when either file changes. Files compiled by TABLO in the folder are used as before. Checked on the
@@ -54,7 +76,7 @@ Added
   step 6, README "Using your own model", the worked example `example_3x3/changed_model`
   (supply of capital that responds to its real rental rate), checked against GEMSIM.
 - The solver reads TABLO's files for GEMSIM (`gtapv7.gst`, `gtapv7.gss`) as well as
-  `gtapv7.axt` and `gtapv7.axs`, so the free trial of GEMPACK is enough.
+  `gtapv7.axt` and `gtapv7.axs`.
 - Checks of a model folder: compiled files not made from the model file beside them, both pairs in
   one folder, a variable or equation over a set that cannot be filled, a coefficient used by an
   equation whose formula comes after the last equation (it stayed at zero without a word before).

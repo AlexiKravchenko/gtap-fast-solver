@@ -1,0 +1,17 @@
+! Free trade between Southeast Asia and Western Europe: every import tariff between them removed, both ways.
+! The shock is the percentage change in the power of the tariff that takes it to zero, computed from the
+! aggregated database (aggregations\README.md, "A free trade agreement").
+Shock tms("GrainsCrops","SEAsia","WestEurope") = -1.3471;
+Shock tms("MeatLstk","SEAsia","WestEurope") = -12.8928;
+Shock tms("Extraction","SEAsia","WestEurope") = -0.0421;
+Shock tms("ProcFood","SEAsia","WestEurope") = -6.2151;
+Shock tms("TextWapp","SEAsia","WestEurope") = -2.6063;
+Shock tms("LightMnfc","SEAsia","WestEurope") = -1.7004;
+Shock tms("HeavyMnfc","SEAsia","WestEurope") = -0.4364;
+Shock tms("GrainsCrops","WestEurope","SEAsia") = -4.7187;
+Shock tms("MeatLstk","WestEurope","SEAsia") = -6.2775;
+Shock tms("Extraction","WestEurope","SEAsia") = -1.0973;
+Shock tms("ProcFood","WestEurope","SEAsia") = -8.3175;
+Shock tms("TextWapp","WestEurope","SEAsia") = -6.1176;
+Shock tms("LightMnfc","WestEurope","SEAsia") = -4.7814;
+Shock tms("HeavyMnfc","WestEurope","SEAsia") = -1.9536;
