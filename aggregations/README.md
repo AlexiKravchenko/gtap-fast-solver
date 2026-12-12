@@ -4,7 +4,9 @@
 
 The full GTAP Data Base — about 160 regions and 65 sectors — makes a model of more than half a
 million unknowns. The solver handles it in about three minutes a scenario, but only on a
-workstation: a solve takes about 50 GB of memory, and the prepared closure 18 GB of disk.
+strong machine: a solve takes about 50 GB of memory, and the prepared closure 18 GB of disk. (On a
+laptop with 32 GB it runs too, in about twelve minutes a scenario after a preparation of 47 minutes:
+"The full database on 32 GB" in the main README.)
 
 Most questions do not need every region and every sector. A trade agreement between two partners
 needs the partners, their main competitors and the rest of the world; a question about one

@@ -197,3 +197,6 @@ are not affected.
 | Memory of a run | < 4 GB | < 4 GB | ~50 GB |
 
 Measured on the development laptop (Intel Core Ultra 9 185H, 64 GB, Windows 11, Julia 1.13.4).
+On a 32 GB laptop (Intel Core i7-6700HQ, Windows 10, Julia 1.11.3) the full database takes 47 minutes
+to prepare and 12.5 minutes a run, with 45.7 GB of commit charge at the peak (the solver 37 GB): it
+fits only while Windows can enlarge the pagefile (README "The full database on 32 GB").

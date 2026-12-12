@@ -124,7 +124,8 @@ compiling), first run 1½ minutes (it compiles and keeps the model's generated c
 - Run the smoke test after a change to `scripts/`, `package/` or a launcher, and say what it gave.
 - For a change that touches the numerical method or the matrix: also compare `accurate` against
   `reference` on the 3×3 (as above) and, where a run of the full database is possible, on one of
-  `scenarios/` (needs the licensed data and 64 GB). Results must stay inside the yardstick.
+  `scenarios/` (needs the licensed data and 64 GB; on 32 GB it runs four times slower, README
+  "The full database on 32 GB"). Results must stay inside the yardstick.
 - After a change to the signature of a solver function that runs in every solve (for example
   `gauss_collocation_interval`), renew the methods compiled ahead: run the smoke test's run once with
   `--collect-statements` at `--setting accurate` and once at `--setting fast`; this appends to
@@ -181,7 +182,10 @@ Problems found in use are how this solver gets better, so make reporting them ea
 
 ## Releasing a version
 
-Every change that goes to GitHub is a version (rule of the maintainer since 1.2.0):
+Every change that goes to GitHub is a version (rule of the maintainer since 1.2.0). An improvement or a
+new measurement is not finished until it is in all three places, in the same version: the Markdown
+files (README and whichever of the others state the same fact), the installation guide, and the
+change log:
 
 1. `VERSION`: third number for corrections and documents only, second for something added that leaves
    earlier use as it was, first when earlier use has to change (for example prepared folders must be

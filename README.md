@@ -15,7 +15,7 @@ minutes** after a one-time preparation of about 10 minutes. GEMPACK with Gragg's
 [ESCAP Working Paper ESCAP/2-WP/177](https://hdl.handle.net/20.500.12870/11090), documents the
 method, the benchmark and the accuracy checks in full.
 
-This is **version 1.4.0** (12 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
+This is **version 1.4.1** (12 December 2026). [CHANGELOG.md](CHANGELOG.md) says what each version
 added and when; `julia run_fast.jl --version` prints the version, and every run records it.
 
 **New here?** A step-by-step visual **installation guide**, with screenshots, expected output and
@@ -96,7 +96,9 @@ Global Trade Analysis asks; `model/README.md` gives the model's reference.
   [Center for Global Trade Analysis](https://www.gtap.agecon.purdue.edu/) and is **not part of this
   repository**.
 - **Memory**: a solve of the full GTAP 12b database uses roughly 50 GB, so 64 GB of RAM is enough;
-  run one solve at a time. Tested on Windows 11 with 64 GB and with 128 GB. **With less memory,
+  run one solve at a time. Tested on Windows 11 with 64 GB and with 128 GB. It also runs on a
+  **32 GB** laptop, about four times slower, as long as Windows can enlarge the pagefile
+  ([The full database on 32 GB](#the-full-database-on-32-gb)). **With less memory, or for speed,
   aggregate the database first** ([Your own aggregation](#your-own-aggregation)): a 10×10
   aggregation of GTAP 12b runs in under 4 GB, which any recent laptop has. The solver has also
   been run on the 3×3 example in this repository and on 77 GTAPv7 examples of RunGTAP 3.75's
@@ -116,7 +118,8 @@ and learning only, not for analysis.
 
 ## Your own aggregation
 
-The full GTAP Data Base asks for a workstation: 64 GB of memory and 25 GB of disk. Most questions
+The full GTAP Data Base asks for a strong machine: 64 GB of memory and 25 GB of disk (32 GB will
+do, four times slower: [The full database on 32 GB](#the-full-database-on-32-gb)). Most questions
 do not need all 160 regions and 65 sectors, and a database aggregated to the regions and sectors a
 question needs runs on an ordinary laptop. `aggregate.jl` makes that aggregation, in Julia:
 
@@ -348,6 +351,43 @@ warning light, not a proof: a run can pass it and still differ from the referenc
 shown under [Compare two runs](#compare-two-runs). The technical paper documents the agreement with
 GEMPACK on seven cases and a stress test with tariff cuts of up to 95 per cent.
 
+## The full database on 32 GB
+
+64 GB is the comfortable size for the full GTAP Data Base, but it is not the least: the full GTAP 12b
+database was prepared and run on a **32 GB laptop** (12 December 2026: Intel Core i7-6700HQ of 2015,
+4 cores, 31.9 GB, Windows 10, Julia 1.11.3, version 1.2.1 of the solver, whose solving code is that of
+this version). The commands were those of this README, with no option changed.
+
+| | 32 GB laptop (i7-6700HQ) | Benchmark machine (Core Ultra 9 185H, 64 GB) |
+|---|---:|---:|
+| Preparation, once per database | 47 minutes (matrix 3.5, factor 43) | about 10 minutes |
+| First run (it also compiles the model's code) | 20 minutes | about 4 minutes |
+| Later runs, `accurate` | 12.5 minutes (solve 11) | about 3 minutes |
+| Most memory in use (commit charge of the machine) | 45.7 GB, of which the solver 37 GB | about 50 GB |
+
+It works, about four times slower. The results are the same: stage residuals of 1e-5, no extra sweeps,
+the check against the demand equations at 0.0004 per cent as on the benchmark machine, and two runs
+agreeing on all 558,424 results. Less than 32 GB has not been tried.
+
+A run needs more memory than such a machine has, so it fits only because Windows enlarges the pagefile
+while it runs (in the test from 5 to 19 GB; only 2 GB of it was really used, so the time lost is the
+older processor's, not the disk's). The margin is thin: free memory (commit charge) fell to 4.6 GB, and
+the launcher stops a run below 3 GB. **To make it work, and faster**, most important first:
+
+1. **Let the pagefile grow.** Leave it "System managed" (the Windows default) with at least 30 GB free
+   on that drive, or give it a fixed size of 32 GB or more (System > Advanced system settings >
+   Performance > Advanced > Virtual memory; needs a restart). With a small fixed pagefile the memory
+   guard stops the run.
+2. **Close other programs**, web browsers first, and run one solve at a time.
+3. **Keep the work folder on a local SSD**, never a cloud-synced folder, and the pagefile on an SSD.
+4. **Laptops: plug in the power adapter.**
+5. **Use `--setting fast`** once a kind of scenario has passed against `reference`: about a quarter
+   less time.
+6. **If the guard still stops a run**: `--heap-hint 10G` and `--guard-gb 1.5`. Neither was needed in
+   the test, so neither was tried there.
+7. **Aggregate when the question allows it** ([Your own aggregation](#your-own-aggregation)): a
+   10×10 aggregation solves in seconds on any machine.
+
 ## Versions
 
 The file `VERSION` holds the version of the solver; [CHANGELOG.md](CHANGELOG.md) lists what each
@@ -355,6 +395,7 @@ version added and when, back to the first publication. Each version is a tag of 
 
 | Version | Date | In one line |
 |---|---|---|
+| 1.4.1 | 12 December 2026 | Documents: the full database tested on a 32 GB laptop (it runs, four times slower), and what helps there |
 | 1.4.0 | 12 December 2026 | Guides for AI coding agents, Codex included (`AGENTS.md`, `docs/agents/`); `report_issue.jl` to report problems on GitHub |
 | 1.3.0 | 12 December 2026 | Your own aggregation of the GTAP Data Base (`aggregate.jl`) |
 | 1.2.1 | 11 December 2026 | Documents: the guide as a set-up and three routes (demo, standard model, your own model) |
@@ -389,6 +430,8 @@ something fails.
   `julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"`.
 - **A run stops with the memory guard**: close other programs, run one solve at a time, or lower
   the heap-size hint, for example `julia run_fast.jl --heap-hint 10G ...` (see `--guard-gb` above).
+  On a machine with less than 64 GB the pagefile must be able to grow:
+  [The full database on 32 GB](#the-full-database-on-32-gb).
 - **A linear solve fails to reach its tolerance** (120 iterations): it is restarted once without a
   starting guess; if it fails again the run stops with an error. Seen so far only far beyond the
   stress-test shocks.

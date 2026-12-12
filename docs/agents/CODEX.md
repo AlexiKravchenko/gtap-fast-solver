@@ -51,7 +51,8 @@ network. Three things in this repository meet those limits:
 The launchers start child Julia processes and, on Windows, read the free memory and opt the child out of
 power throttling through the Windows API. Runs inside Codex's sandbox have not been tried yet: if a
 launcher fails there, report the message. A full-database run needs about
-50 GB of memory and 25 GB of disk: not a task for a sandbox or a laptop; use the 3×3 example or an
+50 GB of memory (commit charge) and 25 GB of disk: not a task for a sandbox or a small laptop (32 GB
+with a pagefile that can grow is the least it has run on); use the 3×3 example or an
 aggregation (`aggregations/README.md`).
 
 ## Codex Cloud

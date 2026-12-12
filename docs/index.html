@@ -127,7 +127,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (1.11 or newer)</span>
-    <span class="chip">Solver version: <b>1.4.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
+    <span class="chip">Solver version: <b>1.4.1</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
     <span class="chip">Guide date: <b>12 December 2026</b></span>
   </div>
 </header>
@@ -264,7 +264,7 @@ example of route&nbsp;C compares its results with the demo run of route&nbsp;A.<
   <tr><th style="width:26%">Requirement</th><th>Set-up, the demo (route A) and the worked example of route C</th><th>Full GTAP 12b Data Base (route B, and route C on your database)</th></tr>
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
   <tr><td>Julia</td><td colspan="2">Julia <b>1.11 or newer</b> (checked on the current release, 1.13) — installed in step 2; no other software is needed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg are not needed for any step.)</td></tr>
-  <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time</td></tr>
+  <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time. With <b>32 GB</b> it runs as well, about four times slower (<a href="#lowmem">B2</a>)</td></tr>
   <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 18 GB)</td></tr>
   <tr><td>Internet</td><td colspan="2">Once, in step 3, to download the pinned Julia packages</td></tr>
   <tr><td>GTAP Data Base licence</td><td>Not needed — a small teaching database is bundled</td><td>Needed — licensed by the Center for Global Trade Analysis, not in the repository</td></tr>
@@ -794,6 +794,36 @@ the question is about.</div>
       power throttling — without that a run can take twice as long.)</li>
 </ul>
 
+<div class="note" id="lowmem"><b>Only 32 GB of RAM?</b> The full database still runs; it is slower. Tested on
+12 December 2026 on a laptop of 2015 (Intel Core i7-6700HQ, 4 cores, 31.9 GB, Windows 10, Julia 1.11.3,
+version 1.2.1 of the solver), with the commands of this guide and no option changed:
+<table>
+  <tr><th></th><th>32 GB laptop</th><th>Benchmark machine (64 GB)</th></tr>
+  <tr><td>Preparation (once)</td><td>47 min</td><td>~10 min</td></tr>
+  <tr><td>First run (compiles the model code)</td><td>20 min</td><td>~4 min</td></tr>
+  <tr><td>Later runs</td><td>12½ min (solve 11 min)</td><td>~3 min</td></tr>
+  <tr><td>Most memory in use (commit charge)</td><td>45.7 GB, of which the solver 37 GB</td><td>~50 GB</td></tr>
+</table>
+The results are the same: all the solver's checks clean, and two runs agreed on all 558,424 results. The run
+needs more than the machine's RAM, so it fits only because Windows enlarges the pagefile (here from 5 to
+19 GB). What helps, most important first:
+<ol>
+  <li><b>Let the pagefile grow.</b> Leave it "System managed" (the Windows default) with at least 30 GB free
+      on that drive, or set a fixed size of 32 GB or more (System → Advanced system settings → Performance →
+      Advanced → Virtual memory; needs a restart). With a small fixed pagefile the memory guard stops the
+      run.</li>
+  <li><b>Close everything else</b>, browsers first, and run one solve at a time: free memory fell to 4.6 GB
+      in the test, and the guard stops a run below 3 GB.</li>
+  <li><b>Keep the work folder on a local SSD</b>, and the pagefile on an SSD too.</li>
+  <li><b>Use <code>--setting fast</code></b> once a kind of scenario has passed against
+      <code>reference</code>: about a quarter less time.</li>
+  <li><b>If the guard still stops a run</b>: <code>--heap-hint 10G</code> and <code>--guard-gb 1.5</code>
+      (not needed in the test, so not tried there).</li>
+  <li><b>Aggregate when the question allows it</b> (<a href="#aggregate">B1a</a>): seconds instead of
+      minutes, on any machine.</li>
+</ol>
+Less than 32 GB has not been tried.</div>
+
 <h3><span class="sb">B3</span>Set the folders — <code>paths.toml</code></h3>
 <p>Copy <code>paths.example.toml</code> to <code>paths.toml</code> (same folder) and set the two
 entries. This is the default settings file, so the full-database commands below need no
@@ -1115,7 +1145,7 @@ julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file
   <tr><td>“Native matrix cache identity differs from the compiled model inputs or code”</td><td>The folders were prepared under another Julia minor version (for instance before a Julia update). Run <code>prepare.jl</code> again (steps A2 / B4).</td></tr>
   <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
   <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of B1.</td></tr>
-  <tr><td>Run stops with the memory guard (free commit below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>.</td></tr>
+  <tr><td>Run stops with the memory guard (free commit below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>. On a 32 GB machine see <a href="#lowmem">B2</a>: the pagefile must be able to grow.</td></tr>
   <tr><td>Launcher prints <b>“needs refinement”</b> at the end</td><td>The run finished, but an interval's residual stayed above 0.005 even after the extra sweeps. Do not use the results; rerun at <code>--setting reference</code> and compare.</td></tr>
   <tr><td>A linear solve fails twice (120 iterations)</td><td>The shock is far beyond anything tested (the stress test covered tariff cuts to −95%). Split the shock or reconsider the scenario.</td></tr>
   <tr><td>First run after preparation is a minute slower than promised</td><td>Normal: it compiles the model's generated code once and keeps it (step A3). Also normal: a one-time package rebuild (~2 min) after any change to <code>scripts\</code>.</td></tr>
@@ -1184,12 +1214,12 @@ asks (the model's reference is in <code>model/README.md</code>).</p>
   Paper ESCAP/2-WP/177 (method, controlled benchmark, stress test and accuracy checks in full;
   <a href="#cite">How to cite</a>). Timings quoted are measured values from the
   benchmark machine — a Windows 11 laptop, Intel Core Ultra 9 185H, 64 GB RAM; the installation was
-  also verified end to end on a second machine (128 GB). Terminal transcripts in steps A2–A6 are
+  also verified end to end on a second machine (128 GB). The full database was also prepared and run on a 32 GB laptop (Intel Core i7-6700HQ, Windows 10; 12 December 2026, <a href="#lowmem">B2</a>). Terminal transcripts in steps A2–A6 are
   from an actual verification run of 9 December 2026 (paths adapted to this guide's folder names).
   Route C was followed as written on 11 December 2026, in a fresh copy of the package, with a model
   folder that held only the two text files; its results were checked against an independent solution
   of the same model. Step B1a was followed as written on 12 December 2026, in a fresh copy of the
-  package. This guide describes version 1.4.0 of the solver. For AI coding agents working on the package,
+  package. This guide describes version 1.4.1 of the solver. For AI coding agents working on the package,
   <code>AGENTS.md</code> and <code>docs/agents/</code> in the repository are the starting point.</p>
   <p><b>Licence and data.</b> The package's code is MIT-licensed. The model files in
   <code>model/</code> are GTAP's (published by the Center for Global Trade Analysis as a public

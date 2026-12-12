@@ -9,6 +9,19 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.4.1 — 12 December 2026
+
+Documents only (the solver is that of 1.4.0; prepared folders stay valid)
+- **The full GTAP 12b database on a 32 GB laptop**: tested (Intel Core i7-6700HQ, 4 cores, 31.9 GB,
+  Windows 10, Julia 1.11.3, solver 1.2.1, default options). It runs: preparation 47 minutes, a run
+  12.5 minutes (solve 11), against about 10 and 3 on the 64 GB benchmark machine; most memory in use
+  45.7 GB of commit charge, which fits because Windows enlarges the pagefile. The same results. README
+  has a new section, "The full database on 32 GB", with the figures and seven steps that help
+  (pagefile, other programs, SSD, power, `--setting fast`, the memory options, aggregation); the
+  requirements, the troubleshooting entry of the memory guard, the installation guide (step B2),
+  `aggregations/README.md`, `AGENTS.md` and `docs/agents/` say the same.
+- Not tested there: the `reference` setting, a closure with swaps, Julia 1.13, less than 32 GB.
+
 ## 1.4.0 — 12 December 2026
 
 Added (the solver itself is that of 1.3.0; prepared folders stay valid)
