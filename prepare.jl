@@ -3,7 +3,7 @@
 #   julia prepare.jl standard --scope ..\scenarios\scope_standard.cmf
 #       assembles the matrix of the standard closure and factorises it once
 #       (GTAP 12b, 163 regions x 65 sectors: about 2 minutes and 9 minutes; 18 GB on disk)
-#   julia prepare.jl closure --scope ..\scenarios\scope_eu_tha_rigid.cmf --out C:\temp\gtap12b_try\julia_12b\closure_eu_tha_rigid
+#   julia prepare.jl closure --scope ..\scenarios\scope_eu_tha_rigid.cmf --out D:\gtap_work\prepared\closure_eu_tha_rigid
 #       assembles the matrix of a closure with swaps (about 2 minutes; 3.5 GB).  It needs no factor of its own:
 #       a run corrects the factor of the standard closure for the swapped columns.
 #   julia prepare.jl factor --scope ..\scenarios\scope_standard.cmf --factor-precision double
@@ -23,6 +23,13 @@
 # the scripts stop if the target folder already holds a matrix or a factor.
 
 include(joinpath(@__DIR__, "launcher_common.jl"))
+
+# The launcher is glue: it reads options and files, starts the solver as a second process and reads what that
+# wrote.  Compiled with full optimisation, Julia spent 9 to 13 seconds on it at every call before the first
+# line ran (measured for --version); without, about one.  The option holds for the code of this launcher and
+# of launcher_common.jl only: the modules of scripts\ that compute (the condensation of a model, the check of
+# a run against the demand equations) keep the usual optimisation, and the solver runs in its own process.
+Base.Experimental.@compiler_options compile=min optimize=0 infer=no
 
 const HERE = @__DIR__
 const PACKAGE = joinpath(HERE, "package")
@@ -78,8 +85,9 @@ function main(arguments)
     isfile(scope) || error("no scope file at $scope")
     places = installation(HERE, one_path(options, "paths", nothing))
     out = one_path(options, "out", kind == "closure" ? nothing : places.standard)
-    out === nothing && error("--out is required for a closure with swaps")
-    db = one_path(options, "db", places.db)
+    out === nothing && kind == "closure" && error("--out is required for a closure with swaps")
+    out = folder_or_stop(out, "out")
+    db = folder_or_stop(one_path(options, "db", places.db), "db")
     model = one_path(options, "model-dir", places.model_dir)
     project = one_path(options, "project", places.project)
     store = factor_folder(out, precision)          # factor\, or factor_double\ for a factor in double precision
@@ -139,8 +147,15 @@ function main(arguments)
     end
     guard.active = false
     guard.stopped && println("the preparation was stopped by the memory guard")
-    println(json(record))
     done = assembled && (kind == "closure" || isfile(joinpath(store, "checkpoint.complete")))
+    if !(status == 0 && done)
+        # what the logs of a failed preparation point to (scripts\gtap_failure_diagnosis.jl), where it is known
+        logs = join([read(path, String) for path in (joinpath(out, "assemble.log"), joinpath(out, "factor.log"),
+            joinpath(out, "factor_double.log")) if isfile(path)], "\n")
+        known = GTAPFailureDiagnosis.known_errors(logs; scenarios=[scope], scope=scope, guard_stopped=guard.stopped)
+        isempty(known) || (println(); println("DIAGNOSIS OF THE PREPARATION"); foreach(println, known))
+    end
+    println(json(record))
     return status == 0 && done ? 0 : 1
 end
 

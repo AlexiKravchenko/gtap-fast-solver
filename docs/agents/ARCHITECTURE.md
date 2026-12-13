@@ -80,6 +80,7 @@ Solver (`scripts/`, loaded in this order by `run_gtap_gragg_condensed.jl` and by
 | `gtap_har_state.jl` | `GTAPHARState` | Fast reader/in-place writer of the database (`.har`) used along the path. |
 | `gtap_nonlinear_state.jl` | `GTAPNonlinearState` | The database state along the path: updates of flows from the solved changes. |
 | `gtap_behaviour_check.jl` | `GTAPBehaviourCheck` | The check of the end state against the CES demand equations in levels. |
+| `gtap_failure_diagnosis.jl` | `GTAPFailureDiagnosis` | `--diagnose` (on by default): reads the log of a stopped or unsettled run and the base data, names the cells and regions, and writes the closure swap to try (suggests only). |
 | `gtap_model_folder.jl` | `GTAPModelFolder` | Which compiled pair a model folder holds and whether it matches its text. |
 | `gtap_tab_condenser.jl` | `GTAPTabCondenser` | Condenses a model from `gtapv7.tab` + `gtapv7.sti` and writes `gtapv7.jct`/`gtapv7.jcs` (TABLO's layout). |
 | `gtap_har_io.jl` | `GTAPHarIO` | General reader and writer of header array files (used by the aggregation). |
@@ -132,6 +133,7 @@ Work folder (`work` in the settings file):
 | `collocation_accuracy.csv` | Per interval: stage residuals, sweeps, the worst result, whether it needed refinement. |
 | `collocation_convergence.csv`, `nonlinear_passes.csv` | Per sweep and per pass: residuals, iterations, timings. |
 | `behaviour_check.csv` | The behaviour check, one line per group of demand equations. |
+| `diagnosis.txt` | With `--diagnose on` (the default), after a run that stopped or needs refinement: cells, regions, cause, swap to try. |
 | `summary.csv`, `setup_timings.csv` | Machine, Julia version, settings, times. |
 | `integrated_solution_limitations.txt` | What the integrated reports leave out. |
 
@@ -191,9 +193,9 @@ are not affected.
 |---|---:|---:|---:|
 | Unknowns (condensed) | 716 | 5,287 | 558,424 |
 | Matrix non-zeros | — | 71,347 | 51.8 million |
-| Preparation | ~1½ min (compiling) | ~2 min (compiling) | ~10 min (assembly 2, factor 8) |
+| Preparation | ~1½ min (compiling) | ~1½ min (compiling) | ~10 min (assembly 2, factor 8) |
 | Prepared on disk | small | 20 MB | 18 GB |
-| A run, accurate | ~5 s after the first | ~1 s solve, ~16 s in all | ~3 min |
+| A run, accurate | ~10 s after the first | ~1 s solve, ~11 s in all | ~3 min |
 | Memory of a run | < 4 GB | < 4 GB | ~50 GB |
 
 Measured on the development laptop (Intel Core Ultra 9 185H, 64 GB, Windows 11, Julia 1.13.4).

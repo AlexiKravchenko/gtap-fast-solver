@@ -18,7 +18,7 @@ const PATH_ENTRIES = ["model", "database", "work", "base_cmf", "standard", "runs
 # GEMPACK, wrote for them), with the base command file of the standard closure.  Nobody needs TABLO to run it.
 # Someone who changes the model file names the folder that holds it and the condensation file (entry model of
 # paths.toml, or --model-dir); model\README.md says how.  The solver condenses such a model itself, into the pair
-# gtapv7.jct/gtapv7.jcs (version 1.2.0).  If the folder holds a pair compiled by TABLO instead - gtapv7.axt/
+# gtapv7.jct/gtapv7.jcs.  If the folder holds a pair compiled by TABLO instead - gtapv7.axt/
 # gtapv7.axs (TABLO's output for a program) or gtapv7.gst/gtapv7.gss (its output for GEMSIM) - that pair is used.
 include(joinpath(@__DIR__, "scripts", "gtap_axt_reader.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_model_folder.jl"))
@@ -26,9 +26,11 @@ include(joinpath(@__DIR__, "scripts", "gtap_model_folder.jl"))
 # file (scripts\gtap_tab_condenser.jl; Julia's standard library only, like the rest of the launchers).
 include(joinpath(@__DIR__, "scripts", "gtap_tab_compiler.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_tab_condenser.jl"))
-# The check of a finished run against the demand equations of the model in levels (version 1.2.0).
+# The check of a finished run against the demand equations of the model in levels.
 include(joinpath(@__DIR__, "scripts", "gtap_har_state.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_behaviour_check.jl"))
+# What a stopped or unsettled run points to, and the swap to try (run_fast.jl --diagnose, on by default).
+include(joinpath(@__DIR__, "scripts", "gtap_failure_diagnosis.jl"))
 
 """
 The version of the solver: the first line of the file VERSION beside the launchers.  CHANGELOG.md says what
@@ -133,19 +135,16 @@ files compiled by TABLO if there are any), base_cmf (standard.cmf of the model f
 one, otherwise that of the model that comes with the solver), standard (work\\prepared\\standard), runs
 (work\\runs), kept_code (work\\kept_code) and project (the package folder).
 A relative path is taken from the folder of the settings file.  Every one of them can still be given on the
-command line of a single call.  Without a settings file the database and the work folders are those of the
-machine the solver was developed on.
+command line of a single call.  Without a settings file every folder has to come from the command line: those
+that do not are `nothing` here, and `folder_or_stop` says what to do.
 """
 function installation(here::AbstractString, file=nothing)
     chosen = file === nothing ? joinpath(here, "paths.toml") : file
     if !isfile(chosen)
         file === nothing || error("no settings file at $chosen")
-        home, scratch = raw"G:\My Drive\_RAK_\analytics\CGE301\sim2\solver", raw"C:\temp\gtap12b_try"
         model = builtin_model(here)
-        return (model_dir=model, base_cmf=joinpath(model, "standard.cmf"),
-            db=joinpath(scratch, "db_12b"), standard=joinpath(scratch, "julia_12b", "standard"),
-            out=joinpath(scratch, "fast_solver_runs"), kept_code=joinpath(scratch, "kept_code"),
-            project=joinpath(home, "native_julia", "packages", "GTAPPreparedRunner"), source="built-in defaults")
+        return (model_dir=model, base_cmf=joinpath(model, "standard.cmf"), db=nothing, standard=nothing,
+            out=nothing, kept_code=nothing, project=joinpath(here, "package"), source="no settings file")
     end
     entries = TOML.parsefile(chosen)
     for (key, value) in entries
@@ -163,6 +162,14 @@ function installation(here::AbstractString, file=nothing)
         standard=optional("standard", joinpath(work, "prepared", "standard")),
         out=optional("runs", joinpath(work, "runs")), kept_code=optional("kept_code", joinpath(work, "kept_code")),
         project=optional("project", joinpath(here, "package")), source=chosen)
+end
+
+"A folder that came neither from a settings file nor from the command line: stop and say what to do."
+function folder_or_stop(folder, option)
+    folder === nothing && error("no folder for --$option: copy paths.example.toml to paths.toml beside the ",
+        "launchers and set database and work there (README, \"Set the folders\"), name another settings file ",
+        "with --paths, or give --$option for this call")
+    return folder
 end
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -31,7 +31,7 @@ Human-facing documents: [README.md](README.md) (the reference for users), the in
   databases.
 - Documented in a published technical paper (ESCAP Working Paper ESCAP/2-WP/177); every number the
   documents quote was measured. Keep it that way.
-- Version in `VERSION` (now 1.4.x); every change that is published bumps it (see [Releasing](#releasing-a-version)).
+- Version in `VERSION`; every change that is published bumps it (see [Releasing](#releasing-a-version)).
 
 ## Orientation in 60 seconds
 
@@ -94,9 +94,9 @@ prints `no result outside the yardstick (716 compared)` and exits 0. In
 −620 (EU), −183 (ROW) US$ million and `qxw` of food from SSA about +27.4 per cent. A prepared folder is
 never overwritten: delete `.work\gtap33` (or use another `work`) to prepare again.
 
-Timing on the development laptop (12 December 2026, version 1.3.0): preparation 1½ minutes (nearly all
-compiling), first run 1½ minutes (it compiles and keeps the model's generated code), the reference run
-20 seconds; any later run about 5 seconds from the command to its end.
+Timing on the development laptop: preparation 1½ minutes (nearly all
+compiling), first run a little over a minute (it compiles and keeps the model's generated code); any
+later run, the reference run included, about 10 seconds from the command to its end.
 
 ## Rules
 
@@ -130,8 +130,14 @@ compiling), first run 1½ minutes (it compiles and keeps the model's generated c
   `gauss_collocation_interval`), renew the methods compiled ahead: run the smoke test's run once with
   `--collect-statements` at `--setting accurate` and once at `--setting fast`; this appends to
   `package/src/precompile_statements.jl`.
-- Keep the documents in step with the code: README (options table, versions table), the README of the
+- Keep the documents in step with the code: README (options table), the README of the
   folder you touched, `CHANGELOG.md`, and the guide when a user-visible step changes.
+- Say each thing once, where it belongs. The README is the reference and the guide the walk-through:
+  neither carries dates, version history ("since version ...") or the story of a test. Those go in
+  `CHANGELOG.md`. A figure (a time, a size) is given in one table and referred to, not repeated in every
+  section. When you add something, rewrite the passage it belongs to instead of appending a paragraph.
+- When a failure needed a fix by hand and you found the cause, add it to `known_errors` in
+  `scripts/gtap_failure_diagnosis.jl` (message, cause, what to do), so the launcher explains it next time.
 - Write documents in the repository's style: plain British English, short declarative sentences,
   numbers with their units and where they were measured, no marketing words. GEMPACK is mentioned as a
   benchmark or as an optional route, not as something "not needed" in every section (that is said once,
@@ -182,7 +188,7 @@ Problems found in use are how this solver gets better, so make reporting them ea
 
 ## Releasing a version
 
-Every change that goes to GitHub is a version (rule of the maintainer since 1.2.0). An improvement or a
+Every change that goes to GitHub is a version. An improvement or a
 new measurement is not finished until it is in all three places, in the same version: the Markdown
 files (README and whichever of the others state the same fact), the installation guide, and the
 change log:
@@ -191,7 +197,8 @@ change log:
    earlier use as it was, first when earlier use has to change (for example prepared folders must be
    made again).
 2. `CHANGELOG.md`: a section `## X.Y.Z — D Month YYYY` with Added / Changed / Not changed, on top.
-3. `README.md`: the version line near the top and the table under "Versions".
+   Dates, machines and the story of a test belong here and nowhere else.
+3. `README.md`: the version line near the top.
 4. `CITATION.cff`: `version` and `date-released`.
 5. The installation guide `docs/index.html` shows the version in its header and footer. It is built by
    the maintainer from a source kept outside the repository; for a small text change edit

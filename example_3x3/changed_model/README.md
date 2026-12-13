@@ -99,7 +99,7 @@ gain is smaller; the EU's loss is smaller because its capital stock grows.
 
 ## How it was checked
 
-On 11 December 2026 the changed model was run as above, from a folder that held only `gtapv7.tab` and
+The changed model was run as above, from a folder that held only `gtapv7.tab` and
 `gtapv7.sti`, and compared with three other solutions of the same experiment, each closure on its own:
 
 - the same model compiled with TABLO of the free GEMPACK trial (Release 12.2.001) and run by this solver:

@@ -1,10 +1,10 @@
 # The launcher of the fast Julia GTAP solver.  Julia only: nothing else has to be installed.
 #
-#   julia run_fast.jl --name eu_tha_standard --scenario ..\scenarios\eu_tha_standard.cmf
-#   julia run_fast.jl --name eu_tha_rigid --scenario ..\scenarios\eu_tha_rigid.cmf `
-#                     --closure C:\temp\gtap12b_try\julia_12b\closure_eu_tha_rigid --setting fast
-#   julia run_fast.jl --name eu_tha gbr_ind --scenario ..\scenarios\eu_tha_standard.cmf `
-#                     ..\scenarios\gbr_ind_standard.cmf            (two scenarios, one solver process)
+#   julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
+#   julia run_fast.jl --name eu_tha_rigid --scenario scenarios\eu_tha_rigid.cmf --scope scenarios\scope_eu_tha_rigid.cmf `
+#                     --closure D:\gtap_work\prepared\closure_eu_tha_rigid --setting fast
+#   julia run_fast.jl --name eu_tha gbr_ind --scenario scenarios\eu_tha_standard.cmf scenarios\gbr_ind_standard.cmf `
+#                     --scope scenarios\scope_standard.cmf       (two scenarios, one solver process)
 #   julia run_fast.jl --help
 #
 # The launcher writes the command file of each scenario, starts the solver as a second Julia process with the
@@ -15,8 +15,7 @@
 #   accurate   4 intervals x 3 sweeps; linear solves of the first sweep to 1e-7, later sweeps to 1e-9
 #   fast       4 intervals x 2 sweeps; the first solve of the run also to 1e-7 (gaps up to 0.002 percentage point)
 #   reference  8 intervals x 6 sweeps (an interval stops sooner once its residuals are below 0.0001): the finer
-#              run that the other two are judged by; about four times the work of "accurate" (added 3 December
-#              2026, evening, for the stress test that the review of the paper asked for)
+#              run that the other two are judged by; about four times the work of "accurate"
 # Options that change the method
 #   --shock-path geometric|level    how a shock grows from nothing to its full size: at a constant rate of growth
 #                                   (the default) or on a straight line in levels, as GEMPACK moves it.  The
@@ -30,18 +29,21 @@
 #                                   `prepare.jl factor --factor-precision double`; for a machine with more memory).
 #                                   Every linear solve is tested against the matrix in double precision either
 #                                   way, so the results agree to the tolerance of the solves; what differs is the
-#                                   number of iterations and the time of each.  Added 4 December 2026 for a test on
-#                                   a machine with 128 GB; not run on the machine the solver was developed on
+#                                   number of iterations and the time of each.
 # What is needed, prepared once with prepare.jl: the assembled matrix, its pattern and the factor of the standard
 # closure (--standard) and, for a closure with swaps, its assembled folder (--closure).
 # Results: <out>\<name>\results; log: <out>\<name>\solve.log (with several scenarios: in the folder of the first).
-#
-# This file does what run_fast.py did until 3 December 2026 and passes the solver the same settings; that file is
-# kept only because the benchmark scripts of 2 and 3 December call it.
 
 using SHA
 
 include(joinpath(@__DIR__, "launcher_common.jl"))
+
+# The launcher is glue: it reads options and files, starts the solver as a second process and reads what that
+# wrote.  Compiled with full optimisation, Julia spent 9 to 13 seconds on it at every call before the first
+# line ran (measured for --version); without, about one.  The option holds for the code of this launcher and
+# of launcher_common.jl only: the modules of scripts\ that compute (the condensation of a model, the check of
+# a run against the demand equations) keep the usual optimisation, and the solver runs in its own process.
+Base.Experimental.@compiler_options compile=min optimize=0 infer=no
 
 const HERE = @__DIR__
 const PACKAGE = joinpath(HERE, "package")
@@ -63,7 +65,7 @@ const ACCELERATION = ("off", "on")
 const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "factor-precision", "standard",
     "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
     "from-files", "kept-code", "collect-statements", "dry-run", "paths", "integrated-reports", "extra-sweeps",
-    "refine-limit", "behaviour-check", "version", "help"]
+    "refine-limit", "behaviour-check", "diagnose", "version", "help"]
 
 const HELP = """
 julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
@@ -78,12 +80,16 @@ julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
   --acceleration off|on     acceleration step at the last sweep of an interval (default off)
   --extra-sweeps N          an interval whose stage residual after the sweeps of the setting is still above
                             the limit is swept again, up to N more times, until it is at or below the limit
-                            (default 3; 0: never, as before version 1.2.0).  An interval at or below the limit
-                            is not touched: such a run takes the passes and gives the results it did before
+                            (default 3; 0: never).  An interval at or below the limit is not touched
   --refine-limit NUMBER     that limit; a run that ends an interval above it "needs refinement" (default 0.005)
   --behaviour-check on|off  after the run, work out by how much the demand equations of the standard GTAP
                             model in levels fail to hold at the end of the run; written to
                             results\\behaviour_check.csv, one line printed (default on; a few seconds)
+  --diagnose on|off         when a run stops or "needs refinement": name the cells and regions of the database
+                            that strain, say what is known to cause it, and write out the swap to try and
+                            the commands that follow; printed and written to results\\diagnosis.txt.  It
+                            suggests only: no file is changed, no run started (default on; nothing is done
+                            for a run that ends well, about 3 seconds for one that does not)
   --factor-precision single|double   the factor of the standard closure to use: in single precision (default)
                             or in double precision (factor_double\\, made with prepare.jl factor
                             --factor-precision double; about 24.5 GB for GTAP 12b, for more than 64 GB of memory)
@@ -136,7 +142,12 @@ function pad(scenario_cmf, scope_cmf)
     scope_keys, scope = shock_columns(scope_cmf)
     own_keys, _ = shock_columns(scenario_cmf)
     own = Set(own_keys)
-    issubset(own, Set(scope_keys)) || error("the scenario shocks a variable outside the scope file ", scope_cmf)
+    outside = [key for key in own_keys if !(key in Set(scope_keys))]
+    isempty(outside) || error("the scenario shocks a variable outside the scope file ", scope_cmf, ": ",
+        join([string(key[1], "(", join(key[2], ","), ")") for key in outside[1:min(5, end)]], ", "),
+        length(outside) > 5 ? " and $(length(outside) - 5) more" : "",
+        ".  Add a Shock line for each to the scope file (any value) and prepare again with prepare.jl, " *
+        "into a new folder; a prepared matrix carries the shock columns of its scope only")
     missing_columns = [scope[key] for key in scope_keys if !(key in own)]
     if !isempty(missing_columns)
         text = "\n! zero shocks for the remaining shock columns of the assembly scope\n" *
@@ -236,7 +247,7 @@ function settings_of(options)
     allunique(names) || error("the names must differ")
     closure = one_path(options, "closure", nothing)
     places = installation(HERE, one_path(options, "paths", nothing))
-    out = one_path(options, "out", places.out)
+    out = folder_or_stop(one_path(options, "out", places.out), "out")
     # the model: the one that comes with the solver unless a folder is named; a folder named for this call brings
     # its own base command file if it has one
     model_dir = one_path(options, "model-dir", places.model_dir)
@@ -250,17 +261,18 @@ function settings_of(options)
         extra_sweeps=parse(Int, one(options, "extra-sweeps", "3")),
         refine_limit=parse(Float64, one(options, "refine-limit", "0.005")),
         behaviour_check=choice(options, "behaviour-check", ACCELERATION, "on"),
+        diagnose=choice(options, "diagnose", ACCELERATION, "on"),
         factor_precision=choice(options, "factor-precision", FACTOR_PRECISIONS, "single"),
-        standard=one_path(options, "standard", places.standard),
+        standard=folder_or_stop(one_path(options, "standard", places.standard), "standard"),
         closure=closure, scope=one_path(options, "scope", nothing),
-        db=one_path(options, "db", places.db),
+        db=folder_or_stop(one_path(options, "db", places.db), "db"),
         base_cmf=one_path(options, "base-cmf", base_default),
         model_dir=model_dir,
         project=one_path(options, "project", places.project),
         out=out, correction_store=one_path(options, "correction-store", nothing),
         heap_hint=one(options, "heap-hint", "18G"), guard_gb=parse(Float64, one(options, "guard-gb", "3.0")),
         from_files=haskey(options, "from-files"),
-        kept_code=one_path(options, "kept-code", places.kept_code),
+        kept_code=folder_or_stop(one_path(options, "kept-code", places.kept_code), "kept-code"),
         collect=haskey(options, "collect-statements"), dry_run=haskey(options, "dry-run"),
     )
 end
@@ -321,7 +333,7 @@ function main(arguments)
         "gmres-recycle-depth" => "3", "gmres-recycle-scope" => "global", "gmres-reuse-workspace" => "true",
         "cge301-integrate-reports" => (args.integrated_reports == "on" ? "true" : "false"),
         "write-interval-checkpoints" => "false",
-        # (version 1.2.0) more sweeps for an interval that ends above the limit
+        # more sweeps for an interval that ends above the limit
         "collocation-refinement-limit" => (args.extra_sweeps > 0 ? string(args.refine_limit) : "0.0"),
         "collocation-refinement-iterations" => string(args.extra_sweeps),
     ]
@@ -438,7 +450,7 @@ function main(arguments)
     end
 
     # The acceptance check: a run whose stage residual after the last sweep of an interval is above this limit
-    # finished, but its result is not accepted until a finer setting confirms it (README, "Check the run").
+    # finished, but its result is not accepted until a finer setting confirms it (README, "Check a run").
     threshold = args.refine_limit
     refine = String[]
     # sweeps beyond those of the setting that the intervals of each run took (collocation_convergence.csv)
@@ -505,6 +517,25 @@ function main(arguments)
         end
     end
     foreach(println, refine)
+    # a run that stopped or did not settle: what the log and the database point to, and the swap to try
+    diagnosis = nothing
+    if args.diagnose == "on" && (status != 0 || !isempty(refine) || guard.stopped)
+        try
+            report, suggestions, _ = GTAPFailureDiagnosis.diagnose(log_path, args.db, args.scenarios;
+                limit=threshold, tab=model.tab, scope=args.scope, closure=args.closure,
+                guard_stopped=guard.stopped)
+            println()
+            print(report)
+            for root in roots
+                mkpath(joinpath(root, "results"))
+                write(joinpath(root, "results", "diagnosis.txt"), report)
+            end
+            diagnosis = [JsonObject(["region" => item.region, "pattern" => item.pattern, "swap" => item.swap])
+                for item in suggestions]
+        catch problem
+            println("diagnosis: not made (", sprint(showerror, problem), ")")
+        end
+    end
     foreach(println, kept_lines)
     compiled = length(compile_lines(trace))
     record = JsonObject([
@@ -518,6 +549,7 @@ function main(arguments)
         "needs_refinement" => !isempty(refine), "extra_sweeps" => extra_taken[1],
         "behaviour_check" => behaviour[1], "solver_version" => solver_version(HERE),
     ])
+    diagnosis === nothing || push!(record, "suggested_swaps" => diagnosis)
     if length(args.names) > 1
         push!(record, "runs" => [JsonObject(["name" => name, "solve_seconds" => solve,
             "results" => joinpath(root, "results"), "extra_sweeps" => taken, "behaviour_check" => checked])

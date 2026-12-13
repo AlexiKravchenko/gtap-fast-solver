@@ -120,15 +120,14 @@
 
 <header class="hero">
   <h1>GTAP Fast Solver — from download to a full-scale simulation</h1>
-  <p class="sub">A step-by-step visual guide: download the package, install Julia, prove the installation
-  with the built-in test scenario, then run a fully disaggregated simulation on the complete
-  GTAP&nbsp;12b Data&nbsp;Base (163 regions × 65 sectors).</p>
+  <p class="sub">A step-by-step visual guide: set the package up once, then run the demo that comes with
+  it, use the standard GTAP model on your own database — the complete GTAP&nbsp;12b Data&nbsp;Base
+  (163 regions × 65 sectors) or an aggregation of it — or make a model of your own.</p>
   <div class="meta">
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (1.11 or newer)</span>
-    <span class="chip">Solver version: <b>1.4.1</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">what each version added, and when</a>)</span>
-    <span class="chip">Guide date: <b>12 December 2026</b></span>
+    <span class="chip">Solver version: <b>1.5.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -263,7 +262,7 @@ example of route&nbsp;C compares its results with the demo run of route&nbsp;A.<
 <table>
   <tr><th style="width:26%">Requirement</th><th>Set-up, the demo (route A) and the worked example of route C</th><th>Full GTAP 12b Data Base (route B, and route C on your database)</th></tr>
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
-  <tr><td>Julia</td><td colspan="2">Julia <b>1.11 or newer</b> (checked on the current release, 1.13) — installed in step 2; no other software is needed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg are not needed for any step.)</td></tr>
+  <tr><td>Julia</td><td colspan="2">Julia <b>1.11 or newer</b> — the current stable release, installed in step 2; no other software is needed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg are not needed for any step.)</td></tr>
   <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time. With <b>32 GB</b> it runs as well, about four times slower (<a href="#lowmem">B2</a>)</td></tr>
   <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 18 GB)</td></tr>
   <tr><td>Internet</td><td colspan="2">Once, in step 3, to download the pinned Julia packages</td></tr>
@@ -301,8 +300,8 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
     <div><span class="b">2</span><span>The <b>About</b> panel confirms what you are getting: the fast Julia solver for the standard
     GTAP model, with the compiled model and example scenarios included; Julia is all it needs.</span></div>
   </div>
-  <figcaption><b>Figure 2.</b> The repository's front page (screenshot of 10 December 2026). The
-  <b>Public</b> badge next to the name means no account or sign-in is needed to download.</figcaption>
+  <figcaption><b>Figure 2.</b> The repository's front page. The <b>Public</b> badge next to the
+  name means no account or sign-in is needed to download.</figcaption>
 </figure>
 
 <figure>
@@ -374,28 +373,24 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 ├─ <span class="star">run_fast.jl</span>          <span class="c">← the launcher: runs one or more scenarios</span>
 ├─ <span class="star">prepare.jl</span>           <span class="c">← one-time preparation of a database / closure</span>
 ├─ <span class="star">compare_runs.jl</span>      <span class="c">← compares two runs result by result</span>
-├─ <span class="f">launcher_common.jl</span>   <span class="c">← shared helpers of the three scripts</span>
-├─ <span class="f">paths.example.toml</span>   <span class="c">← template for the settings file (routes A and B)</span>
-├─ <span class="f">README.md</span>, <span class="f">LICENSE</span>
-├─ <span class="d">model\</span>               <span class="c">← the standard GTAP model v7, already compiled</span>
-├─ <span class="d">example_3x3\</span>         <span class="c">← the test scenario of route A: small database + 2 experiments; changed_model\ for route C</span>
-├─ <span class="d">scenarios\</span>           <span class="c">← full-database example scenarios of route B (3 FTAs × 2 closures)</span>
-├─ <span class="d">scripts\</span>             <span class="c">← the solver itself (19 Julia files)</span>
-├─ <span class="d">package\</span>             <span class="c">← the solver wrapped as a Julia package (keeps compiled code)</span>
-├─ <span class="d">packages\PardisoILP64\</span> <span class="c">← PARDISO linear-algebra wrapper</span>
-└─ <span class="d">replication\</span>         <span class="c">← the technical paper's replication tables and scripts</span></pre>
+├─ <span class="star">aggregate.jl</span>         <span class="c">← makes a smaller database from the GTAP Data Base (B1a)</span>
+├─ <span class="f">report_issue.jl</span>      <span class="c">← drafts a problem report (Troubleshooting)</span>
+├─ <span class="f">paths.example.toml</span>   <span class="c">← template for the settings file</span>
+├─ <span class="f">README.md</span>            <span class="c">← the reference: every command and option</span>
+├─ <span class="d">model\</span>               <span class="c">← the standard GTAP model v7</span>
+├─ <span class="d">example_3x3\</span>         <span class="c">← route A: small database + 2 experiments; changed_model\ for route C</span>
+├─ <span class="d">scenarios\</span>           <span class="c">← route B: full-database scenarios (3 FTAs × 2 closures)</span>
+├─ <span class="d">aggregations\</span>        <span class="c">← route B: a worked 10×10 aggregation</span>
+├─ <span class="d">scripts\</span>, <span class="d">package\</span>, <span class="d">packages\</span> <span class="c">← the solver itself</span>
+└─ <span class="d">docs\</span>, <span class="d">replication\</span>  <span class="c">← this guide; the technical paper's replication set</span></pre>
 
 <!-- ============================ STEP 2 ============================ -->
 <h2 class="step" id="step2"><span class="n">2</span>Install Julia</h2>
 <p class="steptime">⏱ about 5 minutes &nbsp;·&nbsp; one installer</p>
 
 <div class="note"><b>Any Julia from 1.11 up works — install the current stable release.</b>
-The package pins its library versions against Julia&nbsp;1.11 (the benchmark machine of the
-technical paper ran 1.11.3), and the same pinned set installs and runs on newer releases. The
-solver is checked on the current release, Julia&nbsp;1.13.4, against 1.11.3: on a full GTAP
-database (643,184 results compared, none outside the comparison yardstick) and on both test
-scenarios of step&nbsp;4. Set-up is as short as on 1.11 and run times are the same within 3 per cent;
-the times quoted in this guide were measured on 1.13.4.</div>
+The package pins the versions of its libraries, and the same set installs and runs on every release
+from 1.11 on, with the same results. The times in this guide were measured on Julia&nbsp;1.13.</div>
 
 <h3><span class="sb">2a</span>Install Julia via the official installer (juliaup)</h3>
 <p>Open <a href="https://julialang.org/install/">julialang.org/install</a>. On Windows it offers the
@@ -420,9 +415,8 @@ Microsoft&nbsp;Store (MSIX) installer and the equivalent one-line command — ei
     <div><span class="b">2</span><span><b>Manual Downloads</b> — the alternative route if the Store/winget is blocked on your
       machine (see the note at the end of this step).</span></div>
   </div>
-  <figcaption><b>Figure 4.</b> The official “Install Julia” page (screenshot of 9 December 2026).
-  It announces the <i>current stable</i> release (1.13.x at the time of writing) — that is the one
-  to install.</figcaption>
+  <figcaption><b>Figure 4.</b> The official “Install Julia” page. It announces the
+  <i>current stable</i> release — that is the one to install.</figcaption>
 </figure>
 
 <p>Open <b>PowerShell</b> (press <kbd>Win</kbd>+<kbd>X</kbd>, then choose <i>Terminal</i> or
@@ -549,7 +543,7 @@ seconds, so it proves your installation before you commit to the full database. 
   <text class="t1" x="606" y="110" text-anchor="middle">per scenario</text>
   <text class="t2" x="606" y="128" text-anchor="middle">+ scenario file with the</text>
   <text class="t2" x="606" y="143" text-anchor="middle">real shock values</text>
-  <text class="tm" x="606" y="160" text-anchor="middle">3×3: ~8 s · 12b: ~3 min</text>
+  <text class="tm" x="606" y="160" text-anchor="middle">3×3: ~10 s · 12b: ~3 min</text>
 
   <!-- results -->
   <rect class="otbx" x="764" y="20" width="188" height="86" rx="9"/>
@@ -599,19 +593,19 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 <span class="out">power throttling switched off for julia.exe 26636: true
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- <mark>"assemble_exit": 0</mark>, "assemble_seconds": 81.1, "matrix_complete": true,
- "factor_precision": "single", <mark>"factor_exit": 0</mark>, "factor_seconds": 6.7,
+ "solver_version": "1.5.0",
+ <mark>"assemble_exit": 0</mark>, "assemble_seconds": 73.3, "matrix_complete": true,
+ "factor_precision": "single", <mark>"factor_exit": 0</mark>, "factor_seconds": 5.5,
  <mark>"factor_complete": true</mark>}</span></pre></div>
 
 <div class="leg">
   <div><span class="b" style="background:#b88700">⬚</span><span>The dashed-outlined fields are the ones to check:
   <code>assemble_exit: 0</code>, <code>factor_exit: 0</code> and <code>factor_complete: true</code>
-  mean the preparation succeeded. (Output above is from an actual run on a 64&nbsp;GB laptop, 10 December
-  2026, with paths adapted to this guide's folder names; your timings will differ.)</span></div>
+  mean the preparation succeeded. Your timings will differ.</span></div>
 </div>
 
 <p>Nearly all of the ~1½ minutes is Julia compiling the solver on first use — it is kept, so you pay
-it once. On this tiny model the matrix itself has only 734 unknowns.</p>
+it once. On this tiny model the matrix itself has only 716 unknowns.</p>
 
 <h3><span class="sb">A3</span>Run the first experiment — a 10% tariff cut</h3>
 <p><code>tmsfse.cmf</code> is the textbook experiment <i>“10 per cent reduction in the power of the
@@ -621,26 +615,23 @@ import tariff on food from SSA into the EU”</i> — a single line:
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
 <span class="out"><mark>behaviour check: 150 values of the demand equations in levels, largest gap -4.3e-5 per cent (imports by source: quantity, mnfcs|row|row), 0 above 0.01</mark>
-kept code: 32 new functions, 0 further methods for code kept earlier, 22.8 s in all
-{"name": "tmsfse", "setting": "accurate", "shock_path": "geometric",
- "acceleration": "off", "factor_precision": "single", <mark>"exit": 0</mark>,
- "process_seconds": 40.8, <mark>"solve_seconds": 0.8</mark>,
+kept code: 32 new functions, 0 further methods for code kept earlier, 22.7 s in all
+{"name": "tmsfse", "setting": "accurate", ... <mark>"exit": 0</mark>,
+ "process_seconds": 37.9, <mark>"solve_seconds": 0.8</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
- "start": "package", "keep_seconds": 25.3, "model": "built-in",
- "needs_refinement": false, "extra_sweeps": 0, "solver_version": "1.2.0"}</span></pre></div>
+ ... "keep_seconds": 24.8, "model": "built-in",
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "1.5.0"}</span></pre></div>
 
 <ul>
-  <li><code>"exit": 0</code> — the run succeeded; results are in the folder named on the
-      <code>"results"</code> line.</li>
-  <li>The <b>behaviour check</b> (since version 1.2.0) is a test from outside the solver: the demand
-      equations of the model, in their exact form in levels, are evaluated at the end of the run, and
-      the largest gap is printed (per cent of a price or quantity, or percentage points of a share).
-      Gaps of 0.0001 or less are the precision of the stored data; <code>0 above 0.01</code> is what a
-      good run shows. Details: <code>results\behaviour_check.csv</code>.</li>
-  <li><code>"solver_version"</code> — the version of the solver that made the run;
-      <code>CHANGELOG.md</code> says what each version added and when.</li>
-  <li>The <b>first run compiles the model's generated code</b> (the <code>kept code … 22.8 s</code>
-      line) and keeps it. Every later run of this model skips that: about <b>8 seconds</b> from the
+  <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
+      settled; results are in the folder named on the <code>"results"</code> line.</li>
+  <li>The <b>behaviour check</b> is a test from outside the solver: the demand equations of the
+      model, in their exact form in levels, are evaluated at the end of the run, and the largest gap
+      is printed (per cent of a price or quantity, or percentage points of a share). Gaps of 0.0001
+      or less are the precision of the stored data; <code>0 above 0.01</code> is what a good run
+      shows.</li>
+  <li>The <b>first run compiles the model's generated code</b> (the <code>kept code</code> line) and
+      keeps it. Every later run of this model skips that: <b>about 10 seconds</b> from the
       command to the prompt, of which the solve itself is under a second.</li>
 </ul>
 
@@ -651,7 +642,7 @@ removed).</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name unieussa --scenario example_3x3\unieussa.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out">{"name": "unieussa", ... <mark>"exit": 0</mark>, "process_seconds": 3.9, <mark>"solve_seconds": 0.8</mark>, ...}</span></pre></div>
+<span class="out">{"name": "unieussa", ... <mark>"exit": 0</mark>, "process_seconds": 3.6, <mark>"solve_seconds": 0.8</mark>, ...}</span></pre></div>
 
 <h3><span class="sb">A5</span>Look at the results</h3>
 <pre class="tree"><span class="d">C:\gtap33_work\</span>
@@ -674,32 +665,30 @@ removed).</p>
   <tr><td><code>unieussa</code> — full EU liberalization w.r.t. SSA</td><td class="num">+31.9%</td><td class="num">+2,595 / −2,096 / −576</td></tr>
 </table>
 
-<h3><span class="sb">A6</span>Verify accuracy the official way — run the reference setting and compare</h3>
-<p>This is the same check you will later apply to full-size runs: solve the same scenario at the
-<code>reference</code> setting (twice the intervals, up to six sweeps — the finer run that the normal
-settings are judged by), then compare result by result:</p>
+<h3><span class="sb">A6</span>Check the run — the reference setting and the comparison</h3>
+<p>This is the check for every new kind of scenario or database, full-size ones included: solve the
+same scenario at the <code>reference</code> setting (twice the intervals, up to six sweeps — the finer
+run that the normal settings are judged by), then compare result by result:</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse_ref --setting reference --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
 <span class="out">{"name": "tmsfse_ref", "setting": "reference", ... <mark>"exit": 0</mark>, "solve_seconds": 1.2, ...}</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_work\runs\tmsfse_ref</span>
 <span class="out">results                             cells  outside_yardstick  largest_gap     ...
-all                                 716    <mark>0</mark>                  6.7e-5          ...
+all                                 716    <mark>0</mark>                  7.8e-5          ...
 percentage change                   573    0                  3.1e-7          ...
-EV and trade balance, USD million   20     0                  6.7e-5          ...
-welfare decomposition, USD million  87     0                  3.6e-6          ...
+EV and trade balance, USD million   20     0                  7.8e-5          ...
+welfare decomposition, USD million  87     0                  5.5e-6          ...
 <mark>no result outside the yardstick (716 compared)</mark></span></pre></div>
 
 <p><b>How to read it.</b> A result counts as <i>outside the yardstick</i> only when the two runs
 differ by more than a floor (0.01 for percentage changes, 1.0 for US$-million results) <b>and</b> by
-more than 2% of the larger value. Exit code 0 = nothing outside. Here all 716 results agree to at
-most 0.00007 US$ million — the accurate setting reproduces the finer reference run exactly within
-reporting precision.</p>
+more than 2% of the larger value. Exit code 0 = nothing outside. Here all 716 results agree to
+within 0.0001 US$ million: the accurate setting reproduces the finer reference run.</p>
 
 <div class="ok"><b>Checkpoint — installation proven.</b> If you reached “no result outside the
 yardstick (716 compared)”, every part of the system works: Julia, the packages, the PARDISO
-factorizer, the bundled model, preparation, solving and comparison. You are ready for the full
-database.</div>
+factorizer, the bundled model, preparation, solving and comparison.</div>
 
 <!-- ============================ ROUTE B ============================ -->
 <a id="step5"></a>
@@ -725,15 +714,10 @@ be put into any public or shared folder. The solver only reads it; keep it where
 users can see it.</div>
 
 <h3 id="aggregate"><span class="sb">B1a</span>Too little memory? Aggregate the database first</h3>
-<p>The full database (163 regions × 65 sectors) asks for a workstation: about 50 GB of memory for a
-solve and 25 GB of disk. Most questions do not need every region and sector. Aggregated to what the
-question needs, the model runs on an ordinary laptop, and the package makes the aggregation itself,
-in Julia, in about ten seconds:</p>
-<table>
-  <tr><th>GTAP 12b</th><th>Unknowns</th><th>Preparation</th><th>A run</th><th>Memory</th><th>Disk</th></tr>
-  <tr><td>Full: 163 regions × 65 sectors</td><td>558,424</td><td>~10 min</td><td>~3 min</td><td>~50 GB</td><td>18 GB</td></tr>
-  <tr><td>Aggregated: 10 regions × 10 sectors</td><td>5,287</td><td>~2 min (Julia compiling)</td><td>1.4 s solve, under 20 s in all</td><td>under 4 GB</td><td>20 MB</td></tr>
-</table>
+<p>The full database asks for a strong machine (B2). Most questions do not need every region and
+sector, and the package makes the aggregation itself, in about ten seconds. Aggregated to 10 regions
+× 10 sectors, GTAP&nbsp;12b has 5,287 unknowns instead of 558,424: it prepares in a minute and a
+half and a run takes about 11 seconds, in under 4&nbsp;GB of memory and 22&nbsp;MB of disk.</p>
 <p>The package carries a worked 10×10 aggregation in <code>aggregations\</code>: the mapping file
 <code>gtap_10x10.agg</code> (ten regions, ten sectors, five endowments), a scope file and two
 scenarios (a free trade agreement between Southeast Asia and Western Europe, and a stress test).
@@ -794,35 +778,23 @@ the question is about.</div>
       power throttling — without that a run can take twice as long.)</li>
 </ul>
 
-<div class="note" id="lowmem"><b>Only 32 GB of RAM?</b> The full database still runs; it is slower. Tested on
-12 December 2026 on a laptop of 2015 (Intel Core i7-6700HQ, 4 cores, 31.9 GB, Windows 10, Julia 1.11.3,
-version 1.2.1 of the solver), with the commands of this guide and no option changed:
-<table>
-  <tr><th></th><th>32 GB laptop</th><th>Benchmark machine (64 GB)</th></tr>
-  <tr><td>Preparation (once)</td><td>47 min</td><td>~10 min</td></tr>
-  <tr><td>First run (compiles the model code)</td><td>20 min</td><td>~4 min</td></tr>
-  <tr><td>Later runs</td><td>12½ min (solve 11 min)</td><td>~3 min</td></tr>
-  <tr><td>Most memory in use (commit charge)</td><td>45.7 GB, of which the solver 37 GB</td><td>~50 GB</td></tr>
-</table>
-The results are the same: all the solver's checks clean, and two runs agreed on all 558,424 results. The run
-needs more than the machine's RAM, so it fits only because Windows enlarges the pagefile (here from 5 to
-19 GB). What helps, most important first:
+<div class="note" id="lowmem"><b>Only 32 GB of RAM?</b> The full database still runs, about four times
+slower and with the same results: on a laptop with 32&nbsp;GB (Intel Core i7-6700HQ, Windows 10) the
+preparation took 47 minutes and a run 12½ minutes, with the commands of this guide and no option
+changed. The run needs more memory than the machine has, so it fits only because Windows enlarges the
+pagefile. Less than 32&nbsp;GB has not been tried. What helps, most important first:
 <ol>
   <li><b>Let the pagefile grow.</b> Leave it "System managed" (the Windows default) with at least 30 GB free
       on that drive, or set a fixed size of 32 GB or more (System → Advanced system settings → Performance →
       Advanced → Virtual memory; needs a restart). With a small fixed pagefile the memory guard stops the
       run.</li>
-  <li><b>Close everything else</b>, browsers first, and run one solve at a time: free memory fell to 4.6 GB
-      in the test, and the guard stops a run below 3 GB.</li>
-  <li><b>Keep the work folder on a local SSD</b>, and the pagefile on an SSD too.</li>
-  <li><b>Use <code>--setting fast</code></b> once a kind of scenario has passed against
-      <code>reference</code>: about a quarter less time.</li>
-  <li><b>If the guard still stops a run</b>: <code>--heap-hint 10G</code> and <code>--guard-gb 1.5</code>
-      (not needed in the test, so not tried there).</li>
-  <li><b>Aggregate when the question allows it</b> (<a href="#aggregate">B1a</a>): seconds instead of
-      minutes, on any machine.</li>
-</ol>
-Less than 32 GB has not been tried.</div>
+  <li><b>Close everything else.</b> Browsers first; run one solve at a time, and keep the work folder
+      and the pagefile on a local SSD.</li>
+  <li><b>Use the fast setting.</b> <code>--setting fast</code>, once a kind of scenario has passed
+      against <code>reference</code>, takes about a quarter less time.</li>
+  <li><b>If the guard still stops a run.</b> Add <code>--heap-hint 10G</code> and
+      <code>--guard-gb 1.5</code>, or aggregate (<a href="#aggregate">B1a</a>).</li>
+</ol></div>
 
 <h3><span class="sb">B3</span>Set the folders — <code>paths.toml</code></h3>
 <p>Copy <code>paths.example.toml</code> to <code>paths.toml</code> (same folder) and set the two
@@ -869,10 +841,10 @@ Gragg method 17–73 minutes on the same machine, depending on its setting.</p>
 now with 643,184 compared results per run; <code>julia_integrated_solution.csv</code> holds every
 variable the condensed system keeps, including <code>ev</code>, the welfare change by region.</p>
 
-<h3><span class="sb">B6</span>Verify, as for every new kind of scenario or database</h3>
-<p>Run the same scenario once at the <code>reference</code> setting (roughly four times the work of
-<code>accurate</code>) and compare — agreement shows that the default setting carries your kind of
-shock:</p>
+<h3><span class="sb">B6</span>Check the run</h3>
+<p>For every new kind of scenario or database, run the same scenario once at the
+<code>reference</code> setting (roughly four times the work of <code>accurate</code>) and compare —
+agreement shows that the default setting carries your kind of shock:</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>
@@ -882,12 +854,17 @@ all            <mark>643184</mark>    <mark>0</mark>                  ...
 <mark>no result outside the yardstick (643184 compared)</mark></span></pre></div>
 
 <p>In the published benchmark the <code>accurate</code> setting stayed inside the yardstick on every
-case up to tariff cuts of 95 per cent. When an interval's residual is still above 0.005 after the
-sweeps of the setting, the solver sweeps it again by itself (up to three more times; the launcher then
-prints <b>“extra sweeps”</b> with the number). If it ever prints <b>“needs refinement”</b> at the
-end of a run, the calculation finished but an interval's residual stayed high: do not use those
-results until a finer setting confirms them. The line <b>“behaviour check”</b> is the second thing to
-read: more than a few values above 0.01 say the same.</p>
+case, up to tariff cuts of 95 per cent. In every run, read two lines the launcher prints at the end:</p>
+<ul>
+  <li><b><code>"needs_refinement": false</code></b>. An interval that has not settled after the sweeps
+      of the setting is swept again by the solver itself (up to three more times). If the launcher
+      still prints <b>“needs refinement”</b>, the calculation finished but do not use the results
+      until a finer setting confirms them.</li>
+  <li><b>The behaviour check</b> (A3): <code>0 above 0.01</code> is what a good run shows.</li>
+</ul>
+<div class="note"><b>If a run stops.</b> The launcher prints a diagnosis: what failed, why, and what
+to do — for instance the swap that takes one region out of a mechanism it cannot follow under a very
+large shock. See <a href="#trouble">Troubleshooting</a>.</div>
 
 <h3><span class="sb">B7</span>Your own experiment — how scenario and scope files work</h3>
 
@@ -953,8 +930,7 @@ the matrix out.</figcaption>
       value), prepare it into a folder of its own with
       <code>julia prepare.jl standard --scope my_scope.cmf --out D:\gtap_work\prepared\my_scope</code>,
       and point the run at it with <code>--standard D:\gtap_work\prepared\my_scope</code>.</li>
-  <li><b>Verify once</b> against <code>--setting reference</code> as in B6 — it is the official check
-      for a new kind of scenario.</li>
+  <li><b>Check once</b> against <code>--setting reference</code> as in B6.</li>
 </ol>
 
 <h3><span class="sb">B8</span>Useful variations</h3>
@@ -982,9 +958,9 @@ julia run_fast.jl --name eu_tha_rigid ^
   <tr><td><code>--setting</code></td><td><code>accurate</code></td><td><code>fast</code> = ~25% faster, slightly looser — for batch screening once your kind of scenario has passed against <code>reference</code>; <code>reference</code> = the finer run used only to judge the other two.</td></tr>
   <tr><td><code>--shock-path</code></td><td><code>geometric</code></td><td><code>level</code> moves shocks in a straight line in levels, as GEMPACK does. Main results agree either way; path-dependent results (the welfare <i>decomposition</i>) match GEMPACK's on <code>level</code>.</td></tr>
   <tr><td><code>--heap-hint</code></td><td><code>18G</code></td><td>Lower it (e.g. <code>10G</code>) when memory is tight.</td></tr>
-  <tr><td><code>--factor-precision</code></td><td><code>single</code></td><td>Leave it: <code>double</code> was measured 7–15% <i>slower</i> for identical results.</td></tr>
 </table>
-<p><code>julia run_fast.jl --help</code> lists every option.</p>
+<p><code>julia run_fast.jl --help</code> lists every option; the README of the repository explains
+them.</p>
 
 <!-- ============================ ROUTE C ============================ -->
 <a id="step6"></a>
@@ -1100,8 +1076,8 @@ the compiled model of <code>model\</code> (558,424 results, none outside the yar
 folder with <code>tablo -sti gtapv7.sti</code> (with the free trial or any executable-image licence,
 change the line <code>wfp</code> of <code>gtapv7.sti</code> to <code>pgs</code> first). A folder that
 holds TABLO's files (<code>gtapv7.axt</code> and <code>gtapv7.axs</code>, or <code>gtapv7.gst</code> and
-<code>gtapv7.gss</code>) is run from them, as before version 1.2.0, and then they must be compiled again
-after every change. <code>model/README.md</code> has the details.</div>
+<code>gtapv7.gss</code>) is run from them, and then they must be compiled again after every change.
+<code>model/README.md</code> has the details.</div>
 
 <h3><span class="sb">C6</span>A change of your own — what the solver supports</h3>
 <ul>
@@ -1132,33 +1108,59 @@ after every change. <code>model/README.md</code> has the details.</div>
 
 <!-- ============================ TROUBLESHOOT ============================ -->
 <h2 class="plain" id="trouble">Troubleshooting</h2>
-<div class="note"><b>Something not in this table, or a result that looks wrong?</b> Please report it on
+
+<p><b>The launcher explains a failure itself.</b> After a run or a preparation that failed it prints a
+<b>diagnosis</b> — what failed, why, and what to do — and writes it to
+<code>results\diagnosis.txt</code> of the run. Read it first: it names the files, lines and regions
+concerned. It knows the cases of the first table below.</p>
+
+<div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>What a diagnosis looks like — a very large shock that one region cannot follow</div>
+<pre><span class="out">DIAGNOSIS OF THE RUN (switch off with --diagnose off)
+
+The solver stopped: GMRES failed at nonlinear pass 9.
+Cells that carried the largest stage residual after a sweep (limit 0.005):
+  VDIP(ele,lbn)  residual 1.0 (interval 1, sweep 1); base value US$ 6.819 m
+...
+What is known to cause this, and the swap to try:
+  lbn (investment): gross investment is US$ 450.0 m against depreciation of US$ 2.9 bn: net investment is negative, ...
+      <mark>Swap cgdslack("lbn") = qinv("lbn");</mark>
+
+How to use it:
+  1. Add the line above to the scenario file and to the scope file, after the closure and before the shocks ...</span></pre></div>
+
+<table>
+  <tr><th style="width:38%">The diagnosis says</th><th>What to do</th></tr>
+  <tr><td>The prepared folder does not belong to this run (“Native matrix cache … differs”)</td><td>It was prepared with another model, database or scope file, under another Julia minor version (after an update of Julia, say 1.13 → 1.14), or with another download of the package. Run <code>prepare.jl</code> again, into a new folder (A2 / B4).</td></tr>
+  <tr><td>The swaps of the scenario are not those the closure was prepared with</td><td>The <code>Swap</code> lines must be the same in the scope file and in every scenario file, and the run must name the prepared closure with <code>--closure</code> (B8). The diagnosis lists the lines that differ.</td></tr>
+  <tr><td>A region cannot follow a very large shock: the run stops (“GMRES failed”, “Non-finite …”) or ends with <b>“needs refinement”</b> and a residual near 1</td><td>The diagnosis names the region and writes out the swap that holds its real investment (<code>Swap cgdslack("r") = qinv("r");</code>) or its real saving (<code>Swap dpsave("r") = qsave("r");</code>) at the base level. Add the line to the scope file and to each scenario file, prepare the closure and run with <code>--closure</code> (B8). The region's own results then rest on that assumption, which is yours to accept.</td></tr>
+  <tr><td>The run was stopped by the memory guard (free memory below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>. A scenario that shocks several thousand cells needs more memory: shock fewer. On a 32 GB machine see <a href="#lowmem">B2</a>.</td></tr>
+  <tr><td>A variable of a <code>Swap</code> or <code>Shock</code> line is not one the model keeps; or the swaps make no closure the model can solve</td><td>Use the variables of the standard closure and of the example scope files; add swaps one at a time to find the one that breaks the closure.</td></tr>
+  <tr><td>The changed model cannot be compiled as it stands</td><td>A new statement stands after the comment <code>END OF GTAP model equations</code>, or a coefficient gets its values after the equations that use it: move it up (C2, C6).</td></tr>
+  <tr><td>An error the diagnosis does not know</td><td>Please report it (below).</td></tr>
+</table>
+
+<p>Not every problem is an error of a run:</p>
+<table>
+  <tr><th style="width:38%">Symptom</th><th>Fix</th></tr>
+  <tr><td><code>julia</code> is not recognized</td><td>Open a <b>new</b> PowerShell window (PATH is read at start). If it persists, re-run the installer of step 2a, or check <code>juliaup status</code>.</td></tr>
+  <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
+  <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of B1.</td></tr>
+  <tr><td>“the scenario shocks a variable outside the scope file”</td><td>The message names the elements. Add a <code>Shock</code> line for each to the scope file and prepare again, into a new folder (B7).</td></tr>
+  <tr><td>Launcher prints <b>“needs refinement”</b> with a small residual (0.01, not 1)</td><td>The run finished, but an interval's residual stayed above 0.005 even after the extra sweeps. Do not use the results; rerun at <code>--setting reference</code> and compare (B6).</td></tr>
+  <tr><td>The first run after a preparation takes a minute longer</td><td>Normal: it compiles the model's generated code once and keeps it (A3). Also normal: a one-time rebuild of the package (~2 min) after an update of the solver.</td></tr>
+  <tr><td>Everything is twice as slow as the times quoted here, or stalls reading files</td><td>Laptop on battery or in a power-saver mode: plug in. Or the package, database or work folder is in a cloud-synced directory: move it to a local disk.</td></tr>
+  <tr><td>“the model in … cannot be condensed: equation …”</td><td>The solver names the equation or the substitution and what is wrong with it: an equation must be linear in the variables, without a constant, and use only names the model file declares (C2, C6).</td></tr>
+  <tr><td>A variable or equation “ranges over the set …, whose elements the solver cannot work out”</td><td>Your change brings in a set read from a file or worked out from other sets. List the set's elements in the model file, or express the change over the existing sets (C6).</td></tr>
+  <tr><td>With files compiled by TABLO in the model folder: “… were not compiled from the gtapv7.tab beside them”, or “… holds both gtapv7.axt/gtapv7.axs and gtapv7.gst/gtapv7.gss”</td><td>Compile again after a change of the model file, and keep only the pair of your last compilation; or delete TABLO's files and let the solver condense the model.</td></tr>
+</table>
+
+<div class="note"><b>Something else, or a result that looks wrong?</b> Please report it on
 <a href="https://github.com/AlexiKravchenko/gtap-fast-solver/issues">GitHub issues</a>. From the package
 folder, <code>report_issue.jl</code> drafts the report with every detail needed — versions, machine,
 command, error, settings, the end of the logs — and prints a link that opens the issue filled in. Nothing
 is sent until you submit it, and no data of the database goes into it:
 <pre>julia run_fast.jl --name mine ... 2&gt;&amp;1 | Tee-Object error.txt
 julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file error.txt --run D:\gtap_work\runs\mine</pre></div>
-<table>
-  <tr><th style="width:38%">Symptom</th><th>Fix</th></tr>
-  <tr><td><code>julia</code> is not recognized</td><td>Open a <b>new</b> PowerShell window (PATH is read at start). If it persists, re-run the installer of step 2a, or check <code>juliaup status</code>.</td></tr>
-  <tr><td>“Native matrix cache identity differs from the compiled model inputs or code”</td><td>The folders were prepared under another Julia minor version (for instance before a Julia update). Run <code>prepare.jl</code> again (steps A2 / B4).</td></tr>
-  <tr><td>Setup or run fails loading the PARDISO wrapper / MKL</td><td><code>julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"</code> once, then retry.</td></tr>
-  <tr><td>Launcher cannot find <code>basedata.har</code></td><td>Check the <code>database</code> entry in your paths file: single quotes, full path, folder holds all three files of B1.</td></tr>
-  <tr><td>Run stops with the memory guard (free commit below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>. On a 32 GB machine see <a href="#lowmem">B2</a>: the pagefile must be able to grow.</td></tr>
-  <tr><td>Launcher prints <b>“needs refinement”</b> at the end</td><td>The run finished, but an interval's residual stayed above 0.005 even after the extra sweeps. Do not use the results; rerun at <code>--setting reference</code> and compare.</td></tr>
-  <tr><td>A linear solve fails twice (120 iterations)</td><td>The shock is far beyond anything tested (the stress test covered tariff cuts to −95%). Split the shock or reconsider the scenario.</td></tr>
-  <tr><td>First run after preparation is a minute slower than promised</td><td>Normal: it compiles the model's generated code once and keeps it (step A3). Also normal: a one-time package rebuild (~2 min) after any change to <code>scripts\</code>.</td></tr>
-  <tr><td>Everything is twice as slow as the times quoted here</td><td>Laptop on battery or the process throttled: plug in; the launcher opts itself out of Windows throttling, but OEM power-saver modes can still cap the CPU. Also check nothing else occupies the machine.</td></tr>
-  <tr><td>Runs stall reading files</td><td>The package, database or work folder is in a cloud-synced directory — move it to a local disk.</td></tr>
-  <tr><td>“the model in … cannot be condensed: equation …”</td><td>The solver names the equation or the substitution and what is wrong with it: an equation must be linear in the variables, without a constant, and use only names the model file declares (C2, C6).</td></tr>
-  <tr><td>“model condensed again …”, then the run stops (<code>solve.log</code>: “Native matrix cache identity differs …”)</td><td>The model file or the condensation file changed after the preparation: run <code>prepare.jl</code> again for the changed model (C3).</td></tr>
-  <tr><td>Only with files compiled by TABLO in the model folder: “… were not compiled from the gtapv7.tab beside them (first difference at line …)”</td><td>The model file changed after TABLO compiled it: compile again, or delete TABLO's files and let the solver condense the model.</td></tr>
-  <tr><td>“… holds both gtapv7.axt/gtapv7.axs and gtapv7.gst/gtapv7.gss”</td><td>Keep the pair of your last compilation and delete the other two files.</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: “Unknown compiled TAB array … Put new statements before that comment”</td><td>Your change stands after the comment <code>END OF GTAP model equations</code>: move it above that comment (C2).</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code>: a coefficient “gets its values only from a formula after the last equation”</td><td>Move the <code>Formula</code> (or <code>Read</code>) of that coefficient in front of the equations that use it.</td></tr>
-  <tr><td>Preparation ends with <code>"assemble_exit": 1</code>; <code>assemble.log</code> says a variable or equation “ranges over the set …, whose elements the solver cannot work out”</td><td>Your change brings in a set read from a file or worked out from other sets. List the set's elements in the model file, or express the change over the existing sets (C6).</td></tr>
-</table>
 
 <!-- ============================ CHEAT SHEET ============================ -->
 <h2 class="plain" id="cheat">One-page command cheat-sheet</h2>
@@ -1203,29 +1205,23 @@ accuracy on the full GTAP 12b Data Base</i> (Trade, Investment and Innovation Wo
 ESCAP/2-WP/177). United Nations Economic and Social Commission for Asia and the Pacific.
 <a href="https://hdl.handle.net/20.500.12870/11090">https://hdl.handle.net/20.500.12870/11090</a></div>
 
-<p>The repository's <b>Cite this repository</b> button on GitHub gives the paper in APA and BibTeX
-ready to copy; its converter leaves out the series number, so the reference above is the complete
-one. Please cite the GTAP model and Data Base as well, as the Center for Global Trade Analysis
-asks (the model's reference is in <code>model/README.md</code>).</p>
+<p>The README of the repository has the reference in BibTeX. Please cite the GTAP model and Data
+Base as well, as the Center for Global Trade Analysis asks (the model's reference is in
+<code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>Sources.</b> The repository's <code>README.md</code> and <code>example_3x3/README.md</code>
-  (github.com/AlexiKravchenko/gtap-fast-solver); the accompanying technical paper, ESCAP Working
-  Paper ESCAP/2-WP/177 (method, controlled benchmark, stress test and accuracy checks in full;
-  <a href="#cite">How to cite</a>). Timings quoted are measured values from the
-  benchmark machine — a Windows 11 laptop, Intel Core Ultra 9 185H, 64 GB RAM; the installation was
-  also verified end to end on a second machine (128 GB). The full database was also prepared and run on a 32 GB laptop (Intel Core i7-6700HQ, Windows 10; 12 December 2026, <a href="#lowmem">B2</a>). Terminal transcripts in steps A2–A6 are
-  from an actual verification run of 9 December 2026 (paths adapted to this guide's folder names).
-  Route C was followed as written on 11 December 2026, in a fresh copy of the package, with a model
-  folder that held only the two text files; its results were checked against an independent solution
-  of the same model. Step B1a was followed as written on 12 December 2026, in a fresh copy of the
-  package. This guide describes version 1.4.1 of the solver. For AI coding agents working on the package,
-  <code>AGENTS.md</code> and <code>docs/agents/</code> in the repository are the starting point.</p>
+  <p><b>About this guide.</b> It describes version 1.5.0 of the solver. Every route was followed as
+  written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
+  paths adapted to the folder names used here. The times are measured values from the benchmark
+  machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark
+  and the accuracy checks are documented in the technical paper (<a href="#cite">How to cite</a>); the
+  README of the repository is the reference for every command and option, and its
+  <code>CHANGELOG.md</code> says what each version added. AI coding agents working on the package
+  start from <code>AGENTS.md</code>.</p>
   <p><b>Licence and data.</b> The package's code is MIT-licensed. The model files in
   <code>model/</code> are GTAP's (published by the Center for Global Trade Analysis as a public
   download); the 3×3 database is the teaching aggregation shipped publicly with RunGTAP; the GTAP
   Data Base itself is licensed separately and is not included.</p>
-  <p>Guide prepared 9 December 2026; the changed model (now route C) added 11 December 2026; arranged as a set-up and three routes the same day; aggregation (B1a) added 12 December 2026.</p>
 </footer>
 
 </div>

@@ -97,7 +97,7 @@ tablo -sti gtapv7.sti
 The solver reads either pair. For the standard model the two pairs give it the same model: the files of
 this folder (TABLO of Release 12.1.004) and the pair `pgs` of TABLO 12.2.001 hold the same 39 sets,
 594 coefficients, 268 variables, 218 equations, 618 formulas, 375 blocks of the condensed matrix,
-72 backsolves and 495 constant factors (11 December 2026). With TABLO's files, compile again after every
+72 backsolves and 495 constant factors. With TABLO's files, compile again after every
 change of `gtapv7.tab` or `gtapv7.sti`. One caution on this route: the solver takes the formulas of TABLO's
 table file from number 310 on as those TABLO generated, which is right when the model file has the 309
 formulas of the standard model or more; a model file with fewer formulas should be run without TABLO's files.
@@ -150,7 +150,7 @@ The preparation then checks the model itself (the message is in `assemble.log` o
 
 What has been tried and what has not:
 
-- Tried (11 December 2026, version 1.2.0): the condensation by the solver. Standard model and the worked
+- Tried: the condensation by the solver. Standard model and the worked
   example from their text alone, on the 3×3 example: the results of the route through TABLO's files (716 and
   719 results, none outside the yardstick), the same matrix, and for the worked example agreement with
   GEMSIM 12.2 on all 719 results under each closure. On the full GTAP 12b Data Base: the same matrix, the same
@@ -160,22 +160,19 @@ What has been tried and what has not:
   substitutions through equations whose own coefficient is not a number; all give the standard results (the
   first and the last with the factor in double precision: their single-precision factor fails the solver's
   own check solve).
-- Tried (11 December 2026): a changed model compiled with TABLO, the worked example of `..\example_3x3\changed_model` (a parameter
+- Tried: a changed model compiled with TABLO, the worked example of `..\example_3x3\changed_model` (a parameter
   set by a formula, a new variable and a new equation, switched on by a swap), compiled with TABLO of the free
   trial of GEMPACK 12.2.001 into the pair for GEMSIM. On the 3×3 example the solver and GEMSIM 12.2 (Gragg,
   80/120/160 steps) agree on all 719 results under each of the two closures (largest gaps 0.00002 percentage
   points and US$ 0.005 million), and under the standard closure the changed model gives the results of the
   standard model.
-- Tried (11 December 2026): each check of the previous section, with a model file changed but not compiled
+- Tried: each check of the previous section, with a model file changed but not compiled
   again, a folder with both pairs, a folder without compiled files, a new set worked out from other sets, an
   equation added at the end of the model file, and a formula put after the last equation.
-- Tried (3 December 2026): a copy of this folder named with `--model-dir` gives the same command files as the
+- Tried: a copy of this folder named with `--model-dir` gives the same command files as the
   model that comes with the solver.
 - Not tried: the closure of the worked example with its swap on the full GTAP Data Base, and changes that
   bring in constructs of the TABLO language that the standard model does not use.
-- `read_compiled.jl` in the `code` folder of `2026_12_03_003_preloaded_gtap_model` (in the author's records)
-  reads two model folders with the solver's own readers and compares them item by item, in a few seconds; it
-  gave the counts quoted under "With files compiled by TABLO".
 
 ## Why the model files are here
 

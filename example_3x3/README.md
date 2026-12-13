@@ -39,10 +39,10 @@ julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope exampl
 julia run_fast.jl --name unieussa --scenario example_3x3\unieussa.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml
 ```
 
-On this model the matrix has 734 unknowns, so everything is quick: the preparation takes about a minute
+On this model the matrix has 716 unknowns, so everything is quick: the preparation takes about a minute
 and a half (nearly all of it Julia compiling the solver on first use, once), the first run compiles
 the model's generated code and keeps it (a little over a minute in all), and after that a run is
-about eight seconds from the command to its end, under one of them the solve.
+about ten seconds from the command to its end, under one of them the solve.
 
 What the runs give (1995 data — textbook answers, not current analysis):
 
@@ -61,4 +61,4 @@ julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_work\runs\tmsfse_ref
 
 Checked with the repository as it stands: both runs end with exit code 0, and the `tmsfse` run at
 the accurate setting agrees with the reference setting in all 716 results (largest gap
-0.00007 US$ million, in a trade balance).
+under 0.0001 US$ million, in a trade balance).

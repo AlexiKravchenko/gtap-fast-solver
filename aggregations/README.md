@@ -5,8 +5,8 @@
 The full GTAP Data Base — about 160 regions and 65 sectors — makes a model of more than half a
 million unknowns. The solver handles it in about three minutes a scenario, but only on a
 strong machine: a solve takes about 50 GB of memory, and the prepared closure 18 GB of disk. (On a
-laptop with 32 GB it runs too, in about twelve minutes a scenario after a preparation of 47 minutes:
-"The full database on 32 GB" in the main README.)
+laptop with 32 GB it runs too, about four times slower: "The full database on 32 GB" in the main
+README.)
 
 Most questions do not need every region and every sector. A trade agreement between two partners
 needs the partners, their main competitors and the rest of the world; a question about one
@@ -16,7 +16,7 @@ model is small enough for an ordinary laptop, and it prepares and solves in seco
 | GTAP 12b | Unknowns | Preparation | A run, accurate setting | Memory of a run | Prepared on disk |
 |---|---:|---:|---:|---:|---:|
 | Full: 163 regions × 65 sectors × 8 endowments | 558,424 | about 10 minutes | about 3 minutes | about 50 GB | 18 GB |
-| This folder's 10 regions × 10 sectors × 5 endowments | 5,287 | about 2 minutes | 1.4 s to solve, under 20 s from the command to its end | under 4 GB | 20 MB |
+| This folder's 10 regions × 10 sectors × 5 endowments | 5,287 | 1.5 minutes | 1 s to solve, 11 s from the command to its end | under 4 GB | 20 MB |
 
 (Measured on the benchmark machine, a laptop with an Intel Core Ultra 9 185H and 64 GB, with
 Julia 1.13.4. The preparation of the small aggregation is nearly all Julia compiling the solver on
@@ -75,7 +75,7 @@ database = 'C:\gtap\gtap12b_10x10'
 work     = 'C:\gtap_work_10x10'
 ```
 
-**3. Prepare it once** (about two minutes, nearly all of it Julia compiling on first use):
+**3. Prepare it once** (a minute and a half, nearly all of it Julia compiling on first use):
 
 ```powershell
 julia prepare.jl standard --scope aggregations\scope_10x10.cmf --paths paths_10x10.toml
@@ -89,7 +89,7 @@ julia run_fast.jl --name stress_m60 --scenario aggregations\stress_grains_m60.cm
 ```
 
 The first run also compiles the model's generated code and keeps it (about a minute in all); later
-runs take about 15 seconds from the command to the end, of which the solve is one. Results are in
+runs take about 11 seconds from the command to the end, of which the solve is one. Results are in
 `C:\gtap_work_10x10\runs\<name>\results`, as for any run (main README, "Run a scenario"). What the
 free trade agreement gives (GTAP 12b, 2023 data, aggregated to 10 × 10):
 
@@ -101,8 +101,8 @@ free trade agreement gives (GTAP 12b, 2023 data, aggregated to 10 × 10):
 Southeast Asia's exports of livestock and meat products rise by 30 per cent (`qxw`), of textiles and
 clothing by 3.7 and of processed food by 1.6.
 
-**5. Check a new kind of scenario against the reference setting** (main README, "Compare two
-runs"):
+**5. Check a new kind of scenario against the reference setting** (main README, "Check a
+run"):
 
 ```powershell
 julia run_fast.jl --name fta_sea_weu_ref --setting reference --scenario aggregations\fta_sea_weu.cmf --scope aggregations\scope_10x10.cmf --paths paths_10x10.toml

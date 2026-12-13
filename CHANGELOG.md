@@ -9,6 +9,61 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.5.0 — 13 December 2026
+
+Added (the solver's numerical code is that of 1.4.0; prepared folders stay valid; a run that ends well
+is as before, in time and in results)
+- **A failed run is explained** (`run_fast.jl --diagnose on|off`, default `on`; new file
+  `scripts/gtap_failure_diagnosis.jl`). After a run that stopped or ended with `needs refinement` the
+  launcher reads the log and the database and writes what failed, why, and what to do: printed, written
+  to `results\diagnosis.txt`, and in the closing JSON line as `suggested_swaps`. It changes no file,
+  starts no run, and takes about 3 seconds.
+  - *A region that cannot follow a very large shock*: the cells that carried the largest residual in
+    the intervals that did not settle, their regions with four figures of the base data, and the swap
+    to try as it has to stand in the scenario and scope files. Two patterns: gross investment below
+    depreciation (`Swap cgdslack("r") = qinv("r");`), and saving negative and above 25 per cent of
+    consumption (`Swap dpsave("r") = qsave("r");`). A stop on a value that is not finite names no
+    cell: up to three candidate regions are then given, most likely first.
+  - *Errors of set-up*: a prepared folder that does not belong to the model, database, scope file,
+    Julia version or copy of the solver (two copies of one version can differ in the line ends of
+    their code files, as a ZIP download and a git clone do: met in the tests of this version); Swap lines that differ between scenario and scope file (they are named), or swaps
+    without `--closure`; a variable the condensed model does not keep; swaps that make no closure the
+    model can solve; a factor that fails its check; a changed model with statements in the wrong
+    place; the memory guard. `prepare.jl` prints the same after a preparation that failed. An error
+    the diagnosis does not know is said to be unknown, with a pointer to `report_issue.jl`.
+- `the scenario shocks a variable outside the scope file` names the elements and says what to do.
+
+Changed
+- **The launchers start in about a second.** Julia compiled the whole of `run_fast.jl` and
+  `prepare.jl` with full optimisation before their first line ran: 2.4 s in version 1.0.0, 9.5 s since
+  the behaviour check and the condensation came in with 1.2.0 (measured for `--version`). The
+  launchers' own code, which only reads options and files and starts the solver's process, is now
+  compiled without optimisation; the modules that compute and the solver itself are as before.
+  `--version` answers in 1.4 s; a later run of the 3×3 example takes 10 s from the command to its end
+  (17 s before), of the 10×10 aggregation 11 s; on a full-database scenario of 2,817 shocks the
+  launcher's part falls from 12.9 to 3.7 s, with the same command files. The documents had kept
+  quoting the 8 seconds of version 1.0.0; their times are measured again.
+- **Without a settings file the launchers say what to set.** They used to fall back on the folders
+  of the machine the solver was developed on, and then stopped on a file missing there. Now a folder
+  that comes neither from `paths.toml` nor from the command line stops the call with the option to
+  give and where to set it.
+- README and the installation guide rewritten after a review. Each thing is said once: one table of
+  sizes and times, one section on checking a run, troubleshooting that starts from the diagnosis.
+  Dates, version history and accounts of tests are left to this change log; the README no longer has
+  a table of versions. `model/README.md`, the worked example, the guides for coding agents and the
+  comments at the head of the launchers follow.
+
+How it was found and checked
+- The United States tariffs of April 2025 (up to 145 per cent on China) on GTAP 12b as shipped: the
+  run stops on Lebanon (investment) and, with that fixed, on Kyrgyzstan (saving). With both swaps it
+  solves in 228 s and agrees with the `reference` setting in all 643,184 results. GEMPACK (Gragg 2-4-6
+  and 8-16-24 in one piece) failed on the same data with and without the swaps, and solved it in four
+  and in eight subintervals (2 h 22 min, 4 h 40 min). Run on those scenarios, the diagnosis gives the
+  two swaps.
+- The errors of set-up were collected from the logs of earlier studies. Each is tested with its
+  message; a swap without `--closure`, a shock outside the scope and a forced `needs refinement` as
+  real failures on the 3×3 example.
+
 ## 1.4.1 — 12 December 2026
 
 Documents only (the solver is that of 1.4.0; prepared folders stay valid)
