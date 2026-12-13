@@ -234,9 +234,27 @@ function prepare_deflation_space!(
     return (c_basis=c_basis, u_tilde=u_tilde, rank=rank), requested, true
 end
 
+# (by rows) A factor made of the matrix handed over by rows (iparm(12) = 0) is applied by PARDISO's parallel
+# solve.  For one right-hand side that solve works through the factor on all threads (iparm(25) = 2: 0.36 s for
+# GTAP 12b against 0.71 to 0.85 s for the transposed solve of the other form).  For several right-hand sides in
+# one call PARDISO gives each of them a thread of its own, and every thread reads the whole factor: three then
+# take 1.3 s, more than three single solves one after another (1.1 s).  So a block of up to
+# SEQUENTIAL_BLOCK_LIMIT is applied one right-hand side at a time; larger blocks (the columns of a closure's
+# correction, 20 at a time) stay one call, which costs less per right-hand side from about six on.
+const SEQUENTIAL_BLOCK_LIMIT = 3
+factor_by_rows(factor) = Int(factor.solver.iparm[12]) == 0
+
+# Sets PARDISO's switch for the solve step: 2 = the parallel solve for one right-hand side, 0 = PARDISO's default
+# (for a block: one thread for each right-hand side).  Nothing is changed for a factor of the other form.
+function set_solve_mode!(factor, single)
+    factor_by_rows(factor) && Pardiso.set_iparm!(factor.solver, 25, single ? 2 : 0)
+    return nothing
+end
+
 function factor_solve!(output, factor, rhs; refinement_steps=1, workspace=nothing, block=false)
     Pardiso.set_phase!(factor.solver, Pardiso.SOLVE_ITERATIVE_REFINE)
     Pardiso.set_iparm!(factor.solver, 8, refinement_steps)
+    set_solve_mode!(factor, !(rhs isa AbstractMatrix && block))
     FactorType = eltype(factor.pardiso_matrix)
     if FactorType === Float64 && eltype(output) === Float64 && eltype(rhs) === Float64
         Pardiso.pardiso(factor.solver, output, factor.pardiso_matrix, rhs)
@@ -450,13 +468,17 @@ function run_lockstep_block!(solver::LockstepPardiso)
         for (column, request) in enumerate(requests)
             copyto!(@view(solver.rhs_buffer[:, column]), request.rhs)
         end
-        seconds = if count == 1
-            @elapsed Pardiso.pardiso(
-                solver.factor.solver,
-                @view(solver.solution_buffer[:, 1]),
-                solver.factor.pardiso_matrix,
-                @view(solver.rhs_buffer[:, 1]),
-            )
+        one_at_a_time = count == 1 || (factor_by_rows(solver.factor) && count <= SEQUENTIAL_BLOCK_LIMIT)
+        set_solve_mode!(solver.factor, one_at_a_time)
+        seconds = if one_at_a_time
+            @elapsed for column in 1:count
+                Pardiso.pardiso(
+                    solver.factor.solver,
+                    @view(solver.solution_buffer[:, column]),
+                    solver.factor.pardiso_matrix,
+                    @view(solver.rhs_buffer[:, column]),
+                )
+            end
         else
             @elapsed Pardiso.pardiso(
                 solver.factor.solver,

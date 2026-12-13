@@ -1489,12 +1489,18 @@ function restore_factor_checkpoint(
     pardiso.pardisoinit(solver)
     solver.iparm .= metadata.iparm
     pardiso.set_iparm!(solver, 8, 2)
-    source_matrix = pardiso.get_matrix(solver, system.matrix, :N)
-    IndexType = eltype(source_matrix.colptr)
-    matrix = eltype(source_matrix) === FactorType ? source_matrix : convert(
-        SparseMatrixCSC{FactorType,IndexType},
-        source_matrix,
+    # (by rows) A factor made of the matrix handed over by rows carries iparm(12) = 0: PARDISO is then given the
+    # arrays of the transpose, which it reads as the rows of the matrix (see factorize_condensed).
+    source_matrix = pardiso.get_matrix(
+        solver,
+        Int(metadata.iparm[12]) == 0 ? sparse(transpose(system.matrix)) : system.matrix,
+        :N,
     )
+    # (index type) The matrix handed to PARDISO keeps its indices in the integer type of the library.  The wrapper
+    # converts any other index type on every call: for GTAP 12b that copied 52 million row indices (0.4 GB) at each
+    # application of the factor, a tenth of a second and as much garbage every time.
+    IndexType = pardiso.MklInt
+    matrix = convert(SparseMatrixCSC{FactorType,IndexType}, source_matrix)
     restore_seconds = @elapsed pardiso_checkpoint_call(
         :pardiso_handle_restore_64,
         solver,
@@ -1526,7 +1532,13 @@ function factorize_condensed(
     ooc_max_core_mb=12000,
     factor_precision=Float64,
     progress_callback=(stage, seconds, note) -> nothing,
+    by_rows=false,
 )
+    # (by rows) The solver keeps the matrix by columns and PARDISO reads rows.  Handed the column arrays as they
+    # are, PARDISO factorizes the transpose and every application is its transposed solve (iparm(12) = 2), which
+    # runs on one core whatever the threads.  With by_rows the arrays of the transpose are handed over, PARDISO
+    # factorizes the matrix itself and applies the factor with its parallel solve (iparm(12) = 0).  The form is
+    # stored with the factor (iparm of the checkpoint) and read back by restore_factor_checkpoint.
     pardiso = ensure_pardiso_loaded()
     threads >= 1 || error("PARDISO thread count must be positive")
     ooc_mode in (0, 1, 2) || error("PARDISO OOC mode must be 0, 1, or 2")
@@ -1544,23 +1556,14 @@ function factorize_condensed(
     pardiso.set_matrixtype!(solver, pardiso.REAL_NONSYM)
     pardiso.pardisoinit(solver)
     pardiso.fix_iparm!(solver, :N)
+    by_rows && pardiso.set_iparm!(solver, 12, 0)
     pardiso.set_iparm!(solver, 2, ordering)
     pardiso.set_iparm!(solver, 10, pivot_perturbation_exp)
     pardiso.set_iparm!(solver, 60, ooc_mode)
     factor_precision === Float32 && pardiso.set_iparm!(solver, 28, 1)
-    source_matrix = pardiso.get_matrix(solver, system.matrix, :N)
-    IndexType = eltype(source_matrix.colptr)
-    matrix = if factor_precision === Float64
-        eltype(source_matrix) === Float64 ? source_matrix : convert(
-            SparseMatrixCSC{Float64,IndexType},
-            source_matrix,
-        )
-    else
-        eltype(source_matrix) === Float32 ? source_matrix : convert(
-            SparseMatrixCSC{Float32,IndexType},
-            source_matrix,
-        )
-    end
+    source_matrix = pardiso.get_matrix(solver, by_rows ? sparse(transpose(system.matrix)) : system.matrix, :N)
+    IndexType = pardiso.MklInt          # (index type) see restore_factor_checkpoint
+    matrix = convert(SparseMatrixCSC{factor_precision,IndexType}, source_matrix)
     scratch = zeros(factor_precision, size(matrix, 1))
     pardiso.set_phase!(solver, pardiso.ANALYSIS)
     analysis_seconds = @elapsed pardiso.pardiso(solver, matrix, scratch)

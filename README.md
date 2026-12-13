@@ -2,9 +2,9 @@
 
 A fast solver, written in Julia, for the standard GTAP model (version 7) on full-size databases.
 
-On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **about three
-minutes**, after a one-time preparation of about ten. GEMPACK with Gragg's method takes 17 to 73
-minutes for the same cases on the same machine, depending on its setting. All 643,184 results
+On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **two to two and a
+half minutes**, after a one-time preparation of about ten. GEMPACK with Gragg's method takes 17 to
+73 minutes for the same cases on the same machine, depending on its setting. All 643,184 results
 compared per case agree with a finer reference solution, within the yardstick defined under
 [Check a run](#check-a-run).
 
@@ -20,7 +20,7 @@ benchmark and the accuracy checks are documented in
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 1.5.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 1.6.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ benchmark and the accuracy checks are documented in
 
 | Database | Unknowns | Memory of a run | Disk, work folder | Preparation, once | A run |
 |---|---:|---:|---:|---:|---:|
-| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 3 minutes |
+| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 2.5 minutes |
 | GTAP 12b aggregated to 10 × 10 | 5,287 | under 4 GB | 22 MB | 1.5 minutes | 11 seconds |
 | The 3 × 3 example | 716 | under 4 GB | 3 MB | 1.5 minutes | 10 seconds |
 
@@ -116,6 +116,22 @@ julia prepare.jl closure --scope scenarios\scope_eu_tha_rigid.cmf --out D:\gtap_
 A prepared folder belongs to its database, model, scope file, Julia minor version and copy of the
 solver: after an update of Julia (say 1.13 to 1.14), or with another download of the solver, prepare
 again. Nothing prepared is ever overwritten.
+
+The factor can be made of the matrix by rows or by columns. By rows it is applied on all threads;
+which of the two is the better preconditioner depends on the database. The preparation makes it by
+rows and, if PARDISO had to perturb a pivot, tries the other form and keeps the better one
+(`--factor-form rows` or `columns` decides it by hand). For GTAP 12b the factor by rows is kept.
+
+**A folder prepared with a version before 1.6.0** still works, at the speed of before: its factor is
+by columns. One command tries a factor by rows and keeps it if it is the better one, as it is for
+GTAP 12b, where runs are then about a quarter shorter (8 minutes, once, and 15.6 GB of disk):
+
+```powershell
+julia prepare.jl factor --scope scenarios\scope_standard.cmf
+```
+
+It is written beside the old one, in `factor_rows\`, and runs take it from then on; the folder
+`factor\` can then be deleted.
 
 ## Run a scenario
 
@@ -205,7 +221,8 @@ on seven cases and a stress test with tariff cuts of up to 95 per cent.
 
 `julia run_fast.jl --help` lists every option, among them three kept for measurement and for
 replicating the paper: `--factor-precision double` (a factor in double precision, made with
-`prepare.jl factor`: the same results, 7 to 15 per cent slower), `--integrated-reports on` (two more
+`prepare.jl factor`: the same results, 7 to 15 per cent slower), `--factor-form columns` (the factor
+of the form made before version 1.6.0, where a folder has both), `--integrated-reports on` (two more
 reports integrated along the path, for a database with a region named `usa`; the paper's benchmark
 runs were made with it) and `--acceleration on` (an acceleration step that was measured to gain
 nothing).
@@ -249,6 +266,9 @@ times slower, with the same results:
 | Preparation, once | 47 minutes | about 10 minutes |
 | First run (it also compiles the model's code) | 20 minutes | about 4 minutes |
 | Later runs | 12.5 minutes | about 3 minutes |
+
+These figures were taken with the factor in its earlier form (`prepare.jl --factor-form columns`).
+The present form is 0.9 GB larger in memory and has not been tried on this laptop.
 
 The run needs more memory than the machine has (45.7 GB were in use at the peak), so it fits only
 because Windows enlarges the pagefile. Less than 32 GB has not been tried. What helps, most

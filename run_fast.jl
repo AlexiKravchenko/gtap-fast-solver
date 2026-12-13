@@ -40,10 +40,16 @@ include(joinpath(@__DIR__, "launcher_common.jl"))
 
 # The launcher is glue: it reads options and files, starts the solver as a second process and reads what that
 # wrote.  Compiled with full optimisation, Julia spent 9 to 13 seconds on it at every call before the first
-# line ran (measured for --version); without, about one.  The option holds for the code of this launcher and
-# of launcher_common.jl only: the modules of scripts\ that compute (the condensation of a model, the check of
-# a run against the demand equations) keep the usual optimisation, and the solver runs in its own process.
+# line ran (measured for --version); without, about one.  The modules of scripts\ take these settings over from
+# here, which is right for their small jobs at the start of a call; before one of them computes in earnest (the
+# condensation of a model, the check of a run against the demand equations) restore_module_options! gives them
+# the usual settings back.  The solver runs in its own process and is not concerned.
 Base.Experimental.@compiler_options compile=min optimize=0 infer=no
+
+# The launcher takes itself out of Windows power throttling, as it does the processes it starts: started from an
+# application that is not in the foreground, its own part of a call (the start, the checks before and after the
+# run) otherwise takes about twice as long.
+lift_power_throttling(getpid())
 
 const HERE = @__DIR__
 const PACKAGE = joinpath(HERE, "package")
@@ -62,7 +68,7 @@ const SETTINGS = Dict(
 )
 const SHOCK_PATHS = ("geometric", "level")
 const ACCELERATION = ("off", "on")
-const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "factor-precision", "standard",
+const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "factor-precision", "factor-form", "standard",
     "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
     "from-files", "kept-code", "collect-statements", "dry-run", "paths", "integrated-reports", "extra-sweeps",
     "refine-limit", "behaviour-check", "diagnose", "version", "help"]
@@ -102,6 +108,8 @@ given for one call instead:
   --base-cmf FILE           base command file with the standard closure (default: standard.cmf of the model)
   --db FOLDER               basedata.har, default.prm, sets.har
   --standard FOLDER         prepared standard closure: matrix\\, structure.jls, factor\\ (factor_double\\)
+  --factor-form columns     take the factor by columns of a folder that also has one by rows (factor_rows\\);
+                            for comparisons.  Without the option a run takes the factor by rows if there is one
   --out FOLDER              where the run folders are written
   --kept-code FOLDER        folder of the compiled model code kept between runs
   --project FOLDER          Julia project used by --from-files
@@ -263,6 +271,7 @@ function settings_of(options)
         behaviour_check=choice(options, "behaviour-check", ACCELERATION, "on"),
         diagnose=choice(options, "diagnose", ACCELERATION, "on"),
         factor_precision=choice(options, "factor-precision", FACTOR_PRECISIONS, "single"),
+        factor_form=choice(options, "factor-form", ("best", "rows", "columns"), "best"),
         standard=folder_or_stop(one_path(options, "standard", places.standard), "standard"),
         closure=closure, scope=one_path(options, "scope", nothing),
         db=folder_or_stop(one_path(options, "db", places.db), "db"),
@@ -299,8 +308,12 @@ function main(arguments)
     model = model_files(args.model_dir, HERE)
     isfile(args.base_cmf) || error("no base command file at $(args.base_cmf)")
     own = args.closure === nothing ? args.standard : args.closure
-    # the factor of the standard closure: factor\, or factor_double\ for the one in double precision
-    factor = factor_folder(args.standard, args.factor_precision)
+    # the factor of the standard closure: factor\, or factor_double\ for the one in double precision; the factor by
+    # rows that was added to an older preparation (factor_rows\) if there is one
+    factor = factor_folder(args.standard, args.factor_precision; form=args.factor_form)
+    form = factor_form(args.standard, basename(factor))
+    args.factor_form in ("best", form) || error("the factor in $factor is by $form; this folder has none by ",
+        args.factor_form, form == "columns" ? " (julia prepare.jl factor --scope FILE adds one by rows)" : "")
     for needed in (joinpath(args.standard, "matrix", "artifact.complete"), joinpath(args.standard, "structure.jls"),
         joinpath(own, "matrix", "artifact.complete"), joinpath(own, "structure.jls"))
         isfile(needed) || error("missing $needed: prepare the closure with prepare.jl first")
@@ -349,7 +362,7 @@ function main(arguments)
     spec.first_solve === nothing || push!(case, "collocation-frozen-predictor-tolerance" => spec.first_solve)
     if args.closure !== nothing
         # the correction is built with the factor, so each factor has its own stored correction
-        suffix = args.factor_precision == "double" ? "_double" : ""
+        suffix = (args.factor_precision == "double" ? "_double" : "") * (form == "rows" ? "_rows" : "")
         store = args.correction_store === nothing ?
             joinpath(args.out, "corrections", basename(rstrip(args.closure, ['\\', '/'])) * suffix * ".jls") :
             args.correction_store
@@ -392,6 +405,7 @@ function main(arguments)
         write(joinpath(root, "configuration.json"), json(JsonObject([
                 "name" => name, "setting" => args.setting, "shock_path" => args.shock_path,
                 "acceleration" => args.acceleration, "factor_precision" => args.factor_precision,
+                "factor_form" => form, "factor" => factor,
                 "scenario" => scenario, "zero_shocks_added" => zeros_added,
                 "start" => args.from_files ? "files" : "package",
                 "kept_code" => args.from_files ? nothing : args.kept_code, "log" => log_path,
@@ -470,7 +484,11 @@ function main(arguments)
         taken > 0 && println("extra sweeps: run $name took $taken sweep", taken == 1 ? "" : "s",
             " beyond the $(spec.sweeps) of the setting, in intervals whose stage residual was above $threshold")
     end
-    # the demand equations of the model in levels at the end of each run (scripts\gtap_behaviour_check.jl)
+    # the demand equations of the model in levels at the end of each run (scripts\gtap_behaviour_check.jl).  For a
+    # large database the check goes through millions of values, and the modules get the usual compiler settings
+    # for it (26 seconds become 11 for GTAP 12b); for a small one optimising would cost more than it saves
+    args.behaviour_check == "on" && status == 0 && any(root -> filesize(joinpath(root, "results",
+        "julia_integrated_solution.csv")) > 5_000_000, roots) && restore_module_options!()
     behaviour = Any[]
     for (name, root, scenario) in zip(args.names, roots, args.scenarios)
         outcome = nothing
@@ -520,6 +538,7 @@ function main(arguments)
     # a run that stopped or did not settle: what the log and the database point to, and the swap to try
     diagnosis = nothing
     if args.diagnose == "on" && (status != 0 || !isempty(refine) || guard.stopped)
+        restore_module_options!()
         try
             report, suggestions, _ = GTAPFailureDiagnosis.diagnose(log_path, args.db, args.scenarios;
                 limit=threshold, tab=model.tab, scope=args.scope, closure=args.closure,
@@ -540,8 +559,8 @@ function main(arguments)
     compiled = length(compile_lines(trace))
     record = JsonObject([
         "name" => args.names[1], "setting" => args.setting, "shock_path" => args.shock_path,
-        "acceleration" => args.acceleration, "factor_precision" => args.factor_precision, "exit" => status,
-        "process_seconds" => seconds,
+        "acceleration" => args.acceleration, "factor_precision" => args.factor_precision, "factor_form" => form,
+        "exit" => status, "process_seconds" => seconds,
         "solve_seconds" => solves[1], "results" => joinpath(first_root, "results"),
         "start" => args.from_files ? "files" : "package", "build_seconds" => build_seconds,
         "keep_seconds" => keep_seconds, "methods_compiled_in_run" => compiled == 0 ? nothing : compiled,
@@ -556,6 +575,12 @@ function main(arguments)
             for (name, root, solve, taken, checked) in zip(args.names, roots, solves, extra_taken, behaviour)])
     end
     guard.stopped && println("the run was stopped by the memory guard")
+    form == "columns" && status == 0 && args.factor_form == "best" &&
+        !factor_form_chosen(args.standard, args.factor_precision) &&
+        println("note: this folder was prepared before version 1.6.0 and has its factor by columns.  ",
+            "`julia prepare.jl factor --scope FILE` tries a factor by rows, which is applied on all threads, and ",
+            "keeps it beside the other if it is the better one (once; for GTAP 12b 8 minutes and 15.6 GB of ",
+            "disk, and runs then take about a quarter less time)")
     println(json(record))
     flush(stdout)
     return status

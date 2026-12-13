@@ -33,6 +33,32 @@ include(joinpath(@__DIR__, "scripts", "gtap_behaviour_check.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_failure_diagnosis.jl"))
 
 """
+The usual compiler settings for the modules of scripts\\ that are loaded above, from the call on.
+
+run_fast.jl and prepare.jl have their own code compiled without optimisation (they are glue, and Julia spent
+9 to 13 seconds optimising it at every call).  A module takes the settings of the module it is defined in unless
+it has its own, so the modules of scripts\\ run unoptimised too.  That suits what they do at the start of a call
+(reading and checking a model folder) and not what some of them do later: the check of a full-database run
+against the demand equations took 26 seconds instead of 8 in version 1.5.0.  The launchers call this function
+right before such work; what a module compiles afterwards is optimised as usual.  The three settings are those
+that `Base.Experimental.@compiler_options` writes; its own arguments cannot name the usual value of the first.
+"""
+function restore_module_options!()
+    for name in names(Main; all=true)
+        isdefined(Main, name) || continue
+        value = getfield(Main, name)
+        value isa Module && parentmodule(value) === Main && value !== Main && value !== Base && value !== Core ||
+            continue
+        try
+            Core.eval(value, Expr(:block, Expr(:meta, :compile, 1), Expr(:meta, :optlevel, 2), Expr(:meta, :infer, 1)))
+        catch
+            # a Julia that does not take these settings: the module stays as it is, slower but right
+        end
+    end
+    return nothing
+end
+
+"""
 The version of the solver: the first line of the file VERSION beside the launchers.  CHANGELOG.md says what
 each version added and when; every run and every prepared closure records the version that made it.
 """
@@ -102,6 +128,7 @@ function own_condensation(model_dir::AbstractString)
     own = GTAPModelFolder.own_condensed_files(model_dir)
     GTAPModelFolder.own_condensation_current(model_dir, GTAPTabCondenser.CONDENSATION_VERSION) && return own
     again = isfile(own.table)
+    restore_module_options!()               # the condensation computes: usual compiler settings from here on
     started = time()
     made = try
         GTAPTabCondenser.condense_files(joinpath(model_dir, "gtapv7.tab"), joinpath(model_dir, "gtapv7.sti"),
@@ -185,9 +212,52 @@ end
 # that one assembled matrix serves both: factor\ and factor_double\.
 const FACTOR_PRECISIONS = ("single", "double")
 
-"Folder of the factor inside a prepared standard closure."
-factor_folder(standard::AbstractString, precision::AbstractString) =
-    joinpath(standard, precision == "double" ? "factor_double" : "factor")
+# The form of a factor (version 1.6.0).  The solver keeps the matrix by columns and PARDISO reads rows.  A factor
+# "by columns" is made of the column arrays as they are: PARDISO then holds a factor of the transpose and applies
+# it with its transposed solve, which runs on one core.  A factor "by rows" is made of the matrix itself and is
+# applied with PARDISO's parallel solve; for GTAP 12b it also came out the better preconditioner (no perturbed
+# pivot against one); for the 3x3 example it is the other way round.  The preparation makes the factor by rows
+# and keeps the other form instead if that one is the better (prepare.jl --factor-form).  A prepared folder of
+# before keeps its factor by columns in factor\ and can be given one by rows beside it, in factor_rows\
+# (prepare.jl factor), which a run then takes.
+const FACTOR_FORMS = ("rows", "columns")
+
+"Name of the folder of a factor of the preparation inside a prepared standard closure."
+factor_base(precision::AbstractString) = precision == "double" ? "factor_double" : "factor"
+
+"""
+Form of the factor in the folder `name` of a prepared standard closure, from the check file the preparation wrote
+beside it (`<name>_check.toml`).  A factor made before version 1.6.0 has no entry for it: it is by columns.
+"""
+function factor_form(standard::AbstractString, name::AbstractString)
+    check = joinpath(standard, name * "_check.toml")
+    isfile(check) || return "columns"
+    return String(get(TOML.parsefile(check), "factor_form", "columns"))
+end
+
+"""
+Whether the form of the factor of this folder was a choice: true for a preparation of version 1.6.0 or later (its
+check file names the form), and for an older one to which a factor by rows was tried (the check file of that trial
+is there).  For an older folder that was never tried, a run says how to try.
+"""
+function factor_form_chosen(standard::AbstractString, precision::AbstractString)
+    base = factor_base(precision)
+    check = joinpath(standard, base * "_check.toml")
+    isfile(check) && haskey(TOML.parsefile(check), "factor_form") && return true
+    return isfile(joinpath(standard, base * "_rows_check.toml"))
+end
+
+"""
+Folder of the factor a run takes: the one by rows that was added to an older preparation if there is one
+(`factor_rows`, `factor_double_rows`), otherwise the factor of the preparation (`factor`, `factor_double`).  With
+`form = "columns"` the factor of the preparation, whatever was added.
+"""
+function factor_folder(standard::AbstractString, precision::AbstractString; form::AbstractString="best")
+    base = factor_base(precision)
+    added = joinpath(standard, base * "_rows")
+    form != "columns" && isfile(joinpath(added, "checkpoint.complete")) && return added
+    return joinpath(standard, base)
+end
 
 # ---------------------------------------------------------------------------------------------------------------
 # The machine

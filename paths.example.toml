@@ -6,7 +6,7 @@
 # An aggregation made with aggregate.jl is a database like any other (aggregations\README.md).
 database = 'C:\gtap\gtap12b'
 
-# Where the solver writes: prepared closures (about 18 GB for the standard closure, 3.5 GB for each closure
+# Where the solver writes: prepared closures (about 19 GB for the standard closure, 3.5 GB for each closure
 # with swaps), run folders (143 MB each) and the compiled model code it keeps between runs.
 work = 'D:\gtap_work'
 

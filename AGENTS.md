@@ -117,6 +117,12 @@ later run, the reference run included, about 10 seconds from the command to its 
   run it, leave the number out and say what is to be measured.
 - Present a slow or bad measurement as a property of the solver without first finding the cause; the
   maintainer's standing rule is to fix the cause, then measure again.
+- Time anything from a process that has not opted out of Windows power throttling
+  (`lift_power_throttling` in launcher_common.jl; the launchers do it for the processes they start). A
+  job started from an app that is not in the foreground runs at reduced speed, by a different amount
+  each time.
+- Lower PARDISO's thread count below that of the factorization, or hand PARDISO a matrix whose indices
+  are not of its integer type (docs/agents/ARCHITECTURE.md, "The factor").
 - Push, tag on the remote or publish without the maintainer asking for it.
 
 **Always**

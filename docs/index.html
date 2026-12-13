@@ -127,7 +127,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (1.11 or newer)</span>
-    <span class="chip">Solver version: <b>1.5.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
+    <span class="chip">Solver version: <b>1.6.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -159,8 +159,8 @@
 <p class="lead">The <b>GTAP fast solver</b> is a Julia program that solves the standard GTAP model
 (version 7) on full-size databases. Its trick: the model's matrix is factorized <b>once</b> per
 database, and that stored factor then accelerates every later solve — for every scenario and even
-for other closures. On the full GTAP&nbsp;12b Data&nbsp;Base a scenario solves in <b>about three
-minutes</b>; GEMPACK's Gragg method takes 17–73 minutes for the same cases on the same machine. The
+for other closures. On the full GTAP&nbsp;12b Data&nbsp;Base a scenario solves in <b>two to two and
+a half minutes</b>; GEMPACK's Gragg method takes 17–73 minutes for the same cases on the same machine. The
 compiled standard model ships with the package. On a machine with less memory, aggregate the database
 first — the package does that too — and a scenario solves in seconds (<a href="#aggregate">B1a</a>). To
 run a changed version of the model, you change the model file — plain text — and point the solver at
@@ -238,7 +238,7 @@ it: the solver condenses the model itself (<a href="#own-model">route C</a>).</p
   <text class="nd" x="480" y="310" text-anchor="middle">Needs: the GTAP Data Base</text>
   <text class="ss" x="480" y="327" text-anchor="middle">(licensed) and 64 GB of memory</text>
   <text class="tc" x="480" y="354" text-anchor="middle">prepare ~10 min once,</text>
-  <text class="tc" x="480" y="369" text-anchor="middle">then ~3 min per scenario</text>
+  <text class="tc" x="480" y="369" text-anchor="middle">then ~2½ min per scenario</text>
 
   <text class="rt" x="796" y="240" text-anchor="middle">Make a model of your own</text>
   <text class="ss" x="796" y="262" text-anchor="middle">change the model file (plain text);</text>
@@ -264,7 +264,7 @@ example of route&nbsp;C compares its results with the demo run of route&nbsp;A.<
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
   <tr><td>Julia</td><td colspan="2">Julia <b>1.11 or newer</b> — the current stable release, installed in step 2; no other software is needed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg are not needed for any step.)</td></tr>
   <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time. With <b>32 GB</b> it runs as well, about four times slower (<a href="#lowmem">B2</a>)</td></tr>
-  <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 18 GB)</td></tr>
+  <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 19 GB)</td></tr>
   <tr><td>Internet</td><td colspan="2">Once, in step 3, to download the pinned Julia packages</td></tr>
   <tr><td>GTAP Data Base licence</td><td>Not needed — a small teaching database is bundled</td><td>Needed — licensed by the Center for Global Trade Analysis, not in the repository</td></tr>
 </table>
@@ -484,7 +484,7 @@ in itself — the same three moves each time: prepare the database once, run sce
 <table>
   <tr><th style="width:7%">Route</th><th style="width:31%">You want to…</th><th>You need</th><th style="width:24%">Time</th></tr>
   <tr><td><a href="#demo"><b>A</b></a></td><td><a href="#demo">Run the demo</a> — see the solver work, prove the installation</td><td>Nothing more: the 3×3 example and its data are in the package</td><td>~5 min</td></tr>
-  <tr><td><a href="#standard"><b>B</b></a></td><td><a href="#standard">Use the standard GTAP model</a> for your own scenarios, on the full database or on an aggregation of it</td><td>The licensed GTAP Data Base; 64&nbsp;GB of memory for the full database, an ordinary laptop for an aggregation</td><td>Full: ~10 min once, then ~3 min per scenario. 10×10: ~2 min once, then seconds</td></tr>
+  <tr><td><a href="#standard"><b>B</b></a></td><td><a href="#standard">Use the standard GTAP model</a> for your own scenarios, on the full database or on an aggregation of it</td><td>The licensed GTAP Data Base; 64&nbsp;GB of memory for the full database, an ordinary laptop for an aggregation</td><td>Full: ~10 min once, then ~2½ min per scenario. 10×10: ~2 min once, then seconds</td></tr>
   <tr><td><a href="#own-model"><b>C</b></a></td><td><a href="#own-model">Make a model of your own</a> — add an equation, change behaviour, then run it</td><td>A text editor. The worked example uses the demo data of route A</td><td>~8 min for the worked example</td></tr>
 </table>
 
@@ -543,7 +543,7 @@ seconds, so it proves your installation before you commit to the full database. 
   <text class="t1" x="606" y="110" text-anchor="middle">per scenario</text>
   <text class="t2" x="606" y="128" text-anchor="middle">+ scenario file with the</text>
   <text class="t2" x="606" y="143" text-anchor="middle">real shock values</text>
-  <text class="tm" x="606" y="160" text-anchor="middle">3×3: ~10 s · 12b: ~3 min</text>
+  <text class="tm" x="606" y="160" text-anchor="middle">3×3: ~10 s · 12b: ~2½ min</text>
 
   <!-- results -->
   <rect class="otbx" x="764" y="20" width="188" height="86" rx="9"/>
@@ -591,12 +591,13 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
 <span class="out">power throttling switched off for julia.exe 26636: true
+factor: the factor by rows has 1 perturbed pivot and its check solve needs 13 iterations, the factor by columns 7: the factor by columns is kept
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- "solver_version": "1.5.0",
- <mark>"assemble_exit": 0</mark>, "assemble_seconds": 73.3, "matrix_complete": true,
- "factor_precision": "single", <mark>"factor_exit": 0</mark>, "factor_seconds": 5.5,
- <mark>"factor_complete": true</mark>}</span></pre></div>
+ "solver_version": "1.6.0",
+ <mark>"assemble_exit": 0</mark>, "assemble_seconds": 74.8, "matrix_complete": true,
+ "factor_precision": "single", "factor_form": "columns", "factor_folder": "factor",
+ <mark>"factor_exit": 0</mark>, "factor_seconds": 12.7, <mark>"factor_complete": true</mark>}</span></pre></div>
 
 <div class="leg">
   <div><span class="b" style="background:#b88700">⬚</span><span>The dashed-outlined fields are the ones to check:
@@ -605,7 +606,10 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 </div>
 
 <p>Nearly all of the ~1½ minutes is Julia compiling the solver on first use — it is kept, so you pay
-it once. On this tiny model the matrix itself has only 716 unknowns.</p>
+it once. On this tiny model the matrix itself has only 716 unknowns. The line that begins
+<code>factor:</code> is the preparation choosing between two ways of handing the matrix to the
+factorization and keeping the better one; which one that is depends on the database, and nothing has
+to be done about it.</p>
 
 <h3><span class="sb">A3</span>Run the first experiment — a 10% tariff cut</h3>
 <p><code>tmsfse.cmf</code> is the textbook experiment <i>“10 per cent reduction in the power of the
@@ -620,7 +624,7 @@ kept code: 32 new functions, 0 further methods for code kept earlier, 22.7 s in 
  "process_seconds": 37.9, <mark>"solve_seconds": 0.8</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
  ... "keep_seconds": 24.8, "model": "built-in",
- <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "1.5.0"}</span></pre></div>
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "1.6.0"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
@@ -693,7 +697,7 @@ factorizer, the bundled model, preparation, solving and comparison.</div>
 <!-- ============================ ROUTE B ============================ -->
 <a id="step5"></a>
 <h2 class="step" id="standard"><span class="n" style="background:#1f6feb">B</span>Use the standard GTAP model on your database — GTAP 12b, in full or aggregated</h2>
-<p class="steptime">⏱ full database: one-time preparation ~10 min, then ~3 min per scenario, 64 GB RAM &nbsp;·&nbsp; a 10×10 aggregation: ~2 min once, then seconds, any recent laptop</p>
+<p class="steptime">⏱ full database: one-time preparation ~10 min, then ~2½ min per scenario, 64 GB RAM &nbsp;·&nbsp; a 10×10 aggregation: ~2 min once, then seconds, any recent laptop</p>
 
 <h3><span class="sb">B1</span>Get the database files</h3>
 <p>You need three files of the <b>full (unaggregated) GTAP 12b Data Base</b>:
@@ -817,11 +821,17 @@ entries. This is the default settings file, so the full-database commands below 
  <mark>"factor_complete": true</mark>}</span></pre></div>
 
 <p>What happens: the model's matrix for the full database (51.8 million values) is assembled and
-<b>factorized once</b> — about 10 minutes and 18 GB of disk in all. This is the one-time cost that
+<b>factorized once</b> — about 10 minutes and 19 GB of disk in all. This is the one-time cost that
 makes every later run fast; it is never repeated for this database (nothing prepared is ever
 overwritten). Check the same three fields as in step A2.</p>
 
-<h3><span class="sb">B5</span>Run a full-scale scenario — ~3 minutes</h3>
+<div class="note"><b>Prepared this database with an earlier version of the solver?</b> The folder still
+works, at the speed of before. One command tries the present form of the factor, which is applied on
+all processor threads, and keeps it beside the old one if it is the better (for GTAP 12b it is: runs
+are then about a quarter shorter). It takes 8 minutes, once, and 15.6 GB of disk:
+<pre>julia prepare.jl factor --scope scenarios\scope_standard.cmf</pre></div>
+
+<h3><span class="sb">B5</span>Run a full-scale scenario — ~2½ minutes</h3>
 <p>The repository ships six ready full-database scenarios (three FTAs × two closures). The standard
 first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
 
@@ -832,9 +842,10 @@ first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
  "process_seconds": ..., "solve_seconds": ...,
  "results": "D:\\gtap_work\\runs\\eu_tha\\results", "model": "built-in"}</span></pre></div>
 
-<p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) a scenario takes <b>2.6–3.0
-minutes</b> at the default <code>accurate</code> setting — the first run of a database about a
-minute more, while the model's generated code is compiled and kept. The same cases take GEMPACK's
+<p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) this scenario takes <b>about two and
+a half minutes</b> from the command to its end at the default <code>accurate</code> setting, two
+minutes of it the solve, and about two minutes at <code>fast</code> — the first run of a database
+about a minute more, while the model's generated code is compiled and kept. The same cases take GEMPACK's
 Gragg method 17–73 minutes on the same machine, depending on its setting.</p>
 
 <p>Results land in <code>D:\gtap_work\runs\eu_tha\results\</code> — the same files as in step A5,
@@ -1180,7 +1191,7 @@ julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file
 
 <span class="lbl"># ---- full GTAP 12b (paths.toml: database='C:\gtap\gtap12b', work='D:\gtap_work')</span>
 <span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>                      <span class="lbl"># once, ~10 min</span>
-<span class="in">julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>   <span class="lbl"># ~3 min</span>
+<span class="in">julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>   <span class="lbl"># ~2½ min</span>
 <span class="in">julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>
 <span class="in">julia compare_runs.jl D:\gtap_work\runs\eu_tha D:\gtap_work\runs\eu_tha_ref</span>
 
@@ -1210,7 +1221,7 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
 <code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>About this guide.</b> It describes version 1.5.0 of the solver. Every route was followed as
+  <p><b>About this guide.</b> It describes version 1.6.0 of the solver. Every route was followed as
   written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
   paths adapted to the folder names used here. The times are measured values from the benchmark
   machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark

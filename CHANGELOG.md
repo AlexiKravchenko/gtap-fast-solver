@@ -9,6 +9,77 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.6.0 — 14 December 2026
+
+Faster runs on a full database: about a quarter less time. The numerical method is unchanged, prepared
+folders stay valid, and results agree with those of 1.5.0 within the yardstick (643,184 results of each
+case compared, none outside).
+
+Changed
+- **The stored factor is applied on all threads.** The solver keeps the matrix by columns and PARDISO
+  reads rows; handed the column arrays, PARDISO factorized the transpose and applied it with its
+  transposed solve, which runs on one core whatever the threads. A factor made of the matrix by rows
+  is applied with PARDISO's parallel solve, one right-hand side at a time for the three systems of a
+  sweep. For GTAP 12b that factor also has no perturbed pivot where the other has one, so a solve
+  needs fewer iterations (the check solve of the preparation: 3 against 16). Which form is the better
+  preconditioner depends on the database: for the 3×3 example it is the factor by columns (7
+  iterations against 13). So the preparation makes the factor by rows and, if PARDISO had to perturb
+  a pivot, the other form as well, and keeps the one whose check solve needs fewer iterations
+  (`prepare.jl --factor-form best`, the default; `rows` and `columns` decide it by hand). A folder
+  prepared before keeps its factor by columns and its speed; `julia prepare.jl factor --scope FILE`
+  tries a factor by rows and keeps it beside the other if it is the better (`factor_rows\`; 8 minutes
+  and 15.6 GB of disk for GTAP 12b), and runs take it. `run_fast.jl --factor-form columns` takes the
+  old one, for comparisons.
+- **The matrix handed to PARDISO keeps its indices in the library's integer type.** The wrapper
+  converted 52 million indices at every application of the factor, a tenth of a second each time.
+  This part of the gain needs no new factor.
+- **The check of a finished run is optimised again.** The compiler settings that 1.5.0 gave the
+  launchers' own code were taken over by the modules they load, and the check against the demand
+  equations took 26 seconds on a full-database run instead of 8, which is more than the faster start
+  had gained on such a run (small models did gain). The modules now get the usual settings back before
+  heavy work on a large database: the check takes 11 to 13 seconds, and the start is as fast as in
+  1.5.0. The launchers also take themselves out of Windows power throttling, as they did the processes
+  they start: started from an application in the background, their own part of a call took about twice
+  as long (a run of the 3×3 example 19 seconds by the clock instead of 13 under those conditions).
+
+Measured on GTAP 12b, benchmark laptop, Julia 1.13.4, each run alone (seconds: solve / whole process /
+by the clock):
+
+| Case | 1.5.0 | 1.6.0 |
+|---|---:|---:|
+| EU–Thailand, standard closure, `accurate` | 158.0 to 162.6 / 180 / 214 to 217 | 119.5 to 122.0 / 133 to 139 / 154 to 156 |
+| EU–Thailand, standard closure, `fast` | 117.5 / 134.3 / 176.7 | 85.6 / 100.0 / 124.2 |
+| United States tariffs of April 2025, closure with two swaps, `accurate` (solve) | 224.7 | 164.4 to 169.3 |
+| UK–India, Australia–India, standard closure, `accurate` | not run | 100.8 / 115.8 / 142.3 and 97.0 / 111.2 / 136.0 |
+
+- Applications of the factor in the EU–Thailand run: 219 right-hand sides at 0.46 s each before, 184
+  at 0.345 s now; with the old factor and only the index change, 217 at 0.425 s (solve 152.4 s).
+- `accurate` against `reference` with the new factor (EU–Thailand): no result outside the yardstick.
+- **Three scenarios in one process** (the three agreements, one call of `run_fast.jl` with three
+  names): 377 seconds by the clock against 434 for three calls; each scenario after the first costs
+  its solve and about a second, and free memory did not fall further than in a single run. (More than
+  two scenarios in one process had not been run before.)
+- Memory and disk: the factor by rows takes 15.4 GB in memory and 15.6 GB on disk, against 14.5 and
+  14.7 GB. Not tried: the 32 GB laptop with the new factor; a factor by rows in double precision; the
+  choice between the forms on a full-size database other than GTAP 12b.
+- The list of methods compiled ahead (`package/src/precompile_statements.jl`) is renewed for the new
+  functions; without that the solve of the 3×3 example took twice as long (1.4 against 0.7 s).
+
+Tried and not adopted (these were the ideas the technical paper lists as not built)
+- *Two scenarios advanced together, their linear systems solved as one block.* A block of six
+  right-hand sides costs 1.55 s against 0.99 s for three, so a pair of scenarios would save about a
+  fifth of the time of the applications while both are solving, an estimated 7 per cent of a run, and
+  needs a second scenario's state in memory. Most of what the idea promised is now obtained for a single
+  scenario. Not built.
+- *A threaded version of the dense part of the solve.* The parallel application above is PARDISO's
+  own. The dense part proper is the factor's largest block, 32,516 columns and 42 per cent of the
+  factor; applying it to the three right-hand sides in one pass (as a Schur complement, with threaded
+  BLAS) should save a further quarter to a third of the application time. It needs a row matching of
+  our own first (the matrix has structural non-zeros on a quarter of its diagonal only). Not built.
+- PARDISO's two-level factorization and its solve switches for several right-hand sides: no gain.
+- Rows and columns numbered in reverse: a factor 8 per cent smaller, with three perturbed pivots and
+  31 corrections on the check system. Rejected: a perturbed pivot costs more than the size saves.
+
 ## 1.5.0 — 13 December 2026
 
 Added (the solver's numerical code is that of 1.4.0; prepared folders stay valid; a run that ends well

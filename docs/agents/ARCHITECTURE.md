@@ -18,7 +18,7 @@ the matrix at every step. This solver:
 1. **Condenses** the model (substitutes out and omits variables as `gtapv7.sti` says) to fewer unknowns:
    558,424 for the full GTAP 12b, 5,287 for a 10×10 aggregation, 716 for the 3×3 example.
 2. **Assembles** the matrix of the condensed system for the database and closure, and **factorizes it
-   once** (PARDISO LU, single precision by default; 14.5 GB for GTAP 12b). This is `prepare.jl`.
+   once** (PARDISO LU, single precision by default; 15.4 GB for GTAP 12b). This is `prepare.jl`.
 3. In each run, follows the path by **Gauss–Legendre collocation** (three stages, order six) on
    intervals of the shock (`accurate`: 4 intervals × 3 sweeps), with the data in logarithms. Each sweep
    needs linear solves with the *current* matrix; these are done by **flexible GMRES preconditioned by the
@@ -67,7 +67,7 @@ Solver (`scripts/`, loaded in this order by `run_gtap_gragg_condensed.jl` and by
 | `run_gtap_gragg_condensed.jl` | (Main) | The run: reads the command file, builds the condensed system, `gauss_collocation_interval` (the collocation and its sweeps), extra sweeps, results, reports. `main` is the entry for one scenario. The file name keeps the history (Gragg was the first method); the default integrator is Gauss. |
 | `run_gtap_gragg_condensed_batch.jl` | (Main) | `batch_main`: several scenarios from `cases.csv` in one process. |
 | `gtap_condensed_eq4.jl` | `GTAPCondensedEQ4` | Prepared artifacts (matrix, pattern, factor checkpoints), PARDISO calls, command-file parsing (`parse_cmf_exogenous`, `parse_cmf_swaps`, `parse_cmf_shocks`). |
-| `gtap_pardiso_gmres.jl` | `GTAPPardisoGMRES` | Flexible GMRES with the stored factor as preconditioner; batched PARDISO solves. |
+| `gtap_pardiso_gmres.jl` | `GTAPPardisoGMRES` | Flexible GMRES with the stored factor as preconditioner; batched PARDISO solves (a block of up to three right-hand sides is applied one at a time: see "The factor" below). |
 | `gtap_closure_lowrank.jl` | `GTAPClosureLowRank` | The low-rank correction of the standard factor for a closure with swaps. |
 | `gtap_axt_reader.jl`, `gtap_axs_reader.jl` | `GTAPAXTReader`, `GTAPAXSReader` | Read the compiled model (TABLO's table and statement files, or the solver's own `.jct`/`.jcs`). |
 | `gtap_axt_compiler.jl` | `GTAPAXTCompiler` | Expressions of the compiled model into Julia expressions. |
@@ -161,7 +161,7 @@ or code". Consequences for a change of code:
 
 - An edit to `gtap_axt_reader.jl`, `gtap_axt_compiler.jl`, `gtap_har_state.jl`, `gtap_tab_compiler.jl`
   or `gtap_axs_reader.jl` invalidates **every prepared folder of every user**. That is a major version
-  (users must prepare again, about 10 minutes and 18 GB per full database). Put new code in a new file
+  (users must prepare again, about 10 minutes and 19 GB per full database). Put new code in a new file
   instead where you can (this is why `gtap_model_folder.jl` exists).
 - In `gtap_tab_formula_codegen.jl` and `gtap_axs_native.jl`, lines that end with the comment
   `# (change 10)` or `# (change 11)` are left out of the digest (and `generated_function(` is read as
@@ -180,6 +180,46 @@ A further trap of the compiled route: the solver takes the formulas of TABLO's t
 with fewer formulas than the standard 309 would silently skip one; models condensed by the solver itself
 are not affected.
 
+## The factor
+
+The application of the stored factor is where a full-database run spends its time (about half of the
+solve; each application reads all 10 GB of the factor, so it is bound by memory bandwidth). Five things
+to know before touching it:
+
+- **Form.** The solver keeps the matrix by columns (CSC) and PARDISO reads rows (CSR). A factor "by
+  columns" is made of the column arrays as they are; PARDISO then holds a factor of the transpose and
+  applies it with its transposed solve (`iparm(12) = 2`), which runs on one core whatever the threads. A
+  factor "by rows" (the default since 1.6.0) is made of the arrays of the transpose (`iparm(12) = 0`) and
+  is applied with PARDISO's parallel solve. The form is stored in the checkpoint's `iparm` and in
+  `<folder>_check.toml` (`factor_form`). `prepare.jl --factor-form best` (the default) makes the factor
+  by rows and, if it has a perturbed pivot, the other form too, and keeps the one whose check solve
+  needs fewer iterations (GTAP 12b: rows; the 3×3 example: columns). An older prepared folder keeps
+  `factor\` by columns; `prepare.jl factor` adds `factor_rows\` if that is the better one, and
+  `factor_folder` (launcher_common.jl) then prefers it.
+- **One right-hand side at a time.** With several right-hand sides in one call PARDISO gives each a thread
+  that reads the whole factor; a block of three then costs as much as three single applications, and two
+  cost more. `run_lockstep_block!` applies blocks of up to `SEQUENTIAL_BLOCK_LIMIT` one at a time with
+  `iparm(25) = 2`; larger blocks (a closure's correction, 20 columns) stay one call. Measured for GTAP
+  12b, 8 threads: 1, 3, 6, 12 right-hand sides 0.33, 0.99, 1.55, 2.1 s.
+- **Never lower PARDISO's thread count** (`set_nprocs!`) below the count of the factorization (8): its
+  parallel solve switches off and stays off when the count is raised again.
+- **Index type.** The matrix handed to PARDISO must have indices of the library's integer type
+  (`Pardiso.MklInt`, 64 bits here). The wrapper converts any other type on every call: 52 million indices
+  for GTAP 12b, a tenth of a second each time.
+- **Quality beats size.** A perturbed pivot (`perturbed_pivots` in the check file) costs iterations in
+  every solve: the factor by columns of GTAP 12b has one and needs 16 iterations in the check solve, the
+  factor by rows none and 3. A renumbering that made the factor 8 per cent smaller had three perturbed
+  pivots and was far worse. Judge a change of the factorization by `iterations` in the check file and by
+  the factor applications of a run (`pardiso_batch_counts` in `summary.csv`), not by size alone.
+
+The launchers' own code is compiled without optimisation (`@compiler_options` at the head of run_fast.jl
+and prepare.jl), and modules take the settings of the module they are defined in. Call
+`restore_module_options!()` before heavy work in a module of `scripts\` that a launcher loads, as
+run_fast.jl does before the check of a run on a large database (for a small one the optimising costs
+more than it saves). Time a launcher change by the clock on a full-database run and on the 3×3, in
+a process that has opted out of power throttling. A new function on the path of every solve has to be
+in `package/src/precompile_statements.jl` (`--collect-statements`, AGENTS.md), or each run compiles it.
+
 ## Environment variables
 
 | Variable | Effect |
@@ -194,8 +234,8 @@ are not affected.
 | Unknowns (condensed) | 716 | 5,287 | 558,424 |
 | Matrix non-zeros | — | 71,347 | 51.8 million |
 | Preparation | ~1½ min (compiling) | ~1½ min (compiling) | ~10 min (assembly 2, factor 8) |
-| Prepared on disk | small | 20 MB | 18 GB |
-| A run, accurate | ~10 s after the first | ~1 s solve, ~11 s in all | ~3 min |
+| Prepared on disk | small | 20 MB | 19 GB |
+| A run, accurate | ~10 s after the first | ~1 s solve, ~11 s in all | ~2½ min |
 | Memory of a run | < 4 GB | < 4 GB | ~50 GB |
 
 Measured on the development laptop (Intel Core Ultra 9 185H, 64 GB, Windows 11, Julia 1.13.4).

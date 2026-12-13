@@ -3,7 +3,7 @@
 # are never in memory together.  ..\prepare.jl starts both; by hand:
 #
 #   julia --threads=4 --project=<this folder> prepare_worker.jl assemble <model folder> <database folder> <scope file> <out folder>
-#   julia --threads=4 --project=<this folder> prepare_worker.jl factor <scope file> <out folder> [single|double]
+#   julia --threads=4 --project=<this folder> prepare_worker.jl factor <scope file> <out folder> [single|double] [rows|columns] [folder of the factor]
 #
 # The solver's scripts are loaded as files here, not as the package: the stored pattern of the matrix
 # (structure.jls) then names the solver's types in the way that both ways of starting a run can read.
@@ -52,15 +52,17 @@ end
 """
 Factorise the assembled matrix in <out>\\matrix once and store the factor: in single precision in <out>\\factor
 (the default), or in double precision in <out>\\factor_double (about two thirds more memory and disk space:
-24.5 GB against 14.5 GB for GTAP 12b).  As a check the factor then solves one linear system, with every shock of
-the scope file, to double precision; the check is written to <out>\\factor_check.toml, or
-<out>\\factor_double_check.toml.
+24.5 GB against 14.5 GB for GTAP 12b).  The matrix is handed to PARDISO by rows (the default: the factor is then
+applied on all threads) or by columns (every factor made before version 1.6.0).  As a check the factor then
+solves one linear system, with every shock of the scope file, to double precision; the check, with the form of
+the factor, is written to <out>\\<folder of the factor>_check.toml.
 """
-function factor(scope, out, precision="single")
+function factor(scope, out, precision="single", form="rows", name=precision == "double" ? "factor_double" : "factor")
     precision in ("single", "double") || error("the precision of the factor is single or double, not $precision")
+    form in ("rows", "columns") || error("the form of the factor is rows or columns, not $form")
     double = precision == "double"
     system, meta = load_condensed_artifact(joinpath(out, "matrix"))
-    store = joinpath(out, double ? "factor_double" : "factor")
+    store = joinpath(out, name)
     isfile(joinpath(store, "checkpoint.complete")) && error("a factor already exists in $store")
     note(double ? "factorising in double precision" :
          "factorising in single precision; solves are corrected with double-precision residuals")
@@ -72,7 +74,7 @@ function factor(scope, out, precision="single")
     exponent = parse(Int, get(ENV, "GTAP_FACTOR_PIVOT_EXPONENT", "8"))
     started = time()
     fac = factorize_condensed(system; threads=8, ooc_mode=0, ooc_path=joinpath(out, "ooc"), ooc_max_core_mb=10000,
-        pivot_perturbation_exp=exponent, factor_precision=double ? Float64 : Float32,
+        pivot_perturbation_exp=exponent, factor_precision=double ? Float64 : Float32, by_rows=form == "rows",
         progress_callback=(tag, seconds, detail) -> note(tag, " ", seconds, " ", detail))
     perturbed = Int(Pardiso.get_iparm(fac.solver, 14))
     note("pivots perturbed: ", perturbed, " (threshold 1e-", exponent, ")")
@@ -91,8 +93,8 @@ function factor(scope, out, precision="single")
     end
     residual = norm(system.matrix * x - rhs) / max(norm(rhs), eps())
     all(isfinite, x) && residual < 3e-8 || error("the check solve leaves a relative residual of $residual")
-    open(joinpath(out, double ? "factor_double_check.toml" : "factor_check.toml"), "w") do io
-        TOML.print(io, Dict("factor_precision" => precision, "factor_nonzeros" => fac.factor_nnz,
+    open(joinpath(out, name * "_check.toml"), "w") do io
+        TOML.print(io, Dict("factor_precision" => precision, "factor_form" => form, "factor_nonzeros" => fac.factor_nnz,
             "factor_memory_kb" => fac.factor_memory_kb, "pivot_perturbation_exponent" => exponent,
             "perturbed_pivots" => perturbed,
             "relative_residual_2norm" => residual, "unknowns" => length(x),
@@ -109,8 +111,8 @@ end
 if ARGS[1] == "assemble"
     exit(assemble(abspath.(ARGS[2:5])...))
 elseif ARGS[1] == "factor"
-    exit(factor(abspath.(ARGS[2:3])..., length(ARGS) >= 4 ? ARGS[4] : "single"))
+    exit(factor(abspath.(ARGS[2:3])..., ARGS[4:end]...))
 else
     error("use: assemble <model folder> <database folder> <scope file> <out folder>, or " *
-          "factor <scope file> <out folder> [single|double]")
+          "factor <scope file> <out folder> [single|double] [rows|columns] [folder of the factor]")
 end

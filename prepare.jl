@@ -26,24 +26,32 @@ include(joinpath(@__DIR__, "launcher_common.jl"))
 
 # The launcher is glue: it reads options and files, starts the solver as a second process and reads what that
 # wrote.  Compiled with full optimisation, Julia spent 9 to 13 seconds on it at every call before the first
-# line ran (measured for --version); without, about one.  The option holds for the code of this launcher and
-# of launcher_common.jl only: the modules of scripts\ that compute (the condensation of a model, the check of
-# a run against the demand equations) keep the usual optimisation, and the solver runs in its own process.
+# line ran (measured for --version); without, about one.  The modules of scripts\ take these settings over from
+# here, which is right for their small jobs at the start of a call; before one of them computes in earnest (the
+# condensation of a model, the check of a run against the demand equations) restore_module_options! gives them
+# the usual settings back.  The solver runs in its own process and is not concerned.
 Base.Experimental.@compiler_options compile=min optimize=0 infer=no
+
+# The launcher takes itself out of Windows power throttling, as it does the processes it starts: started from an
+# application that is not in the foreground, its own part of a call (the start, the checks before and after the
+# run) otherwise takes about twice as long.
+lift_power_throttling(getpid())
 
 const HERE = @__DIR__
 const PACKAGE = joinpath(HERE, "package")
 # Where the database and the prepared files are: paths.toml beside this file (copy paths.example.toml), see
 # installation() in launcher_common.jl.  The model is the standard GTAP model that comes with the solver (folder
 # model\), unless a model folder of the user is named there or with --model-dir.
-const OPTIONS = ["scope", "out", "db", "model-dir", "project", "guard-gb", "factor-precision", "paths", "version",
-    "help"]
+const OPTIONS = ["scope", "out", "db", "model-dir", "project", "guard-gb", "factor-precision", "factor-form", "paths",
+    "version", "help"]
 
 const HELP = """
 julia prepare.jl standard --scope FILE [--out FOLDER] [options]     matrix, pattern and factor of the standard closure
 julia prepare.jl closure  --scope FILE  --out FOLDER  [options]     matrix and pattern of a closure with swaps
 julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more factor for a standard closure that is
-                                                                    prepared already, in the other precision
+                                                                    prepared already: by rows for a folder
+                                                                    prepared before version 1.6.0, or in the
+                                                                    other precision
 
   --scope FILE        scope file: the closure, a Shock line for every variable element that scenarios may shock,
                       and the Swap lines of a closure with swaps
@@ -52,6 +60,15 @@ julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more fac
                       precision of the factor (default single).  A factor in double precision is written to
                       factor_double\\ beside factor\\ and used with run_fast.jl --factor-precision double; it takes
                       about two thirds more memory and disk space (24.5 GB against 14.5 GB for GTAP 12b)
+  --factor-form best|rows|columns
+                      how the matrix is handed to PARDISO.  A factor by rows is applied on all threads; by
+                      columns is the form of every factor made before version 1.6.0.  Which of the two is the
+                      better preconditioner depends on the database (on whether PARDISO had to perturb a pivot).
+                      best (the default): by rows, and if that factor has a perturbed pivot the other form is
+                      made as well and the one whose check solve needs fewer iterations is kept.  For GTAP 12b
+                      that is the factor by rows (runs about a quarter shorter), for the 3x3 example the one by
+                      columns.  `prepare.jl factor` adds a factor by rows to a folder that has one by columns,
+                      in factor_rows\\ (8 minutes and 15.6 GB for GTAP 12b), unless the one it has is the better
   --guard-gb NUMBER   stop when less commit charge than this is free (default 3.0)
 
 The folders of the installation come from paths.toml beside this file (copy paths.example.toml).  Each can be
@@ -80,6 +97,9 @@ function main(arguments)
     kind == "closure" && haskey(options, "factor-precision") &&
         error("--factor-precision goes with standard or factor: a closure with swaps has no factor of its own")
     precision = choice(options, "factor-precision", FACTOR_PRECISIONS, "single")
+    kind == "closure" && haskey(options, "factor-form") &&
+        error("--factor-form goes with standard or factor: a closure with swaps has no factor of its own")
+    form = choice(options, "factor-form", ("best", FACTOR_FORMS...), "best")
     scope = one_path(options, "scope", nothing)
     scope === nothing && error("--scope is required")
     isfile(scope) || error("no scope file at $scope")
@@ -90,7 +110,13 @@ function main(arguments)
     db = folder_or_stop(one_path(options, "db", places.db), "db")
     model = one_path(options, "model-dir", places.model_dir)
     project = one_path(options, "project", places.project)
-    store = factor_folder(out, precision)          # factor\, or factor_double\ for a factor in double precision
+    # the folder of the factor: factor\, or factor_double\ in double precision; a factor by rows for a folder that
+    # holds one by columns already goes beside it, in factor_rows\ (factor_double_rows\)
+    name = factor_base(precision)
+    adding = kind == "factor" && form != "columns" && isfile(joinpath(out, name, "checkpoint.complete")) &&
+        factor_form(out, name) == "columns"
+    adding && (name *= "_rows")
+    store = joinpath(out, name)
     if kind == "factor"
         # one more factor for a closure that is prepared: the matrix is there and is not assembled again
         isfile(joinpath(out, "matrix", "artifact.complete")) && isfile(joinpath(out, "structure.jls")) ||
@@ -108,7 +134,8 @@ function main(arguments)
             error("$out already holds a factor; choose another folder (nothing is overwritten)")
     end
     kind != "closure" && isfile(joinpath(store, "checkpoint.complete")) &&
-        error("$store already holds a factor in $precision precision (nothing is overwritten)")
+        error("$store already holds a factor in $precision precision by ", factor_form(out, name),
+            " (nothing is overwritten)")
     mkpath(out)
 
     guard = start_guard(parse(Float64, one(options, "guard-gb", "3.0")))
@@ -135,23 +162,85 @@ function main(arguments)
     assembled = isfile(joinpath(out, "matrix", "artifact.complete")) && isfile(joinpath(out, "structure.jls"))
     push!(record, "matrix_complete" => assembled)
     if status == 0 && assembled && kind != "closure"
-        # the log of a factor in double precision has its own name, so that the log of the first factor stays
-        open(joinpath(out, precision == "double" ? "factor_double.log" : "factor.log"), "w") do log
-            ensure_environment(log)
-            started = time()
-            status = run_child(vcat(worker, ["factor", scope, out, precision]), log; guard=guard)
-            push!(record, "factor_precision" => precision, "factor_exit" => status,
-                "factor_seconds" => seconds_since(started))
+        # each factor has a log of its own name (factor.log, factor_double.log, factor_rows.log), so that the log
+        # of the first factor stays
+        function factorize(as_form, folder)
+            exit_code = 1
+            open(joinpath(out, folder * ".log"), "w") do log
+                ensure_environment(log)
+                exit_code = run_child(vcat(worker, ["factor", scope, out, precision, as_form, folder]), log; guard=guard)
+            end
+            return exit_code
         end
-        push!(record, "factor_complete" => isfile(joinpath(store, "checkpoint.complete")))
+        # what the check solve of a stored factor says of its quality: perturbed pivots, iterations
+        function quality(folder)
+            file = joinpath(out, folder * "_check.toml")
+            isfile(file) || return nothing
+            check = TOML.parsefile(file)
+            return (perturbed=Int(get(check, "perturbed_pivots", 0)), iterations=Int(get(check, "iterations", 0)))
+        end
+        # a factor this call made and does not keep; its check file stays when it records a trial
+        discard(folder; keep_check=false) = (rm(joinpath(out, folder); recursive=true, force=true);
+            keep_check || rm(joinpath(out, folder * "_check.toml"); force=true))
+        started = time()
+        made = form == "columns" ? "columns" : "rows"
+        status = factorize(made, name)
+        kept, why = made, nothing
+        if status == 0 && form == "best"
+            own = quality(name)
+            if adding
+                # a folder of before: its factor by columns stays if it is the better preconditioner
+                there = quality(factor_base(precision))
+                if own !== nothing && there !== nothing && own.iterations > there.iterations
+                    discard(name; keep_check=true)      # the record that the other form was tried
+                    kept = "columns"
+                    why = "the factor by columns of this folder is the better preconditioner for this database (" *
+                        "$(there.iterations) iterations in the check solve against $(own.iterations) by rows): " *
+                        "nothing was added"
+                end
+            elseif own !== nothing && own.perturbed > 0
+                # a perturbed pivot costs iterations in every solve: see whether the other form has none
+                trial = name * "_trial"
+                if factorize("columns", trial) == 0
+                    other = quality(trial)
+                    if other !== nothing && other.iterations < own.iterations
+                        discard(name)
+                        mv(joinpath(out, trial), joinpath(out, name))
+                        mv(joinpath(out, trial * "_check.toml"), joinpath(out, name * "_check.toml"))
+                        # the logs follow: that of the factor that is kept under its name, the other beside it
+                        mv(joinpath(out, name * ".log"), joinpath(out, name * "_by_rows.log"); force=true)
+                        mv(joinpath(out, trial * ".log"), joinpath(out, name * ".log"); force=true)
+                        kept = "columns"
+                        why = "the factor by rows has $(own.perturbed) perturbed pivot" * (own.perturbed == 1 ? "" : "s") *
+                            " and its check solve needs $(own.iterations) iterations, the factor by columns " *
+                            "$(other.iterations): the factor by columns is kept"
+                    else
+                        discard(trial)
+                        why = "the factor by rows has $(own.perturbed) perturbed pivot" * (own.perturbed == 1 ? "" : "s") *
+                            "; the factor by columns is no better (" * (other === nothing ? "no check" :
+                            "$(other.iterations) iterations in the check solve against $(own.iterations)") *
+                            "): the factor by rows is kept"
+                    end
+                else
+                    discard(trial)
+                end
+            end
+        end
+        why === nothing || println("factor: ", why)
+        push!(record, "factor_precision" => precision, "factor_form" => kept,
+            "factor_folder" => (adding && kept == "columns" ? factor_base(precision) : name),
+            "factor_exit" => status, "factor_seconds" => seconds_since(started))
+        factor_done = isfile(joinpath(store, "checkpoint.complete")) || (adding && kept == "columns")
+        push!(record, "factor_complete" => factor_done)
     end
     guard.active = false
     guard.stopped && println("the preparation was stopped by the memory guard")
-    done = assembled && (kind == "closure" || isfile(joinpath(store, "checkpoint.complete")))
+    done = assembled && (kind == "closure" || isfile(joinpath(store, "checkpoint.complete")) ||
+        (adding && get(Dict(record), "factor_form", "") == "columns" && get(Dict(record), "factor_exit", 1) == 0))
     if !(status == 0 && done)
         # what the logs of a failed preparation point to (scripts\gtap_failure_diagnosis.jl), where it is known
-        logs = join([read(path, String) for path in (joinpath(out, "assemble.log"), joinpath(out, "factor.log"),
-            joinpath(out, "factor_double.log")) if isfile(path)], "\n")
+        logs = join([read(path, String) for path in (joinpath(out, "assemble.log"), joinpath(out, name * ".log"))
+            if isfile(path)], "\n")
         known = GTAPFailureDiagnosis.known_errors(logs; scenarios=[scope], scope=scope, guard_stopped=guard.stopped)
         isempty(known) || (println(); println("DIAGNOSIS OF THE PREPARATION"); foreach(println, known))
     end
