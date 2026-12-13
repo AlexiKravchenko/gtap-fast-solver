@@ -111,9 +111,12 @@ function model_files(model_dir::AbstractString, here::AbstractString)
     end
     compiled = GTAPModelFolder.compiled_model_files(model_dir)
     if compiled === nothing || GTAPModelFolder.is_own_condensation(compiled)
+        # the solver's own pair: own_condensation has just set it beside the model file and the condensation file
+        # (and made it again if they had changed), so the comparison is not made a second time
         compiled = own_condensation(model_dir)
+    else
+        GTAPModelFolder.check_compiled_sources(model_dir, compiled)
     end
-    GTAPModelFolder.check_compiled_sources(model_dir, compiled)
     return (tab=joinpath(model_dir, "gtapv7.tab"), sti=joinpath(model_dir, "gtapv7.sti"), table=compiled.table,
         statements=compiled.statements)
 end

@@ -15,7 +15,7 @@ model is small enough for an ordinary laptop, and it prepares and solves in seco
 
 | GTAP 12b | Unknowns | Preparation | A run, accurate setting | Memory of a run | Prepared on disk |
 |---|---:|---:|---:|---:|---:|
-| Full: 163 regions × 65 sectors × 8 endowments | 558,424 | about 10 minutes | about 2.5 minutes | about 50 GB | 19 GB |
+| Full: 163 regions × 65 sectors × 8 endowments | 558,424 | about 10 minutes | about 1.9 minutes | about 50 GB | 19 GB |
 | This folder's 10 regions × 10 sectors × 5 endowments | 5,287 | 1.5 minutes | 1 s to solve, 11 s from the command to its end | under 4 GB | 20 MB |
 
 (Measured on the benchmark machine, a laptop with an Intel Core Ultra 9 185H and 64 GB, with

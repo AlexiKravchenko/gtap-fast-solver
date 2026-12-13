@@ -22,6 +22,10 @@
 #                                   solution is the same; results added up along the path (welfare decomposition,
 #                                   price and quantity indices) differ a little
 #   --acceleration off|on           the acceleration step at the last sweep of an interval; off by default
+#   --kept-directions off|on        the linear solves of a run leave the directions they found to later solves:
+#                                   half the applications of the factor, the same tolerance of the residual.
+#                                   Off by default: with very large shocks a few results in very small sectors
+#                                   came out differently (see the README, "Check a run"); it takes 3 GB more
 # An option that changes the work of the linear solves, not the method
 #   --factor-precision single|double   which factor of the standard closure serves as preconditioner: the one in
 #                                   single precision (the default; 14.5 GB for GTAP 12b, a run fits in 64 GB of
@@ -68,7 +72,18 @@ const SETTINGS = Dict(
 )
 const SHOCK_PATHS = ("geometric", "level")
 const ACCELERATION = ("off", "on")
-const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "factor-precision", "factor-form", "standard",
+# Julia threads of the solver process for a large database: half the machine's logical processors, 4 at least and
+# 8 at most.  They do the refresh of the matrix, the matrix products and the images of the kept directions;
+# PARDISO has threads of its own (the option threads of the solver, 8).  With the kept directions the solve of
+# the EU-Thailand case on GTAP 12b takes 90, 85 and 82 seconds with 4, 6 and 8 threads.  A small database (a
+# stored factor under 1 GB) keeps 4: it gains nothing from more, and Julia starts more slowly with them.  The
+# solver's generated code is laid out for the number of threads, so the first run of a database with another
+# number compiles six of its functions again (kept afterwards).
+const SOLVER_THREADS = string(clamp(Sys.CPU_THREADS ÷ 2, 4, 8))
+solver_threads(factor) = filesize(joinpath(factor, "handle.pds")) >= 2^30 ? SOLVER_THREADS : "4"
+# room in the store of kept directions (a run on GTAP 12b fills about 80)
+const KEPT_DIRECTIONS = "128"
+const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "kept-directions", "factor-precision", "factor-form", "standard",
     "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
     "from-files", "kept-code", "collect-statements", "dry-run", "paths", "integrated-reports", "extra-sweeps",
     "refine-limit", "behaviour-check", "diagnose", "version", "help"]
@@ -84,6 +99,9 @@ julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
   --setting accurate|fast|reference   4 intervals x 3 sweeps (default), 4 x 2, or 8 x 6 (a reference run)
   --shock-path geometric|level   path of the shocks; level is GEMPACK's straight line in levels
   --acceleration off|on     acceleration step at the last sweep of an interval (default off)
+  --kept-directions off|on  later linear solves of a run use the directions that earlier ones found: half
+                            the applications of the factor (default off: check such a run against
+                            --setting reference before you use it; about 3 GB more memory on GTAP 12b)
   --extra-sweeps N          an interval whose stage residual after the sweeps of the setting is still above
                             the limit is swept again, up to N more times, until it is at or below the limit
                             (default 3; 0: never).  An interval at or below the limit is not touched
@@ -131,6 +149,17 @@ given for one call instead:
 
 const SHOCK = r"^\s*Shock\s+(\w+)\s*\(([^)]*)\)\s*=\s*([^;]+);"i
 
+"The variables a scenario file shocks by something other than zero (lower case)."
+function shocked_variables(scenario)
+    shocked = Set{String}()
+    for line in split(read_lines_text(scenario), '\n')
+        found = match(SHOCK, line)
+        found === nothing && continue
+        something(tryparse(Float64, strip(found[3])), 1.0) == 0.0 || push!(shocked, lowercase(found[1]))
+    end
+    return shocked
+end
+
 "Shock statements of a command file: key (variable, labels) in the order of the file => its left-hand side."
 function shock_columns(path)
     keys, columns = Tuple{String,Vector{String}}[], Dict{Tuple{String,Vector{String}},String}()
@@ -150,7 +179,8 @@ function pad(scenario_cmf, scope_cmf)
     scope_keys, scope = shock_columns(scope_cmf)
     own_keys, _ = shock_columns(scenario_cmf)
     own = Set(own_keys)
-    outside = [key for key in own_keys if !(key in Set(scope_keys))]
+    in_scope = Set(scope_keys)
+    outside = [key for key in own_keys if !(key in in_scope)]
     isempty(outside) || error("the scenario shocks a variable outside the scope file ", scope_cmf, ": ",
         join([string(key[1], "(", join(key[2], ","), ")") for key in outside[1:min(5, end)]], ", "),
         length(outside) > 5 ? " and $(length(outside) - 5) more" : "",
@@ -175,8 +205,10 @@ function source_stamp()
     context = SHA.SHA256_CTX()
     scripts = joinpath(HERE, "scripts")
     sources = joinpath(PACKAGE, "src")
+    wrapper = joinpath(HERE, "packages", "PardisoILP64", "src")
     files = vcat([joinpath(scripts, name) for name in sort(filter(endswith(".jl"), readdir(scripts)))],
         [joinpath(sources, name) for name in sort(filter(endswith(".jl"), readdir(sources)))],
+        [joinpath(wrapper, name) for name in sort(filter(endswith(".jl"), readdir(wrapper)))],
         [joinpath(PACKAGE, "Project.toml"), joinpath(PACKAGE, "Manifest.toml")])
     for path in files
         SHA.update!(context, Vector{UInt8}(basename(path)))
@@ -265,6 +297,7 @@ function settings_of(options)
         setting=choice(options, "setting", sort(collect(keys(SETTINGS))), "accurate"),
         shock_path=choice(options, "shock-path", SHOCK_PATHS, "geometric"),
         acceleration=choice(options, "acceleration", ACCELERATION, "off"),
+        kept_directions=choice(options, "kept-directions", ACCELERATION, "off"),
         integrated_reports=choice(options, "integrated-reports", ACCELERATION, "off"),
         extra_sweeps=parse(Int, one(options, "extra-sweeps", "3")),
         refine_limit=parse(Float64, one(options, "refine-limit", "0.005")),
@@ -344,6 +377,7 @@ function main(arguments)
         "pardiso-preconditioner-refinement" => "0", "gmres-tolerance" => "1e-09", "gmres-restart" => "32",
         "gmres-maxiter" => "120", "gmres-flexible" => "true", "gmres-warm-start" => "true",
         "gmres-recycle-depth" => "3", "gmres-recycle-scope" => "global", "gmres-reuse-workspace" => "true",
+        "gmres-kept-directions" => (args.kept_directions == "on" ? KEPT_DIRECTIONS : "0"),
         "cge301-integrate-reports" => (args.integrated_reports == "on" ? "true" : "false"),
         "write-interval-checkpoints" => "false",
         # more sweeps for an interval that ends above the limit
@@ -379,21 +413,27 @@ function main(arguments)
         cmf = joinpath(root, name * ".cmf")
         write_ascii(cmf, base * "\n" * read_lines_text(scenario))
         push!(padded, args.scope === nothing ? 0 : pad(cmf, args.scope))
+        # the behaviour check is made by the solver process at the end of the scenario: the variables the
+        # scenario shocks go with the case (joined with +; - for none); an empty field means no check there
+        shocked = args.behaviour_check == "on" ? sort(collect(shocked_variables(scenario))) : nothing
+        rm(joinpath(root, "results", "behaviour_check_summary.txt"); force=true)
         push!(rows, [name, cmf, joinpath(root, "work"), joinpath(root, "results"),
-            join(("$key=$value" for (key, value) in case), ";")])
+            join(("$key=$value" for (key, value) in case), ";"),
+            shocked === nothing ? "" : (isempty(shocked) ? "-" : join(shocked, "+"))])
     end
     open(joinpath(first_root, "cases.csv"), "w") do stream
-        write(stream, csv_line(["label", "scenario_cmf", "work_dir", "out_dir", "runner_args"]), "\r\n")
+        write(stream, csv_line(["label", "scenario_cmf", "work_dir", "out_dir", "runner_args",
+            "behaviour_check_shocked"]), "\r\n")
         foreach(row -> write(stream, csv_line(row), "\r\n"), rows)
     end
 
     trace = joinpath(first_root, "compile_trace.txt")
     if args.from_files
-        launch = [JULIA, "--heap-size-hint=$(args.heap_hint)", "--threads=4", "--startup-file=no",
+        launch = [JULIA, "--heap-size-hint=$(args.heap_hint)", "--threads=$(solver_threads(factor))", "--startup-file=no",
             "--project=$(args.project)", joinpath(HERE, "scripts", "run_gtap_gragg_condensed_batch.jl")]
         environment = nothing
     else
-        launch = [JULIA, "--heap-size-hint=$(args.heap_hint)", "--threads=4", "--startup-file=no",
+        launch = [JULIA, "--heap-size-hint=$(args.heap_hint)", "--threads=$(solver_threads(factor))", "--startup-file=no",
             "--trace-compile=$trace", "--project=$PACKAGE", joinpath(PACKAGE, "run.jl")]
         environment = ["GTAP_COMPILED_CODE" => args.kept_code]
     end
@@ -404,7 +444,8 @@ function main(arguments)
     for (name, root, scenario, zeros_added) in zip(args.names, roots, args.scenarios, padded)
         write(joinpath(root, "configuration.json"), json(JsonObject([
                 "name" => name, "setting" => args.setting, "shock_path" => args.shock_path,
-                "acceleration" => args.acceleration, "factor_precision" => args.factor_precision,
+                "acceleration" => args.acceleration, "kept_directions" => args.kept_directions,
+                "factor_precision" => args.factor_precision,
                 "factor_form" => form, "factor" => factor,
                 "scenario" => scenario, "zero_shocks_added" => zeros_added,
                 "start" => args.from_files ? "files" : "package",
@@ -487,22 +528,30 @@ function main(arguments)
     # the demand equations of the model in levels at the end of each run (scripts\gtap_behaviour_check.jl).  For a
     # large database the check goes through millions of values, and the modules get the usual compiler settings
     # for it (26 seconds become 11 for GTAP 12b); for a small one optimising would cost more than it saves
-    args.behaviour_check == "on" && status == 0 && any(root -> filesize(joinpath(root, "results",
-        "julia_integrated_solution.csv")) > 5_000_000, roots) && restore_module_options!()
+    # The solver process makes the check at the end of each scenario and leaves a summary; the launcher makes it
+    # only for a run that has none (a run started from the script files of an older copy, a check that failed there).
+    made_in_process = root -> isfile(joinpath(root, "results", "behaviour_check_summary.txt"))
+    args.behaviour_check == "on" && status == 0 && any(root -> !made_in_process(root) && filesize(joinpath(root,
+        "results", "julia_integrated_solution.csv")) > 5_000_000, roots) && restore_module_options!()
     behaviour = Any[]
     for (name, root, scenario) in zip(args.names, roots, args.scenarios)
         outcome = nothing
         results = joinpath(root, "results")
-        if args.behaviour_check == "on" && status == 0 &&
+        if args.behaviour_check == "on" && status == 0 && made_in_process(root)
+            try
+                fields = split(read_lines_text(joinpath(results, "behaviour_check_summary.txt")), '\n')
+                println(length(args.names) > 1 ? "run $name: " : "", fields[1])
+                outcome = Pair{String,Any}["largest_gap" => tryparse(Float64, fields[2]),
+                    "above_tolerance" => parse(Int, fields[3]), "tolerance" => parse(Float64, fields[6]),
+                    "groups_checked" => parse(Int, fields[4]), "groups" => parse(Int, fields[5])]
+            catch problem
+                println("behaviour check: its summary could not be read for run $name (", sprint(showerror, problem), ")")
+            end
+        elseif args.behaviour_check == "on" && status == 0 &&
                 isfile(joinpath(results, "julia_integrated_solution.csv")) &&
                 isfile(joinpath(results, "julia_gauss_updated.har"))
             try
-                shocked = Set{String}()
-                for line in split(read_lines_text(scenario), '\n')
-                    found = match(SHOCK, line)
-                    found === nothing && continue
-                    something(tryparse(Float64, strip(found[3])), 1.0) == 0.0 || push!(shocked, lowercase(found[1]))
-                end
+                shocked = shocked_variables(scenario)
                 groups = GTAPBehaviourCheck.check(results, args.db, model.tab, model.sti, shocked)
                 write(joinpath(results, "behaviour_check.csv"), GTAPBehaviourCheck.table(groups))
                 line, largest, above = GTAPBehaviourCheck.summary(groups)
@@ -559,7 +608,8 @@ function main(arguments)
     compiled = length(compile_lines(trace))
     record = JsonObject([
         "name" => args.names[1], "setting" => args.setting, "shock_path" => args.shock_path,
-        "acceleration" => args.acceleration, "factor_precision" => args.factor_precision, "factor_form" => form,
+        "acceleration" => args.acceleration, "kept_directions" => args.kept_directions,
+        "factor_precision" => args.factor_precision, "factor_form" => form,
         "exit" => status, "process_seconds" => seconds,
         "solve_seconds" => solves[1], "results" => joinpath(first_root, "results"),
         "start" => args.from_files ? "files" : "package", "build_seconds" => build_seconds,

@@ -148,6 +148,7 @@ panua_is_available() = panua_is_loaded() && panua_is_licensed()
 
 function __init__()
     global MKL_LOAD_FAILED, libmkl_rt
+    PARDISO_POINTER[] = C_NULL
     if LOCAL_MKL_FOUND
         if Sys.iswindows()
             libmkl_rt = "mkl_rt"

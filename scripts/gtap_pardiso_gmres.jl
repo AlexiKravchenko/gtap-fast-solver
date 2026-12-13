@@ -564,6 +564,232 @@ function stop_batched_pardiso!(solver::LockstepPardiso)
     )
 end
 
+# --- kept directions (version 1.7.0) ------------------------------------------------------------------------------
+#
+# The stored factor F is of the matrix at the start of the path, A0.  Along the path the matrix A moves away from A0
+# (in few equations, but those include the largest of the model), and GMRES needs more iterations with every
+# interval: 2 to 5 in the first, 4 to 9 in the last, for the EU-Thailand case on GTAP 12b.  Every iteration applies
+# the factor once, z = F^-1 v, and the applications of the factor are what a run waits for.
+#
+# The directions z are worth keeping.  The part of the answer of any later solve that lies in their span can be
+# found without the factor, by a least-squares fit of the residual with their images A z under the matrix of that
+# solve.  So:
+#
+#   the store   U (the directions) and C0 = A0 U (their images under A0) with C0'C0 = I.  A new direction joins
+#               after the part of its image that the store explains has been taken out; if hardly anything is left
+#               it is not kept.  The store learns between the solves, once a sweep (learn!).  Nothing is ever
+#               dropped: the first directions of a run are the most important ones.  (A store cut by age makes solves slower than no store at all: on the recorded systems of a
+#               run, 231 to 275 applications of the factor against 184.  That is what the recycling tried for the
+#               technical paper, with three to a few dozen vectors, ran into.)
+#   a solve     the images W = A U are made with the matrix of the solve, BLOCK directions for every pass through
+#               the matrix; the residual is fitted with them, and GMRES then searches outside their span only
+#               (GCRO: de Sturler, 1996; Parks and others, 2006).  The residuals are those of the true matrix
+#               throughout, so a solve ends at the same tolerance as without the store.
+#
+# On the recorded systems of the EU-Thailand run: 76 applications instead of 184, 16 instead of 59 in the last
+# interval, with a store that grows to 76 directions.
+
+"Directions go through the matrix this many at a time (one pass through the matrix for the group)."
+const BLOCK = 8
+"A direction is kept if more than this share of its image is new to the store."
+const NOVELTY = 1.0e-6
+
+mutable struct DirectionStore{M<:SparseMatrixCSC}
+    base::M                              # A0: the matrix the preconditioner inverts
+    directions::Matrix{Float64}          # U
+    base_images::Matrix{Float64}         # C0 = A0 U, orthonormal columns
+    count::Int
+    novelty::Float64                     # a direction is kept if more than this share of its image is new
+    guard::ReentrantLock
+    buffers::Channel{Tuple{Matrix{Float64},Matrix{Float64}}}
+    offered::Int
+    learning_seconds::Float64
+    images_seconds::Float64
+    failed::Bool
+end
+
+function DirectionStore(base::SparseMatrixCSC, capacity::Integer; novelty::Real=NOVELTY)
+    capacity >= 1 || error("The store of kept directions needs room for at least one")
+    rows = size(base, 1)
+    buffers = Channel{Tuple{Matrix{Float64},Matrix{Float64}}}(Threads.nthreads())
+    for _ in 1:Threads.nthreads()
+        put!(buffers, (zeros(Float64, BLOCK, rows), zeros(Float64, BLOCK, rows)))
+    end
+    return DirectionStore(base, zeros(Float64, rows, capacity), zeros(Float64, rows, capacity), 0,
+        Float64(novelty), ReentrantLock(), buffers, 0, 0.0, 0.0, false)
+end
+
+"One group of directions times the matrix: `into[slot, row]` for the directions in `from[slot, column]`."
+function product_block!(into::Matrix{Float64}, matrix::SparseMatrixCSC, from::Matrix{Float64})
+    fill!(into, 0.0)
+    rows, values = rowvals(matrix), nonzeros(matrix)
+    @inbounds for column in 1:size(matrix, 2)
+        entries = ntuple(slot -> from[slot, column], Val(BLOCK))
+        for k in nzrange(matrix, column)
+            row = rows[k]
+            value = values[k]
+            @simd for slot in 1:BLOCK
+                into[slot, row] += value * entries[slot]
+            end
+        end
+    end
+    return into
+end
+
+"""
+`images[:, 1:count] = matrix * directions[:, 1:count]`, the directions in groups of BLOCK and a group to a task.
+A product of one direction reads the whole matrix (0.6 GB for GTAP 12b); a group reads it once for all of its
+directions, which is what keeps the images of a full store cheaper than the applications of the factor they save.
+"""
+function products!(images::AbstractMatrix{Float64}, store::DirectionStore, matrix::SparseMatrixCSC,
+    directions::AbstractMatrix{Float64}, count::Integer)
+    groups = [first:min(first + BLOCK - 1, count) for first in 1:BLOCK:count]
+    Threads.@threads for group in groups
+        from, into = take!(store.buffers)
+        try
+            fill!(from, 0.0)
+            @inbounds for (slot, column) in enumerate(group)
+                @simd for row in axes(directions, 1)
+                    from[slot, row] = directions[row, column]
+                end
+            end
+            product_block!(into, matrix, from)
+            @inbounds for (slot, column) in enumerate(group)
+                @simd for row in axes(images, 1)
+                    images[row, column] = into[slot, row]
+                end
+            end
+        finally
+            put!(store.buffers, (from, into))
+        end
+    end
+    return images
+end
+
+"""
+New directions (what the preconditioner gave in the iterations of some solves) join the store, as a group: their
+images under the start matrix are made in one pass through it for every BLOCK of them, what the store explains of
+those images is taken out of all of them at once, and they are then set against each other in the order they came.
+A direction of which hardly anything is new is not kept.  Returns the number of directions the store holds.
+
+Called between the solves, not during them: a solve works with the store as it stood when its sweep began, so the
+three stages of a sweep, which overlap in time, see the same store in every run.
+"""
+function learn!(store::DirectionStore, fresh::Vector{Vector{Float64}})
+    started = time()
+    lock(store.guard) do
+        capacity = size(store.directions, 2)
+        rows = size(store.directions, 1)
+        usable = [candidate for candidate in fresh if length(candidate) == rows && all(isfinite, candidate)]
+        store.offered += length(usable)
+        room = capacity - store.count
+        length(usable) > room && resize!(usable, room)
+        isempty(usable) && return nothing
+        fresh_directions = Matrix{Float64}(undef, rows, length(usable))
+        for (column, candidate) in enumerate(usable)
+            copyto!(view(fresh_directions, :, column), candidate)
+        end
+        fresh_images = Matrix{Float64}(undef, rows, length(usable))
+        products!(fresh_images, store, store.base, fresh_directions, length(usable))
+        whole = [norm(view(fresh_images, :, column)) for column in axes(fresh_images, 2)]
+        held = store.count
+        if held > 0
+            images = view(store.base_images, :, 1:held)
+            directions = view(store.directions, :, 1:held)
+            for _ in 1:2                       # twice: the part left over is often a small share of the whole
+                explained = transpose(images) * fresh_images
+                mul!(fresh_images, images, explained, -1.0, 1.0)
+                mul!(fresh_directions, directions, explained, -1.0, 1.0)
+            end
+        end
+        for column in axes(fresh_images, 2)
+            image = view(fresh_images, :, column)
+            direction = view(fresh_directions, :, column)
+            # against the directions of this group that were kept before it
+            for earlier in (held + 1):store.count, _ in 1:2
+                share = dot(view(store.base_images, :, earlier), image)
+                axpy!(-share, view(store.base_images, :, earlier), image)
+                axpy!(-share, view(store.directions, :, earlier), direction)
+            end
+            new = norm(image)
+            (isfinite(whole[column]) && whole[column] > 0.0 && isfinite(new) &&
+                new > store.novelty * whole[column]) || continue
+            position = store.count + 1
+            @views store.base_images[:, position] .= image ./ new
+            @views store.directions[:, position] .= direction ./ new
+            store.count = position
+        end
+        return nothing
+    end
+    lock(() -> (store.learning_seconds += time() - started), store.guard)
+    return store.count
+end
+
+"The kept directions as one solve uses them: their images under its matrix and the factor of the small fit."
+struct KeptSpace{TI<:AbstractMatrix{Float64},TD<:AbstractMatrix{Float64}}
+    images::TI                           # W = A U
+    directions::TD                       # U
+    solver::Cholesky{Float64,Matrix{Float64}}
+    products::Vector{Float64}            # W'v, work of the fit
+end
+
+"""
+The store made ready for a solve with `matrix`; `images` is the caller's own array (rows x capacity of the store),
+filled here.  `nothing` if the store is empty or cannot be used.
+"""
+function kept_space(store::DirectionStore, matrix::SparseMatrixCSC, images::Matrix{Float64})
+    store.failed && return nothing
+    held = lock(() -> store.count, store.guard)
+    (held == 0 || size(images, 2) < held || size(matrix) != size(store.base)) && return nothing
+    filled = view(images, :, 1:held)
+    directions = view(store.directions, :, 1:held)
+    seconds = @elapsed products!(filled, store, matrix, directions, held)
+    lock(() -> (store.images_seconds += seconds), store.guard)
+    # the columns of U are orthonormal in their images under A0, and A is close to A0: W'W is close to the identity
+    gram = transpose(filled) * filled
+    all(isfinite, gram) || return nothing
+    solver = cholesky!(Symmetric(gram); check=false)
+    issuccess(solver) || return nothing
+    return KeptSpace(filled, directions, solver, Vector{Float64}(undef, held))
+end
+
+"Coefficients of the least-squares fit of `vector` with the images."
+function fit!(coefficients::AbstractVector{Float64}, space::KeptSpace, vector::AbstractVector{Float64})
+    mul!(space.products, transpose(space.images), vector)
+    ldiv!(coefficients, space.solver, space.products)
+    return coefficients
+end
+
+"The fit of the residual of a starting guess: the guess is corrected and the residual reduced, with no application."
+function start_fit!(space::KeptSpace, solution::AbstractVector{Float64}, residual::AbstractVector{Float64})
+    coefficients = Vector{Float64}(undef, size(space.images, 2))
+    fit!(coefficients, space, residual)
+    mul!(solution, space.directions, coefficients, 1.0, 1.0)
+    mul!(residual, space.images, coefficients, -1.0, 1.0)
+    return nothing
+end
+
+# What GMRES asks of a space it is to stay out of: the one built from harmonic Ritz vectors (a named tuple, see
+# prepare_deflation_space!) and the kept directions answer the same three questions.
+space_rank(space::NamedTuple) = space.rank
+space_rank(space::KeptSpace) = size(space.images, 2)
+
+"The part of `work` that lies in the space is taken out; its coefficients go to `coefficients`."
+function leave_space!(coefficients, space::NamedTuple, work)
+    mul!(coefficients, transpose(space.c_basis), work)
+    mul!(work, space.c_basis, coefficients, -1.0, 1.0)
+    return nothing
+end
+function leave_space!(coefficients, space::KeptSpace, work)
+    fit!(coefficients, space, work)
+    mul!(work, space.images, coefficients, -1.0, 1.0)
+    return nothing
+end
+
+"The correction of the solution that goes with the parts taken out (`weights`: their coefficients, combined)."
+space_correction(space::NamedTuple, weights) = space.u_tilde * weights
+space_correction(space::KeptSpace, weights) = space.directions * weights
+
 apply_preconditioner!(output, factor, rhs, ::Nothing) = factor_solve!(output, factor, rhs)
 apply_preconditioner!(output, factor, rhs, callback) = callback(output, rhs)
 
@@ -596,8 +822,7 @@ function update_iterate!(
             # GCRO-DR: the C-components removed during Arnoldi are restored
             # through the recycled space so matrix*correction has no residual
             # leakage along C (matrix*u_tilde == c_basis exactly).
-            y_accum .-= deflation_space.u_tilde *
-                (@view(deflation_b[:, 1:inner]) * coefficients)
+            y_accum .-= space_correction(deflation_space, @view(deflation_b[:, 1:inner]) * coefficients)
         end
         copyto!(correction, y_accum)
     else
@@ -632,8 +857,13 @@ function gmres_right_pardiso(
     deflation_extract_count=0,
     flexible=false,
     workspace=nothing,
+    kept_space=nothing,
+    keep_directions=false,
 )
     deflation_extract_count >= 0 || error("GMRES deflation extract count must be nonnegative")
+    (kept_space === nothing && !keep_directions) || flexible || error(
+        "Kept directions need flexible GMRES",
+    )
     deflation_extract_count == 0 || flexible || error(
         "GMRES harmonic-Ritz extraction requires flexible mode",
     )
@@ -774,6 +1004,26 @@ function gmres_right_pardiso(
             copyto!(solution, base_solution)
         end
     end
+    if kept_space !== nothing && deflation_space === nothing
+        # (kept directions) The residual of the starting guess is fitted with the images of the kept directions:
+        # no application of the factor.  The residual is then made again with the matrix itself, and the search
+        # below stays outside the span of the images.
+        start_fit!(kept_space, base_solution, residual)
+        mul!(residual, matrix, base_solution)
+        @. residual = rhs - residual
+        if all(isfinite, residual)
+            deflation_space = kept_space
+            deflation_vectors_requested = deflation_vectors_used = space_rank(kept_space)
+            deflation_accepted = true
+            deflation_b = Matrix{Float64}(undef, space_rank(kept_space), restart)
+            copyto!(solution, base_solution)
+        else
+            # a fit that went wrong: back to the guess as it was
+            copyto!(base_solution, solution)
+            mul!(residual, matrix, solution)
+            @. residual = rhs - residual
+        end
+    end
     effective_initial_guess = initial_guess === nothing && deflation_space === nothing ?
         nothing : base_solution
     total_iterations = 0
@@ -782,6 +1032,7 @@ function gmres_right_pardiso(
     initial_relative_residual = residual_norm / rhs_norm
     extraction_best_inner = 0
     extraction_vectors = Vector{Vector{Float64}}()
+    fresh_directions = Vector{Vector{Float64}}()
     # Harmonic Ritz information is richest in the largest completed Arnoldi
     # cycle; later cycles win ties because their residuals concentrate on the
     # slow modes. Extraction must run at cycle end, before Z is overwritten.
@@ -822,12 +1073,10 @@ function gmres_right_pardiso(
             )
             preconditioner_solves += 1
             flexible && copyto!(@view(preconditioned_basis[:, inner]), preconditioned)
+            keep_directions && push!(fresh_directions, copy(preconditioned))
             mul!(work, matrix, preconditioned)
-            if deflation_space !== nothing
-                b_column = @view(deflation_b[:, inner])
-                mul!(b_column, transpose(deflation_space.c_basis), work)
-                mul!(work, deflation_space.c_basis, b_column, -1.0, 1.0)
-            end
+            deflation_space === nothing ||
+                leave_space!(@view(deflation_b[:, inner]), deflation_space, work)
 
             for _ in 1:2
                 for previous in 1:inner
@@ -955,6 +1204,7 @@ function gmres_right_pardiso(
         deflation_vectors_used=deflation_vectors_used,
         deflation_accepted=deflation_accepted,
         ritz_vectors=ritz_vectors,
+        directions=fresh_directions,
         flexible=flexible,
         converged=residual_norm <= target,
     )
@@ -963,5 +1213,6 @@ end
 export batched_factor_solve!, GMRESWorkspace, gmres_right_pardiso, PardisoSolveWorkspace,
     start_batched_pardiso, stop_batched_pardiso!
 export LockstepPardiso, start_lockstep_pardiso, lockstep_expect!, lockstep_leave!
+export DirectionStore, kept_space, learn!
 
 end

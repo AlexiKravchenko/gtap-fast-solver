@@ -123,6 +123,12 @@ later run, the reference run included, about 10 seconds from the command to its 
   each time.
 - Lower PARDISO's thread count below that of the factorization, or hand PARDISO a matrix whose indices
   are not of its integer type (docs/agents/ARCHITECTURE.md, "The factor").
+- Drop directions from the store of kept directions by age, give it images made with another matrix
+  than that of the solve, or let it learn while solves are running (ARCHITECTURE.md, "A sweep, and
+  what a run waits for": each of the three was tried and made runs slower, or different from run to
+  run).
+- Mark PARDISO's solves as safe for the garbage collector (ARCHITECTURE.md, "The garbage collector
+  and PARDISO": an unexplained crash).
 - Push, tag on the remote or publish without the maintainer asking for it.
 
 **Always**

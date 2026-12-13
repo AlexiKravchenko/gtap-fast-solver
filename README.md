@@ -2,8 +2,8 @@
 
 A fast solver, written in Julia, for the standard GTAP model (version 7) on full-size databases.
 
-On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **two to two and a
-half minutes**, after a one-time preparation of about ten. GEMPACK with Gragg's method takes 17 to
+On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **under two
+minutes**, after a one-time preparation of about ten. GEMPACK with Gragg's method takes 17 to
 73 minutes for the same cases on the same machine, depending on its setting. All 643,184 results
 compared per case agree with a finer reference solution, within the yardstick defined under
 [Check a run](#check-a-run).
@@ -20,7 +20,7 @@ benchmark and the accuracy checks are documented in
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 1.6.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 1.7.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -38,9 +38,9 @@ benchmark and the accuracy checks are documented in
 
 | Database | Unknowns | Memory of a run | Disk, work folder | Preparation, once | A run |
 |---|---:|---:|---:|---:|---:|
-| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 2.5 minutes |
+| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 1.9 minutes |
 | GTAP 12b aggregated to 10 × 10 | 5,287 | under 4 GB | 22 MB | 1.5 minutes | 11 seconds |
-| The 3 × 3 example | 716 | under 4 GB | 3 MB | 1.5 minutes | 10 seconds |
+| The 3 × 3 example | 716 | under 4 GB | 3 MB | 1.5 minutes | 8 seconds |
 
 Measured on a laptop with an Intel Core Ultra 9 185H and 64 GB, from the command to its end. For the
 two small databases nearly all of the time is Julia starting and, in the preparation, compiling the
@@ -151,7 +151,7 @@ julia run_fast.jl --name eu_tha_rigid --scenario scenarios\eu_tha_rigid.cmf --sc
 ```
 
 Several scenarios can share one Julia process, which saves the start-up: each after the first costs
-its solve plus about two seconds. Names and files are paired in order:
+its solve plus a few seconds. Names and files are paired in order:
 
 ```powershell
 julia run_fast.jl --name eu_tha gbr_ind --scenario scenarios\eu_tha_standard.cmf scenarios\gbr_ind_standard.cmf --scope scenarios\scope_standard.cmf
@@ -182,8 +182,9 @@ an ordinary run has a largest gap of 0.0004, and a run deliberately left unsettl
 7 values above 0.01. The check covers the demand side of the standard model
 (`results\behaviour_check.csv` has one line per group). It is a warning light, not a proof.
 
-**3. A comparison with the `reference` setting**, for every new kind of scenario or database. The
-reference setting halves the intervals, so agreement shows that four intervals carry the shock:
+**3. A comparison with the `reference` setting**, for every new kind of scenario or database, and
+for every kind of scenario that is to be run with `--kept-directions on`. The reference setting halves
+the intervals, so agreement shows that four intervals carry the shock:
 
 ```powershell
 julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
@@ -211,6 +212,7 @@ on seven cases and a stress test with tariff cuts of up to 95 per cent.
 | `--extra-sweeps` | `3` | The most sweeps added to an interval whose residual is still above the limit; `0` adds none. |
 | `--refine-limit` | `0.005` | That limit. A run that ends an interval above it is marked `needs refinement`. |
 | `--behaviour-check` | `on` | The check of the end state against the demand equations in levels. A few seconds. |
+| `--kept-directions` | `off` | `on`: the linear solves of a run keep the directions they found, and later solves use them. Half the applications of the factor on GTAP 12b and a sixth less time, for about 3 GB more memory. Off because with very large shocks a few results in very small sectors came out differently ([Check a run](#check-a-run)). |
 | `--diagnose` | `on` | After a run that stopped or needs refinement: what failed, why, and what to do ([Troubleshooting](#troubleshooting)). A run that ends well is not touched. |
 | `--heap-hint` | `18G` | Julia's heap-size hint for the solver process. Lower it (`10G`) when memory is tight. |
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
@@ -264,11 +266,12 @@ times slower, with the same results:
 | | 32 GB laptop | 64 GB benchmark machine |
 |---|---:|---:|
 | Preparation, once | 47 minutes | about 10 minutes |
-| First run (it also compiles the model's code) | 20 minutes | about 4 minutes |
-| Later runs | 12.5 minutes | about 3 minutes |
+| First run (it also compiles the model's code) | 20 minutes | about 3 minutes |
+| Later runs | 12.5 minutes | under 2 minutes |
 
-These figures were taken with the factor in its earlier form (`prepare.jl --factor-form columns`).
-The present form is 0.9 GB larger in memory and has not been tried on this laptop.
+The laptop's figures were taken with an earlier version, whose factor had another form
+(`prepare.jl --factor-form columns`); the present form is 0.9 GB larger in memory and has not been
+tried on this laptop.
 
 The run needs more memory than the machine has (45.7 GB were in use at the peak), so it fits only
 because Windows enlarges the pagefile. Less than 32 GB has not been tried. What helps, most

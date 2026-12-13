@@ -1,4 +1,34 @@
 include(joinpath(@__DIR__, "run_gtap_gragg_condensed.jl"))
+include(joinpath(@__DIR__, "gtap_behaviour_check.jl"))
+
+"""
+The check of the demand equations in levels for a finished scenario (gtap_behaviour_check.jl), made in this process:
+its code is compiled here, and a launcher would compile it again for every call.  Writes the table and a short
+summary for the launcher into the results folder.  If anything goes wrong it writes no summary, and the launcher
+makes the check itself.  `shocked_text`: the shocked variables joined with +, or - for none.
+"""
+function behaviour_check_files(results_dir, common, shocked_text)
+    summary_path = joinpath(results_dir, "behaviour_check_summary.txt")
+    try
+        option = name -> begin
+            position = findfirst(==("--" * name), common)
+            position === nothing ? "" : common[position + 1]
+        end
+        tab, sti, basedata = option("native-tab"), option("native-sti"), option("basedata")
+        (isempty(tab) || isempty(sti) || isempty(basedata)) && return nothing
+        shocked = Set{String}(String(name) for name in split(shocked_text, '+') if !isempty(name) && name != "-")
+        started = time()
+        groups = GTAPBehaviourCheck.check(results_dir, dirname(abspath(basedata)), tab, sti, shocked)
+        line, largest, above = GTAPBehaviourCheck.summary(groups)
+        write(joinpath(results_dir, "behaviour_check.csv"), GTAPBehaviourCheck.table(groups))
+        write(summary_path, join((line, isnan(largest) ? "" : string(largest), above,
+            count(item -> item.cells > 0, groups), length(groups), GTAPBehaviourCheck.TOLERANCE,
+            round(time() - started; digits=2)), '\n') * "\n")
+    catch
+        rm(summary_path; force=true)
+    end
+    return nothing
+end
 
 function split_batch_args(args)
     common = String[]
@@ -108,6 +138,9 @@ function batch_main(args=ARGS)
                 "seconds=$(round(seconds; digits=3)) output=$output_dir",
             )
             flush(stdout)
+            # the behaviour check of this scenario, if the launcher asked for it with the case
+            shocked_text = batch_value(row, "behaviour_check_shocked")
+            isempty(shocked_text) || isempty(output_dir) || behaviour_check_files(output_dir, common, shocked_text)
         end
     finally
         close_resident_cache!(cache)

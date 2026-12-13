@@ -76,8 +76,12 @@ function string_sets(path, names)
         for name in names)
 end
 
-"Percentage changes of the run, by variable: labels joined with | => value."
-function solution(path)
+"The variables the checks read from the results of a run: lines of any other variable are passed over."
+const WANTED = Set(["pds", "pms", "ppa", "pga", "pia", "pid", "pim", "tpd", "tpm", "tgd", "tgm", "tid", "tim",
+    "tfd", "tfm", "qms", "peb", "tfe"])
+
+"Percentage changes of the run, by variable: labels joined with | => value.  With `wanted`, of those variables only."
+function solution(path, wanted=nothing)
     found = Dict{String,Dict{String,Float64}}()
     open(path) do io
         header = split(readline(io), ',')
@@ -88,6 +92,11 @@ function solution(path)
             error("$path does not have the columns of a solution")
         for line in eachline(io)
             isempty(line) && continue
+            if wanted !== nothing
+                cut = findfirst(',', line)
+                cut === nothing && continue
+                lowercase(SubString(line, 1, prevind(line, cut))) in wanted || continue
+            end
             fields = split(line, ',')
             dimensions = parse(Int, fields[count_column])
             label = join((lowercase(fields[first_label + k - 1]) for k in 1:dimensions), '|')
@@ -129,7 +138,7 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
     header_of = Dict(read.name => (read.file_name, read.header) for read in program.reads)
     declared = Dict(item.name => [qualifier.set_name for qualifier in item.qualifiers] for item in program.coefficients)
     sets = string_sets(joinpath(db, "sets.har"), ("REG", "COMM", "ACTS", "ENDW"))
-    results = solution(joinpath(results_dir, "julia_integrated_solution.csv"))
+    results = solution(joinpath(results_dir, "julia_integrated_solution.csv"), WANTED)
 
     data_names = ["vdpp", "vmpp", "vdgp", "vmgp", "vdip", "vmip", "vdfp", "vmfp", "vxsb", "vmsb", "evfp"]
     parameter_names = ["esubd", "esubm", "esubva"]

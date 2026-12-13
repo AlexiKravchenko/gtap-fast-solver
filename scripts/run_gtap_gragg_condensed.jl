@@ -2507,6 +2507,8 @@ function collocation_derivatives(
     prepare_factor_refresh_batch=nothing,
     linear_tolerance=nothing,
     system_override=nothing,
+    stage_order=nothing,
+    after_evaluations=nothing,
 )
     stage_count = length(stage_states)
     length(lambdas) == stage_count || error("Collocation state/lambda count mismatch")
@@ -2516,10 +2518,11 @@ function collocation_derivatives(
 
     factor_refresh_batch = prepare_factor_refresh_batch === nothing ? nothing :
         prepare_factor_refresh_batch(stage_count, interval_index, iteration)
-    evaluate_stage = function (stage_index, lane_dir)
+    evaluate_stage = function (stage_index, lane_dir, on_refresh_start=nothing)
         raw = try
             keywords = (;)
             lane_dir === nothing || (keywords = merge(keywords, (; lane_dir)))
+            on_refresh_start === nothing || (keywords = merge(keywords, (; on_refresh_start)))
             factor_refresh_batch === nothing || (
                 keywords = merge(keywords, (; factor_refresh_batch))
             )
@@ -2554,6 +2557,24 @@ function collocation_derivatives(
         for stage_index in 1:stage_count
             evaluate_stage(stage_index, nothing)
         end
+    elseif stage_order !== nothing && system_override === nothing && length(trajectory_lanes) >= stage_count
+        # (pipeline) The stages take the engine in the given order.  A stage is started when the one before it
+        # has the engine (or has ended), so the order in which they queue for it is the order asked for.
+        sort(stage_order) == collect(1:stage_count) || error("The stage order must name every stage once")
+        tasks = Task[]
+        for (position, stage_index) in enumerate(stage_order)
+            has_engine = Base.Event()
+            lane = trajectory_lanes[position]
+            push!(tasks, Threads.@spawn begin
+                try
+                    evaluate_stage(stage_index, lane, () -> notify(has_engine))
+                finally
+                    notify(has_engine)
+                end
+            end)
+            wait(has_engine)
+        end
+        foreach(fetch, tasks)
     else
         active_lanes = trajectory_lanes[1:min(length(trajectory_lanes), stage_count)]
         next_stage = Ref(1)
@@ -2574,6 +2595,7 @@ function collocation_derivatives(
         end
         foreach(fetch, tasks)
     end
+    after_evaluations === nothing || after_evaluations()
     return derivatives
 end
 
@@ -2609,6 +2631,8 @@ function gauss_collocation_interval(
     frozen_predictor_tolerance=nothing,
     refinement_limit=0.0,
     refinement_iterations=0,
+    stage_order=nothing,
+    after_evaluations=nothing,
 )
     # (version 1.2.0) Sweeps beyond those of the setting: when the stage residual after the last sweep of the
     # setting is still above `refinement_limit` (the limit above which the launcher says "needs refinement"), the
@@ -2633,6 +2657,7 @@ function gauss_collocation_interval(
                 linear_tolerance=frozen_predictor_tolerance,
                 state_coordinate=state_coordinate,
                 system_override=initial_system,
+                after_evaluations=after_evaluations,
             )
             [
                 state_coordinate == "log" ?
@@ -2697,25 +2722,37 @@ function gauss_collocation_interval(
             state_coordinate=state_coordinate,
             prepare_factor_refresh_batch=prepare_factor_refresh_batch,
             linear_tolerance=linear_tolerance,
+            stage_order=stage_order,
         )
-        mapped_states = [
-            state_coordinate == "log" ?
-                weighted_log_advance(
-                    initial,
-                    derivatives,
-                    collect(@view(tableau.a[stage_index, :])),
-                    Float64(interval),
-                ) :
-                weighted_advance(
-                    initial,
-                    derivatives,
-                    collect(@view(tableau.a[stage_index, :])),
-                    Float64(interval),
-                )
-            for stage_index in 1:stages
-        ]
-        foreach(validate_state, mapped_states)
-        gaps = [embedded_state_gap(mapped_states[index], stage_states[index]) for index in 1:stages]
+        # (sweep end) The new state of each stage, its check and its distance to the old one, and the estimate
+        # of the end point: four pieces of work on the whole database that do not depend on each other, each
+        # in a task of its own.  A failed check is raised as it was (not wrapped by the task).
+        plain_fetch = task -> try
+            fetch(task)
+        catch problem
+            problem isa TaskFailedException ? throw(problem.task.exception) : rethrow()
+        end
+        # (kept directions) beside them, the store takes in what the solves of this sweep found; it is done
+        # before the next sweep begins (no solve runs meanwhile)
+        learning_task = after_evaluations === nothing ? nothing : Threads.@spawn after_evaluations()
+        advance_with = weights -> state_coordinate == "log" ?
+            weighted_log_advance(initial, derivatives, weights, Float64(interval)) :
+            weighted_advance(initial, derivatives, weights, Float64(interval))
+        endpoint_task = Threads.@spawn begin
+            estimate = advance_with(tableau.b)
+            validate_state(estimate)
+            estimate
+        end
+        stage_tasks = map(1:stages) do stage_index
+            Threads.@spawn begin
+                mapped = advance_with(collect(@view(tableau.a[stage_index, :])))
+                validate_state(mapped)
+                (mapped, embedded_state_gap(mapped, stage_states[stage_index]))
+            end
+        end
+        advanced = map(plain_fetch, stage_tasks)
+        mapped_states = [first(item) for item in advanced]
+        gaps = [last(item) for item in advanced]
         maximum_scaled_gap_index = argmax([gap.maximum_scaled for gap in gaps])
         maximum_scaled = gaps[maximum_scaled_gap_index].maximum_scaled
         maximum_scaled_header = gaps[maximum_scaled_gap_index].maximum_scaled_header
@@ -2724,10 +2761,8 @@ function gauss_collocation_interval(
         # the sweeps of the setting are done and no further one is called for (version 1.2.0)
         sweeps_done = iteration == last_iteration ||
             (iteration >= iterations && maximum_scaled <= refinement_limit)
-        iteration_endpoint_estimate = state_coordinate == "log" ?
-            weighted_log_advance(initial, derivatives, tableau.b, Float64(interval)) :
-            weighted_advance(initial, derivatives, tableau.b, Float64(interval))
-        validate_state(iteration_endpoint_estimate)
+        iteration_endpoint_estimate = plain_fetch(endpoint_task)
+        learning_task === nothing || plain_fetch(learning_task)
         solution_gap = if previous_endpoint_estimate === nothing
             gaps[argmax([gap.solution_maximum_scaled for gap in gaps])]
         else
@@ -2956,8 +2991,72 @@ the checkpoint files; they are not written to the GTAPDATA HAR.
     )
 end
 
+# (early restore) Reading the stored factor takes 5 to 10 seconds, and nothing else in the set-up of a scenario
+# needs it.  It is started as the first thing a scenario does, on a thread of its own, and collected where the
+# set-up used to read it; the call into PARDISO is marked as safe for the garbage collector, so the rest of the
+# set-up is not held up by it.  There is one reading for a stored factor in a process: a scenario that stops
+# before it has collected the factor leaves the reading to the next one.
+const EARLY_FACTOR_RESTORES = Dict{Any,Task}()
+# (kept directions) the smallest system for which the linear solves keep their directions
+const KEPT_DIRECTIONS_FROM_ROWS = 50_000
+const EARLY_FACTOR_LOCK = ReentrantLock()
+
+function early_factor_restore(args, resident_cache)
+    Threads.nthreads() > 1 || return nothing
+    (haskey(args, "checkpoint") && haskey(args, "artifact")) || return nothing
+    lowercase(get(args, "backend", "pardiso-gmres")) == "pardiso-gmres" || return nothing
+    lowercase(get(args, "factor-refresh-cycling", "false")) in ("false", "0", "no") || return nothing
+    isempty(strip(get(args, "secondary-checkpoint", ""))) || return nothing
+    checkpoint_dir = abspath(args["checkpoint"])
+    artifact_dir = abspath(get(args, "preconditioner-artifact", args["artifact"]))
+    threads = parse(Int, get(args, "threads", "4"))
+    resident_cache !== nothing && any(key -> key isa Tuple && first(key) == checkpoint_dir,
+        keys(resident_cache.factors)) && return nothing
+    key = (checkpoint_dir, artifact_dir, threads)
+    return lock(EARLY_FACTOR_LOCK) do
+        get!(EARLY_FACTOR_RESTORES, key) do
+            Threads.@spawn begin
+                system, metadata = load_condensed_artifact(artifact_dir)
+                factor, restore_call, checkpoint_metadata = nothing, 0.0, nothing
+                seconds = @elapsed begin
+                    factor, restore_call, checkpoint_metadata = restore_factor_checkpoint(
+                        system,
+                        checkpoint_dir;
+                        artifact_id=metadata.artifact_id,
+                        threads=threads,
+                    )
+                end
+                (
+                    checkpoint_dir=checkpoint_dir,
+                    artifact_id=metadata.artifact_id,
+                    factor=factor,
+                    restore_call=restore_call,
+                    checkpoint_metadata=checkpoint_metadata,
+                    seconds=seconds,
+                )
+            end
+        end
+    end
+end
+
+"What an early reading of the factor gave; if it failed, its error is raised as it was."
+function collect_early_factor(task)
+    try
+        return fetch(task)
+    catch problem
+        problem isa TaskFailedException ? throw(problem.task.exception) : rethrow()
+    finally
+        lock(EARLY_FACTOR_LOCK) do
+            for (key, stored) in collect(EARLY_FACTOR_RESTORES)
+                stored === task && delete!(EARLY_FACTOR_RESTORES, key)
+            end
+        end
+    end
+end
+
 function main(cli_args=ARGS; resident_cache=nothing)
     args = parse_args(cli_args)
+    early_restore = early_factor_restore(args, resident_cache)
     track_cge301_reports = get(args,"cge301-integrate-reports","false") == "true"
     cge301_closure = get(args,"cge301-closure","standard")
     cge301_closure in ("standard","fixed_trade","duty_saving") || error("Unknown US closure")
@@ -3519,6 +3618,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
         "yes",
     )
     gmres_recycle_depth = parse(Int, get(args, "gmres-recycle-depth", "0"))
+    # (kept directions) room in the store of directions that the linear solves of a run leave for later ones; 0: none
+    gmres_kept_directions = parse(Int, get(args, "gmres-kept-directions", "0"))
+    gmres_kept_directions >= 0 || error("gmres-kept-directions takes a number from 0 up")
     gmres_recycle_scope = lowercase(get(args, "gmres-recycle-scope", "stage"))
     gmres_recycle_coefficient_limit = parse(
         Float64,
@@ -3560,6 +3662,12 @@ function main(cli_args=ARGS; resident_cache=nothing)
     )
     trajectory_workers >= 1 || error("Trajectory workers must be at least one")
     stage_batch = lowercase(get(args, "collocation-stage-batch", "false")) in ("true", "1", "yes")
+    # the stages of a sweep one behind the other instead of side by side: "auto" is on for a factor by rows
+    stage_pipeline_request = lowercase(get(args, "collocation-stage-pipeline", "auto"))
+    stage_pipeline_request in ("auto", "true", "false") || error(
+        "collocation-stage-pipeline takes auto, true or false",
+    )
+    stage_pipeline = false
     # tolerance of the linear solve of the frozen first predictor (default: the tolerance of every other solve)
     collocation_frozen_predictor_tolerance = haskey(args, "collocation-frozen-predictor-tolerance") ?
         parse(Float64, args["collocation-frozen-predictor-tolerance"]) : nothing
@@ -4064,6 +4172,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
         end
         preconditioner_artifact_metadata = preconditioner_metadata
         restore_call = 0.0
+        early_restore_seconds = -1.0
         checkpoint_metadata = nothing
         factor_cache_key = (
             checkpoint_dir,
@@ -4081,12 +4190,22 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 checkpoint_metadata = cached.metadata
                 restore_call = 0.0
             else
-                factor, restore_call, checkpoint_metadata = restore_factor_checkpoint(
-                    preconditioner_system,
-                    checkpoint_dir;
-                    artifact_id=preconditioner_metadata.artifact_id,
-                    threads=threads,
-                )
+                # (early restore) the reading that was started when the scenario began, if it is of this factor
+                early = early_restore === nothing ? nothing : collect_early_factor(early_restore)
+                if early !== nothing && early.checkpoint_dir == checkpoint_dir &&
+                    early.artifact_id == preconditioner_metadata.artifact_id
+                    factor, restore_call, checkpoint_metadata =
+                        early.factor, early.restore_call, early.checkpoint_metadata
+                    early_restore_seconds = early.seconds
+                else
+                    early === nothing || finalize(early.factor.solver)
+                    factor, restore_call, checkpoint_metadata = restore_factor_checkpoint(
+                        preconditioner_system,
+                        checkpoint_dir;
+                        artifact_id=preconditioner_metadata.artifact_id,
+                        threads=threads,
+                    )
+                end
                 resident_cache === nothing || factor_refresh_cycling || (
                     resident_cache.factors[factor_cache_key] = (
                         factor=factor,
@@ -4099,7 +4218,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
             stage="restore_factor",
             seconds=seconds,
             note="restore_call=$restore_call factor_nnz=$(checkpoint_metadata.factor_nonzeros) " *
-                "factor_precision=$(checkpoint_metadata.factor_eltype) resident_hit=$factor_cache_hit",
+                "factor_precision=$(checkpoint_metadata.factor_eltype) resident_hit=$factor_cache_hit " *
+                "read_beside_the_set_up=$(early_restore_seconds >= 0.0) read_seconds=$(max(early_restore_seconds, 0.0))",
         ))
         if has_secondary_preconditioner
             secondary_artifact_dir = abspath(secondary_preconditioner_artifact)
@@ -4458,6 +4578,14 @@ function main(cli_args=ARGS; resident_cache=nothing)
             end
             return FactorRefreshBatch(expected, restore_callback)
         end
+    elseif stage_batch && coefficient_provider == "native" && (stage_pipeline_request == "true" ||
+        (stage_pipeline_request == "auto" && GTAPPardisoGMRES.factor_by_rows(factor)))
+        # (pipeline) A factor by rows is applied to one right-hand side at a time, so nothing is gained by
+        # collecting the three requests of a sweep.  The stages refresh in turn and each starts its solve as
+        # soon as its own matrix is there: the factor works for the first stage while the engine refreshes
+        # the second, and is not left idle while every solve does its own matrix product.  No group is
+        # announced, so the broker serves each request at once, in the order they come.
+        stage_pipeline = true
     elseif stage_batch
         # every sweep: the stages refresh in turn, wait for each other, then solve in lockstep
         prepare_factor_refresh_batch = function (expected, _, _)
@@ -4472,6 +4600,34 @@ function main(cli_args=ARGS; resident_cache=nothing)
         prepare_factor_refresh_batch = (expected, _, _) -> FactorRefreshBatch(expected, () -> nothing)
     end
 
+    # what Julia's garbage collector has done in this process so far: the scenario's share goes into its summary
+    collector_before = Base.gc_num()
+    # (kept directions, gtap_pardiso_gmres.jl) The store of this scenario.  Its start matrix is the one the
+    # preconditioner inverts: the matrix of the scenario's closure at the initial data.  Every stage has an array
+    # of its own for the images of the store under its matrix.
+    # A small model applies its factor in microseconds: there the store would cost more than it saves.
+    kept_store = backend == "pardiso-gmres" && gmres_kept_directions > 0 && gmres_flexible &&
+        gmres_deflation_count == 0 && base_system !== nothing &&
+        size(base_system.matrix, 1) >= KEPT_DIRECTIONS_FROM_ROWS ?
+        DirectionStore(base_system.matrix, gmres_kept_directions) : nothing
+    kept_images_by_lane = Dict{String,Matrix{Float64}}()
+    # what the solves of the present sweep found, by the number of their evaluation; taken into the store when the
+    # sweep is over, in that order (learn_from_sweep), so that the store a solve sees does not depend on which of
+    # the overlapping stages happened to finish first
+    kept_waiting = Dict{Int,Vector{Vector{Float64}}}()
+    learn_from_sweep = kept_store === nothing ? nothing : () -> begin
+        fresh = lock(solver_state_lock) do
+            ordered = Vector{Vector{Float64}}()
+            for key in sort!(collect(keys(kept_waiting)))
+                append!(ordered, kept_waiting[key])
+            end
+            empty!(kept_waiting)
+            ordered
+        end
+        isempty(fresh) || learn!(kept_store, fresh)
+        return nothing
+    end
+
     function evaluate(
         state,
         lambda,
@@ -4482,6 +4638,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
         lane_dir=work_dir,
         factor_refresh_batch=nothing,
         solve_tolerance=gmres_tolerance,
+        on_refresh_start=nothing,
     )
         current_pass = lock(pass_lock) do
             pass_number[] += 1
@@ -4574,6 +4731,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     )
                     active_native_lock = native_provider_locks[active_native_provider]
                     eq4_seconds = @elapsed lock(active_native_lock) do
+                        # (pipeline) this stage has the engine: the next one in the order may queue for it
+                        on_refresh_start === nothing || on_refresh_start()
                         system = evaluate_native_condensed_system(
                             active_native_provider,
                             state;
@@ -4804,6 +4963,17 @@ function main(cli_args=ARGS; resident_cache=nothing)
                         ClosureLowRankWorkspace(closure_preconditioner)
                     end
             end
+            # (kept directions) the store made ready for the matrix of this solve; not for the first predictor,
+            # whose matrix is the start matrix itself
+            kept = nothing
+            if kept_store !== nothing && system_override === nothing
+                kept_images = lock(solver_state_lock) do
+                    get!(kept_images_by_lane, lane_key) do
+                        zeros(Float64, length(rhs), gmres_kept_directions)
+                    end
+                end
+                kept = kept_space(kept_store, system.matrix, kept_images)
+            end
             pardiso_workspace = factor_broker === nothing ? lock(solver_state_lock) do
                 get!(pardiso_workspace_by_lane, (lane_key, active_factor_key)) do
                     PardisoSolveWorkspace(active_factor)
@@ -4853,6 +5023,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                             deflation_extract_count=gmres_deflation_count,
                             flexible=gmres_flexible,
                             workspace=workspace,
+                            kept_space=kept,
+                            keep_directions=kept_store !== nothing,
                         )
                     end
                 else
@@ -4884,6 +5056,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                         deflation_extract_count=gmres_deflation_count,
                         flexible=gmres_flexible,
                         workspace=workspace,
+                        kept_space=kept,
+                        keep_directions=kept_store !== nothing,
                     )
                 end
             else
@@ -4909,6 +5083,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     deflation_extract_count=gmres_deflation_count,
                     flexible=gmres_flexible,
                     workspace=workspace,
+                    kept_space=kept,
+                    keep_directions=kept_store !== nothing,
                 )
             end
             if !result.converged
@@ -4979,6 +5155,12 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 gmres_cold_retries += 1
             end
             result.converged || error("GMRES failed at nonlinear pass $current_pass: $(result.relative_residual)")
+            # (kept directions) what the preconditioner gave in this solve waits for the end of the sweep
+            if kept_store !== nothing && !isempty(result.directions)
+                lock(solver_state_lock) do
+                    kept_waiting[trajectory_eval] = result.directions
+                end
+            end
             factor_refresh_batch === nothing || factor_refresh_batch.release(collocation_stage)
             fast_dump_dir = get(ENV, "GTAP_FAST_DUMP_DIR", "")
             if !isempty(fast_dump_dir) && current_pass <= parse(Int, get(ENV, "GTAP_FAST_DUMP_PASSES", "0"))
@@ -5813,6 +5995,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     collocation_gmres_tolerance_schedules[interval_index],
                 refinement_limit=collocation_refinement_limit,
                 refinement_iterations=collocation_refinement_iterations,
+                # the stage with the highest lambda needs the most iterations: it takes the engine first
+                stage_order=stage_pipeline ? collect(collocation_stages:-1:1) : nothing,
+                after_evaluations=learn_from_sweep,
             )
             minimum_vxsb = minimum(endpoint.data["vxsb"])
             minimum_vxsb >= -1e-6 || error(
@@ -6150,6 +6335,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
         factor_refresh_cycling=factor_refresh_cycling,
         synchronize_parallel_solves=synchronize_parallel_solves,
         collocation_stage_batch=stage_batch,
+        collocation_stage_pipeline=stage_pipeline,
         collocation_frozen_predictor_tolerance=collocation_frozen_predictor_tolerance === nothing ?
             gmres_tolerance : collocation_frozen_predictor_tolerance,
         factor_refresh_cycles=factor_cycle_count[],
@@ -6172,6 +6358,11 @@ function main(cli_args=ARGS; resident_cache=nothing)
         gmres_reuse_workspace=gmres_reuse_workspace,
         gmres_flexible=gmres_flexible,
         gmres_recycle_depth=gmres_recycle_depth,
+        gmres_kept_directions=gmres_kept_directions,
+        kept_directions_held=kept_store === nothing ? 0 : kept_store.count,
+        kept_directions_offered=kept_store === nothing ? 0 : kept_store.offered,
+        kept_images_seconds=kept_store === nothing ? 0.0 : kept_store.images_seconds,
+        kept_learning_seconds=kept_store === nothing ? 0.0 : kept_store.learning_seconds,
         gmres_recycle_scope=gmres_recycle_scope,
         gmres_recycle_coefficient_limit=gmres_recycle_coefficient_limit,
         gmres_recycle_acceptances=count(row -> row.recycle_accepted, evaluation_rows),
@@ -6188,6 +6379,10 @@ function main(cli_args=ARGS; resident_cache=nothing)
         gmres_tolerance=gmres_tolerance,
         coefficient_prediction_evals=join(sort!(collect(coefficient_prediction_evals)), ','),
         total_wall_seconds=time() - wall_start,
+        collector_pauses=Base.gc_num().pause - collector_before.pause,
+        collector_seconds=(Base.gc_num().total_time - collector_before.total_time) / 1e9,
+        collector_wait_seconds=(Base.gc_num().total_time_to_safepoint -
+            collector_before.total_time_to_safepoint) / 1e9,
         maximum_linear_relative_residual=maximum(
             (row.relative_residual for row in evaluation_rows);
             init=0.0,

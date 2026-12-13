@@ -67,7 +67,7 @@ Solver (`scripts/`, loaded in this order by `run_gtap_gragg_condensed.jl` and by
 | `run_gtap_gragg_condensed.jl` | (Main) | The run: reads the command file, builds the condensed system, `gauss_collocation_interval` (the collocation and its sweeps), extra sweeps, results, reports. `main` is the entry for one scenario. The file name keeps the history (Gragg was the first method); the default integrator is Gauss. |
 | `run_gtap_gragg_condensed_batch.jl` | (Main) | `batch_main`: several scenarios from `cases.csv` in one process. |
 | `gtap_condensed_eq4.jl` | `GTAPCondensedEQ4` | Prepared artifacts (matrix, pattern, factor checkpoints), PARDISO calls, command-file parsing (`parse_cmf_exogenous`, `parse_cmf_swaps`, `parse_cmf_shocks`). |
-| `gtap_pardiso_gmres.jl` | `GTAPPardisoGMRES` | Flexible GMRES with the stored factor as preconditioner; batched PARDISO solves (a block of up to three right-hand sides is applied one at a time: see "The factor" below). |
+| `gtap_pardiso_gmres.jl` | `GTAPPardisoGMRES` | Flexible GMRES with the stored factor as preconditioner; batched PARDISO solves (a block of up to three right-hand sides is applied one at a time: see "The factor" below). The store of kept directions (`--kept-directions on`). |
 | `gtap_closure_lowrank.jl` | `GTAPClosureLowRank` | The low-rank correction of the standard factor for a closure with swaps. |
 | `gtap_axt_reader.jl`, `gtap_axs_reader.jl` | `GTAPAXTReader`, `GTAPAXSReader` | Read the compiled model (TABLO's table and statement files, or the solver's own `.jct`/`.jcs`). |
 | `gtap_axt_compiler.jl` | `GTAPAXTCompiler` | Expressions of the compiled model into Julia expressions. |
@@ -182,9 +182,9 @@ are not affected.
 
 ## The factor
 
-The application of the stored factor is where a full-database run spends its time (about half of the
-solve; each application reads all 10 GB of the factor, so it is bound by memory bandwidth). Five things
-to know before touching it:
+The application of the stored factor is the largest single item of a full-database run (each
+application reads all 10 GB of the factor, so it is bound by memory bandwidth). Five things to know
+before touching it:
 
 - **Form.** The solver keeps the matrix by columns (CSC) and PARDISO reads rows (CSR). A factor "by
   columns" is made of the column arrays as they are; PARDISO then holds a factor of the transpose and
@@ -220,6 +220,93 @@ more than it saves). Time a launcher change by the clock on a full-database run 
 a process that has opted out of power throttling. A new function on the path of every solve has to be
 in `package/src/precompile_statements.jl` (`--collect-statements`, AGENTS.md), or each run compiles it.
 
+## A sweep, and what a run waits for
+
+A sweep evaluates the three stages of an interval: for each, the matrix is refreshed for the state of
+the stage, a linear system is solved, and the rates of all variables are worked out. There is one
+coefficient engine, so the three refreshes come one after another (0.8 s each for GTAP 12b, more when
+other work competes for the threads). What a run waits for, in the order it mattered:
+
+- **One behind the other** (`collocation-stage-pipeline`, `auto`: on for a factor by rows). A stage starts
+  its solve as soon as its own matrix is there, and the factor serves the applications in the order
+  they are asked for (`batched_factor_solve!` with no group announced). Before, every stage waited for
+  the other two, and the factor stood idle for the 2.7 s of the three refreshes of every sweep. The
+  stage with the highest lambda needs the most iterations and takes the engine first (`stage_order`,
+  `on_refresh_start` in run_gtap_gragg_condensed.jl). With a factor by columns the stages still wait
+  and solve in lockstep, in blocks of three right-hand sides.
+- **Kept directions** (`DirectionStore`, `kept_space`, `learn!` in gtap_pardiso_gmres.jl; launcher option
+  `--kept-directions on`, solver option `gmres-kept-directions`; **off unless asked for**). Every GMRES
+  iteration applies the factor once, `z = F^-1 v`; the `z` are kept for the whole run. A later solve
+  makes their images with its own matrix, fits its residual with them (no application of the factor)
+  and searches outside their span only. The factor is stale in few directions, and they are the same
+  all along the path: 91 applications instead of 184 in the EU–Thailand run on GTAP 12b, and no more
+  in the last interval than in the first.
+  *Why it is off.* A solve ends when its residual is below the tolerance in the plain 2-norm, and that
+  norm is blind to the smallest equations of the model. Without the store they come out right anyway,
+  because every application of the factor corrects all equations, large and small, and a solve makes
+  4 to 9 of them. With the store a solve makes 1 to 3. In the EU–Thailand run nothing shows (largest
+  difference to the reference 0.00016 of a point); in the United States tariff scenario of April 2025
+  34 results of 643,184 were outside the yardstick against the reference run, all in Panama's oil
+  sector and Venezuela's gas exports, where the run without the store has none. To make it the
+  default, the linear solves need a stopping rule that sees the small equations (a residual with every
+  equation divided by its size, or the size of the factor's next correction); that is not built.
+  Four things hold the store up:
+  - *Nothing is dropped.* The first directions of a run are the most important ones. A store cut by
+    age makes solves slower than no store (231 to 275 applications against 184 on recorded systems).
+  - *The images are those of the matrix of the solve.* Images kept from an earlier matrix contradict
+    newer ones. A correction of "the rows that changed" is no cheaper than the whole product: the rows
+    of this matrix differ in size by fifteen orders of magnitude, GMRES works with plain residuals, so
+    the change that counts is in the large rows, and the rows that hold all but 1e-7 of it hold two
+    thirds of the entries. The images are made by `products!`, eight directions for each pass through
+    the matrix and a group of eight to a task.
+  - *The store learns between the solves*, once a sweep, from the solves of that sweep in the order of
+    their evaluation numbers (`learn_from_sweep`). The stages of a sweep overlap; if the store took
+    directions in during the solves, what a solve saw would depend on which stage finished first, and
+    two runs of one scenario would differ.
+  - *It starts at 50,000 unknowns* (`KEPT_DIRECTIONS_FROM_ROWS`); a small model applies its factor in
+    microseconds.
+  It takes about 3 GB for GTAP 12b (the store, an array of images for each stage, the buffers of the
+  products). The store's start matrix is the matrix of the scenario's own closure at the initial data,
+  which is what the preconditioner inverts (the factor alone, or the factor with a closure's
+  correction).
+- **The end of a sweep** (new stage states, checks, distances: four passes over the database) and the
+  learning of the store are tasks side by side in `gauss_collocation_interval`; all are done before
+  the next sweep begins.
+- **Threads.** The solver process has 8 Julia threads for a large database (`solver_threads` in
+  run_fast.jl; 4 for a stored factor under 1 GB) and PARDISO its own 8. The generated model code is
+  laid out for the number of Julia threads: a run with another number compiles six functions again.
+
+After these, a run without the store spends 69 of the 95 seconds of its solve in the 184 applications
+of the factor (0.38 s each beside the refreshes, 0.34 s when nothing else runs); with the store, 39 of
+75 seconds in about 91 applications.
+
+## The garbage collector and PARDISO
+
+While a thread is inside a foreign call, Julia's garbage collector waits for it, and every other
+thread that needs a collection stands still meanwhile. A call can be marked as safe for the collector
+(`jl_gc_safe_enter`, `jl_gc_safe_leave` around it; everything it is handed kept alive and turned into
+pointers before the mark).
+
+- The **reading of the stored factor** (`pardiso_checkpoint_call`, 5 to 10 s) is marked. That is what
+  lets it run beside the rest of the set-up: it is started as the first thing a scenario does
+  (`early_factor_restore`) and collected where the set-up needs the factor.
+- The **solves are not marked** (`Pardiso.COLLECTOR_SAFE[] = false` in the wrapper). Marked, they
+  save the 3 seconds a run's collections spend waiting for PARDISO, and they ran clean in a dozen
+  full-database runs; but together with products on several threads and a task feeding the store
+  during the solves, a run crashed three times out of three (an access violation in Julia's type
+  tables at the start of the second sweep). Each two of the three ran clean. The cause was not found.
+  Two of the three are gone from the solver; do not bring the marking back for the solves without
+  finding it.
+
+## The end of a run
+
+The check against the demand equations in levels (`gtap_behaviour_check.jl`) is made by the solver
+process when a scenario has ended (`behaviour_check_files` in run_gtap_gragg_condensed_batch.jl): its
+code is compiled there, and it reads only the 18 variables it uses from the solution file. The
+launcher sends the shocked variables with the case (column `behaviour_check_shocked` of `cases.csv`),
+prints the summary the process left (`behaviour_check_summary.txt`) and makes the check itself only
+when there is none.
+
 ## Environment variables
 
 | Variable | Effect |
@@ -235,7 +322,7 @@ in `package/src/precompile_statements.jl` (`--collect-statements`, AGENTS.md), o
 | Matrix non-zeros | — | 71,347 | 51.8 million |
 | Preparation | ~1½ min (compiling) | ~1½ min (compiling) | ~10 min (assembly 2, factor 8) |
 | Prepared on disk | small | 20 MB | 19 GB |
-| A run, accurate | ~10 s after the first | ~1 s solve, ~11 s in all | ~2½ min |
+| A run, accurate | ~8 s after the first | ~1 s solve | ~1.9 min |
 | Memory of a run | < 4 GB | < 4 GB | ~50 GB |
 
 Measured on the development laptop (Intel Core Ultra 9 185H, 64 GB, Windows 11, Julia 1.13.4).

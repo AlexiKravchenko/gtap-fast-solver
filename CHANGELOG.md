@@ -9,6 +9,105 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.7.0 — 14 December 2026
+
+A run takes a quarter less time again on a full database (the EU–Thailand case: 111 seconds from the
+command to its end, against 154 to 156) and little more than half on a small one (the 3×3 example: 8
+seconds against 13). The numerical method and the arithmetic of a run are those of 1.6.0 (the two
+versions differ by 2 × 10⁻⁸ at most over the 643,184 results of the EU–Thailand case), and prepared
+folders stay valid.
+
+Changed
+- **The stages of a sweep no longer wait for each other.** A sweep refreshes the matrix for each of its
+  three stages, one after another on the one coefficient engine, and solves three linear systems. Until
+  now every stage waited for the other two before it started its solve, so the stored factor stood idle
+  for the 2.7 seconds of the three refreshes of every sweep, and again whenever all three solves were at
+  their own matrix products. Since the factor by rows is applied to one right-hand side at a time,
+  nothing is gained by collecting the three: a stage now starts its solve as soon as its own matrix is
+  there, the factor serves the applications in the order they are asked for, and the stage that needs
+  the most iterations (the one furthest along the path) refreshes first. With a factor by columns the
+  stages wait and solve in lockstep as before.
+- **Less time outside the solve.** The stored factor is read from the first moment of a scenario, beside
+  the rest of the set-up, instead of after it: the set-up of the solver process takes 7 seconds
+  instead of 11. The check against the demand equations is made by the solver process, where its code
+  is compiled, and reads only the variables it uses: from the end of the scenario to the launcher's
+  last line 4 seconds pass instead of 9 to 13, and a small model no longer waits for the launcher to
+  compile the check. The work at the end of a sweep (new stage states, their checks and distances:
+  four passes over the database) runs side by side: 0.25 seconds a sweep instead of 0.65.
+- **Eight Julia threads for a large database** instead of four (half the logical processors, between 4
+  and 8; a database whose stored factor is under 1 GB keeps 4). The solver's generated code is laid out
+  for the number of threads, so the first run of a large database after the update compiles six of its
+  functions again (about a minute, once).
+
+Added
+- **`--kept-directions on`** (off by default). Every iteration of a linear solve applies the factor
+  once, and the directions that come out are worth keeping: a later solve of the run can fit its
+  residual with their images under its own matrix, at the cost of matrix products, and search only
+  outside their span. The factor is stale in few directions, the same all along the path, so the
+  solves of the last interval then need no more applications than those of the first: 90 to 93
+  applications instead of 184 in the EU–Thailand run, and the run takes 92 to 96 seconds by the
+  clock instead of 111. It is off because it is not yet safe for every scenario. A solve ends
+  when its residual is below the tolerance in the plain 2-norm, which is blind to the smallest
+  equations of the model; they come out right without the store because every application of the
+  factor corrects all equations and a solve makes several, and with the store it makes one to three. On
+  the EU–Thailand case nothing shows (no result outside the yardstick against the reference setting,
+  largest difference 0.00016 of a percentage point). On the United States tariff scenario of April
+  2025 (a 145 per cent tariff on China, two closure swaps), 34 of 643,184 results were outside the
+  yardstick against the reference run, where the run without the option has none: all of them in
+  Panama's oil sector and Venezuela's gas exports. Use the option only for a kind of scenario that you
+  have checked against `--setting reference` with it. It takes about 3 GB more memory on GTAP 12b.
+
+Measured on GTAP 12b, benchmark laptop, Julia 1.13.4, each run alone (seconds: solve / whole process /
+by the clock):
+
+| Case | 1.6.0 | 1.7.0 | 1.7.0 with `--kept-directions on` |
+|---|---:|---:|---:|
+| EU–Thailand, standard closure, `accurate` | 119.5 to 122.0 / 133 to 139 / 154 to 156 | 94.2 to 95.0 / 107 / 111 | 75.0 to 77.9 / 88 to 92 / 92 to 96 |
+| EU–Thailand, standard closure, `fast` | 85.6 / 100.0 / 124.2 | 68.2 / 80.6 / 84.5 | 58.5 / 72.3 / 76.3 |
+| EU–Thailand, standard closure, `reference` (solve / by the clock) | 216.9 / not kept | 164.5 / 180 | 135.3 / 153.9 |
+| United States tariffs of April 2025, closure with two swaps, `accurate` | 164.4 to 169.3 / 190 / not kept | 138.4 / 156.3 / 159.9 | 129.9 / 149.9 / 154.0 (34 results outside, see above) |
+| Three scenarios in one process (by the clock) | 377 | 277 | 258 |
+| The 3×3 example, a later run (by the clock) | 12.9 to 13.6 | 7.5 to 7.9 | the option does nothing below 50,000 unknowns |
+
+- Applications of the factor in the EU–Thailand run: 184 as before, at 0.38 s beside the refreshes
+  (0.34 s when nothing else runs); the sweeps of the four intervals take 91 seconds instead of 117.
+  Memory: free commit charge fell no lower than in 1.6.0 (30 to 32 GB left of the machine's 88).
+- Results: 1.7.0 against 1.6.0, `accurate`, EU–Thailand: largest difference 2 × 10⁻⁸. `accurate` and
+  `fast` against `reference`: no result outside the yardstick. The tariff scenario against its
+  reference run: none outside. Three scenarios in one process against the same scenarios run singly:
+  none outside.
+- Not tried: the 32 GB laptop; a database between the 10×10 aggregation and GTAP 12b in size.
+
+Tried and not adopted
+- *PARDISO's solves marked as safe for Julia's garbage collector.* While a thread is inside PARDISO the
+  collector waits for it, and every thread that needs a collection stands still: 3 seconds of a run.
+  Marked solves ran clean in a dozen full-database runs and then crashed a run three times out of
+  three (an access violation in Julia's own type tables) when they came together with products on
+  several threads and a task feeding the kept directions during the solves. Each two of the three ran
+  clean, and a run with bounds checking on found no index out of range. The cause was not found. The
+  solves are not marked; the reading of the stored factor, which happens once and before any solve, is.
+- *Another choice of iterate in the linear solver.* On recorded systems of a run: a residual with every
+  equation divided by the size of its row gave the same errors one iteration later; left
+  preconditioning, which makes an estimate of the error small instead of the residual, stalled at an
+  error of 0.7 because the factor is in single precision and its first application is never corrected.
+- *A cheaper way to the images of the kept directions.* Images kept from the solve that made them
+  contradict newer ones (45 to 62 applications against 43 on the first systems of a run). A correction
+  of only the rows of the matrix that changed is no cheaper than the whole product: the rows of this
+  matrix differ in size by fifteen orders of magnitude, the change that counts for a plain residual is
+  in the large rows, and the rows that hold all but 10⁻⁷ of it hold two thirds of the entries.
+- *A store of kept directions with a limit.* Cut by age it made solves slower than no store (231 to 275
+  applications against 184): the first directions of a run are the important ones. This is what the
+  recycling tried for the technical paper ran into. A stricter rule for what counts as new changed
+  nothing: nine directions in ten are new.
+- *More Julia threads for the refresh alone.* With six or eight threads the second and third refresh of
+  a sweep are faster, but without the kept directions the sweep is not: the factor is busy from the
+  end of the first refresh to the end of the sweep.
+
+What a run now waits for (EU–Thailand, 95 seconds of solve): 69 seconds in the 184 applications of the
+factor, then the first refresh of each sweep and the work on the stage states. The next thing to try is a
+stopping rule for the linear solves that sees the small equations, which would let the kept directions
+be the default.
+
 ## 1.6.0 — 14 December 2026
 
 Faster runs on a full database: about a quarter less time. The numerical method is unchanged, prepared

@@ -62,6 +62,25 @@ function ccall_pardisoinit(ps::MKLPardisoSolver)
     end
 end
 
+# (collector) While a thread is inside PARDISO, Julia's garbage collector cannot stop it, and it waits for the call
+# to return: every other thread that needs memory collected stands still for as long, up to the time of one
+# application of a factor (a third of a second for GTAP 12b; 3 seconds of a run in all).  With
+# COLLECTOR_SAFE[] = true the call is marked as safe for the collector, which then goes ahead beside it: PARDISO
+# touches no Julia object but the arrays it is handed, which Julia keeps alive and never moves.
+# It is OFF.  Marked solves ran clean in a dozen full-database runs, and crashed a run three times out of three
+# (an access violation in Julia's own tables) when they came together with two other things: products on several
+# threads and a task taking directions into the store during the solves.  Each two of the three ran clean.  The
+# cause was not found, so the marking of solves is not used; the reading of a stored factor, which happens once,
+# before any solve, is still marked (gtap_condensed_eq4.jl).
+const COLLECTOR_SAFE = Ref(false)
+const PARDISO_POINTER = Ref{Ptr{Cvoid}}(C_NULL)
+
+"The address of PARDISO in the library, looked up once in a process (not inside a marked call)."
+function pardiso_pointer()
+    PARDISO_POINTER[] == C_NULL && (PARDISO_POINTER[] = Libdl.dlsym(Libdl.dlopen(libmkl_rt), PARDISO_FUNC))
+    return PARDISO_POINTER[]
+end
+
 function ccall_pardiso(ps::MKLPardisoSolver, N, nzval::Vector{Tv}, colptr, rowval,
                        NRHS, B::StridedVecOrMat{Tv}, X::StridedVecOrMat{Tv}) where {Tv}
     N = MklInt(N)
@@ -71,15 +90,50 @@ function ccall_pardiso(ps::MKLPardisoSolver, N, nzval::Vector{Tv}, colptr, rowva
     NRHS = MklInt(NRHS)
 
     ERR = Ref{MklInt}(0)
-    ccall((PARDISO_FUNC, libmkl_rt), Cvoid,
-          (Ptr{Int}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
-           Ptr{MklInt}, Ptr{Tv}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
-           Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{Tv}, Ptr{Tv},
-           Ptr{MklInt}),
-          ps.pt, Ref(ps.maxfct), Ref(ps.mnum), Ref(MklInt(ps.mtype)), Ref(MklInt(ps.phase)),
-          Ref(N), nzval, colptr, rowval, ps.perm,
-          Ref(NRHS), ps.iparm, Ref(MklInt(ps.msglvl)), B, X,
-          ERR)
+    if COLLECTOR_SAFE[]
+        # everything the call is handed is made and turned into a pointer before the thread is marked, and kept
+        # alive until it is unmarked: between the two marks no Julia object is made or looked up
+        maxfct, mnum, mtype, phase = Ref(ps.maxfct), Ref(ps.mnum), Ref(MklInt(ps.mtype)), Ref(MklInt(ps.phase))
+        rows, count, msglvl = Ref(N), Ref(NRHS), Ref(MklInt(ps.msglvl))
+        pt, perm, iparm = ps.pt, ps.perm, ps.iparm
+        right, left = Base.cconvert(Ptr{Tv}, B), Base.cconvert(Ptr{Tv}, X)
+        entry = pardiso_pointer()
+        GC.@preserve pt perm iparm maxfct mnum mtype phase rows count msglvl nzval colptr rowval right left ERR begin
+            p_pt, p_perm, p_iparm = pointer(pt), pointer(perm), pointer(iparm)
+            p_maxfct = Base.unsafe_convert(Ptr{MklInt}, maxfct)
+            p_mnum = Base.unsafe_convert(Ptr{MklInt}, mnum)
+            p_mtype = Base.unsafe_convert(Ptr{MklInt}, mtype)
+            p_phase = Base.unsafe_convert(Ptr{MklInt}, phase)
+            p_rows = Base.unsafe_convert(Ptr{MklInt}, rows)
+            p_count = Base.unsafe_convert(Ptr{MklInt}, count)
+            p_msglvl = Base.unsafe_convert(Ptr{MklInt}, msglvl)
+            p_nzval, p_colptr, p_rowval = pointer(nzval), pointer(colptr), pointer(rowval)
+            p_right, p_left = Base.unsafe_convert(Ptr{Tv}, right), Base.unsafe_convert(Ptr{Tv}, left)
+            p_error = Base.unsafe_convert(Ptr{MklInt}, ERR)
+            ptls = Core.getptls()
+            state = ccall(:jl_gc_safe_enter, Int8, (Ptr{Cvoid},), ptls)
+            ccall(entry, Cvoid,
+                  (Ptr{Int}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
+                   Ptr{MklInt}, Ptr{Tv}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
+                   Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{Tv}, Ptr{Tv},
+                   Ptr{MklInt}),
+                  p_pt, p_maxfct, p_mnum, p_mtype, p_phase,
+                  p_rows, p_nzval, p_colptr, p_rowval, p_perm,
+                  p_count, p_iparm, p_msglvl, p_right, p_left,
+                  p_error)
+            ccall(:jl_gc_safe_leave, Cvoid, (Ptr{Cvoid}, Int8), ptls, state)
+        end
+    else
+        ccall((PARDISO_FUNC, libmkl_rt), Cvoid,
+              (Ptr{Int}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
+               Ptr{MklInt}, Ptr{Tv}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
+               Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{Tv}, Ptr{Tv},
+               Ptr{MklInt}),
+              ps.pt, Ref(ps.maxfct), Ref(ps.mnum), Ref(MklInt(ps.mtype)), Ref(MklInt(ps.phase)),
+              Ref(N), nzval, colptr, rowval, ps.perm,
+              Ref(NRHS), ps.iparm, Ref(MklInt(ps.msglvl)), B, X,
+              ERR)
+    end
     check_error(ps, ERR[])
 end
 

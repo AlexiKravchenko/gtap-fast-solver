@@ -15,6 +15,9 @@ precompile(main, (Vector{String},))
 precompile(Core.kwcall, (NamedTuple{(:resident_cache,),Tuple{ResidentSolverCache}}, typeof(main), Vector{String}))
 precompile(batch_main, (Vector{String},))
 precompile(run_batch, (Vector{String},))
+precompile(behaviour_check_files, (String, Vector{String}, String))
+precompile(GTAPBehaviourCheck.check, (String, String, String, String, Set{String}))
+precompile(GTAPBehaviourCheck.solution, (String, Set{String}))
 
 include_dependency("precompile_statements.jl")
 # (lines replayed, lines skipped) when the package was built

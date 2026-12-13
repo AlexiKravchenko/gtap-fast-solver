@@ -57,11 +57,8 @@ function own_condensation_current(model_dir::AbstractString, version::Integer)
     all(header -> haskey(positions, header), ("JCVN", "TBFL", "STFL")) || return false
     AR._read_outer_2i(bytes, records, positions, "JCVN") == Int32[version] || return false
     for (name, header) in (("gtapv7.tab", "TBFL"), ("gtapv7.sti", "STFL"))
-        on_disk = same_text.(readlines(joinpath(model_dir, name)))
-        kept = same_text.(AR._read_outer_1c(bytes, records, positions, header))
-        while !isempty(on_disk) && isempty(on_disk[end]); pop!(on_disk); end
-        while !isempty(kept) && isempty(kept[end]); pop!(kept); end
-        on_disk == kept || return false
+        same_lines(readlines(joinpath(model_dir, name)), AR._read_outer_1c(bytes, records, positions, header)) ||
+            return false
     end
     return true
 end
@@ -82,6 +79,24 @@ end
 
 "A line as TABLO reads it: runs of spaces and tabs count as one space, those at the two ends not at all."
 same_text(line) = strip(replace(line, '\0' => ' ', r"\s+" => " "))
+
+"""
+Are two lists of lines the same text, as TABLO reads it?  Lines that already agree once the blanks at their right
+end are cut are not looked at further (nearly all of them, and the comparison of 20,000 lines otherwise takes the
+launcher most of a second); empty lines at the end do not count.
+"""
+function same_lines(first_lines, second_lines)
+    one, two = collect(String, first_lines), collect(String, second_lines)
+    blank = line -> all(character -> character == ' ' || character == '\t' || character == '\0', line)
+    while !isempty(one) && blank(one[end]); pop!(one); end
+    while !isempty(two) && blank(two[end]); pop!(two); end
+    length(one) == length(two) || return false
+    for index in eachindex(one)
+        rstrip(one[index]) == rstrip(two[index]) && continue
+        same_text(one[index]) == same_text(two[index]) || return false
+    end
+    return true
+end
 
 """
 Stops with an error if the compiled files of a model folder were not compiled from its `gtapv7.tab` and
