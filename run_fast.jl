@@ -22,10 +22,9 @@
 #                                   solution is the same; results added up along the path (welfare decomposition,
 #                                   price and quantity indices) differ a little
 #   --acceleration off|on           the acceleration step at the last sweep of an interval; off by default
-#   --kept-directions off|on        the linear solves of a run leave the directions they found to later solves:
-#                                   half the applications of the factor, the same tolerance of the residual.
-#                                   Off by default: with very large shocks a few results in very small sectors
-#                                   came out differently (see the README, "Check a run"); it takes 3 GB more
+#   --kept-directions on|off        the linear solves of a run leave the directions they found to later solves:
+#                                   half the applications of the factor on GTAP 12b at the same tolerance of the
+#                                   residual, for about 3 GB more memory.  On by default
 # An option that changes the work of the linear solves, not the method
 #   --factor-precision single|double   which factor of the standard closure serves as preconditioner: the one in
 #                                   single precision (the default; 14.5 GB for GTAP 12b, a run fits in 64 GB of
@@ -62,13 +61,20 @@ const STATEMENTS = joinpath(PACKAGE, "src", "precompile_statements.jl")
 # paths.example.toml), see installation() in launcher_common.jl.  The model is the standard GTAP model that comes
 # with the solver (folder model\), unless a model folder of the user is named there or with --model-dir.
 
-# intervals, sweeps in an interval, tolerance of the linear solves by sweep, tolerance of the first solve
+# intervals, sweeps in an interval, tolerance of the linear solves by sweep, tolerance of the sweeps an interval
+# can end with, tolerance of the first solve.  The tolerance of a linear solve is on its residual with every
+# equation divided by the size of its row, relative to the right-hand side measured the same way.  The first
+# sweep of an interval can be looser: what it leaves is taken out by the sweeps after it.  On GTAP 12b the
+# tolerances of "accurate" leave less than 0.0002 of the yardstick in any result (a tariff scenario with shocks of
+# 145 per cent), and the distance to the reference setting is that of the path, as with tolerances a hundred
+# times tighter.
 const SETTINGS = Dict(
-    "accurate" => (intervals=fill(0.25, 4), sweeps=3, schedule="1e-7,1e-9,1e-9", first_solve=nothing),
-    "fast" => (intervals=fill(0.25, 4), sweeps=2, schedule="1e-7,1e-9", first_solve="1e-7"),
+    "accurate" => (intervals=fill(0.25, 4), sweeps=3, schedule="1e-6,1e-8,1e-8", tolerance="1e-08",
+        first_solve=nothing),
+    "fast" => (intervals=fill(0.25, 4), sweeps=2, schedule="1e-6,1e-7", tolerance="1e-07", first_solve="1e-6"),
     # the setting of a reference run, to judge the other two by: about four times the work of "accurate"
     "reference" => (intervals=fill(0.125, 8), sweeps=6, schedule="1e-7,1e-9,1e-9,1e-9,1e-9,1e-9",
-        first_solve=nothing),
+        tolerance="1e-09", first_solve=nothing),
 )
 const SHOCK_PATHS = ("geometric", "level")
 const ACCELERATION = ("off", "on")
@@ -81,8 +87,10 @@ const ACCELERATION = ("off", "on")
 # number compiles six of its functions again (kept afterwards).
 const SOLVER_THREADS = string(clamp(Sys.CPU_THREADS ÷ 2, 4, 8))
 solver_threads(factor) = filesize(joinpath(factor, "handle.pds")) >= 2^30 ? SOLVER_THREADS : "4"
-# room in the store of kept directions (a run on GTAP 12b fills about 80)
+# room in the store of kept directions, and the most it can grow to when a scenario fills it (an FTA scenario on
+# GTAP 12b keeps about 90, a tariff scenario with shocks of 145 per cent 230); a direction is 13 MB of memory
 const KEPT_DIRECTIONS = "128"
+const KEPT_DIRECTIONS_MOST = "256"
 const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "kept-directions", "factor-precision", "factor-form", "standard",
     "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
     "from-files", "kept-code", "collect-statements", "dry-run", "paths", "integrated-reports", "extra-sweeps",
@@ -99,9 +107,9 @@ julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
   --setting accurate|fast|reference   4 intervals x 3 sweeps (default), 4 x 2, or 8 x 6 (a reference run)
   --shock-path geometric|level   path of the shocks; level is GEMPACK's straight line in levels
   --acceleration off|on     acceleration step at the last sweep of an interval (default off)
-  --kept-directions off|on  later linear solves of a run use the directions that earlier ones found: half
-                            the applications of the factor (default off: check such a run against
-                            --setting reference before you use it; about 3 GB more memory on GTAP 12b)
+  --kept-directions on|off  later linear solves of a run use the directions that earlier ones found: half
+                            the applications of the factor on GTAP 12b, for about 3 GB more memory (default
+                            on; a model of fewer than 50,000 unknowns never uses them)
   --extra-sweeps N          an interval whose stage residual after the sweeps of the setting is still above
                             the limit is swept again, up to N more times, until it is at or below the limit
                             (default 3; 0: never).  An interval at or below the limit is not touched
@@ -297,7 +305,7 @@ function settings_of(options)
         setting=choice(options, "setting", sort(collect(keys(SETTINGS))), "accurate"),
         shock_path=choice(options, "shock-path", SHOCK_PATHS, "geometric"),
         acceleration=choice(options, "acceleration", ACCELERATION, "off"),
-        kept_directions=choice(options, "kept-directions", ACCELERATION, "off"),
+        kept_directions=choice(options, "kept-directions", ACCELERATION, "on"),
         integrated_reports=choice(options, "integrated-reports", ACCELERATION, "off"),
         extra_sweeps=parse(Int, one(options, "extra-sweeps", "3")),
         refine_limit=parse(Float64, one(options, "refine-limit", "0.005")),
@@ -374,10 +382,12 @@ function main(arguments)
         "collocation-initial-predictor" => "frozen-gauss", "collocation-dense-predictor" => "true",
         "collocation-acceleration" => accelerate ? "anderson" : "none",
         "trajectory-workers" => "1", "threads" => "8", "blas-threads" => "2",
-        "pardiso-preconditioner-refinement" => "0", "gmres-tolerance" => "1e-09", "gmres-restart" => "32",
+        "pardiso-preconditioner-refinement" => "0", "gmres-tolerance" => spec.tolerance, "gmres-restart" => "32",
         "gmres-maxiter" => "120", "gmres-flexible" => "true", "gmres-warm-start" => "true",
         "gmres-recycle-depth" => "3", "gmres-recycle-scope" => "global", "gmres-reuse-workspace" => "true",
         "gmres-kept-directions" => (args.kept_directions == "on" ? KEPT_DIRECTIONS : "0"),
+        "gmres-kept-directions-most" => (args.kept_directions == "on" ? KEPT_DIRECTIONS_MOST : "0"),
+        "gmres-residual-norm" => "rows",
         "cge301-integrate-reports" => (args.integrated_reports == "on" ? "true" : "false"),
         "write-interval-checkpoints" => "false",
         # more sweeps for an interval that ends above the limit

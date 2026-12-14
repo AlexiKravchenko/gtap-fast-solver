@@ -3621,6 +3621,15 @@ function main(cli_args=ARGS; resident_cache=nothing)
     # (kept directions) room in the store of directions that the linear solves of a run leave for later ones; 0: none
     gmres_kept_directions = parse(Int, get(args, "gmres-kept-directions", "0"))
     gmres_kept_directions >= 0 || error("gmres-kept-directions takes a number from 0 up")
+    # a store that is full gets room for as many again, up to this many in all (default: no more room)
+    gmres_kept_directions_most = parse(Int, get(args, "gmres-kept-directions-most", string(gmres_kept_directions)))
+    gmres_kept_directions_most >= gmres_kept_directions || error(
+        "gmres-kept-directions-most cannot be below gmres-kept-directions",
+    )
+    # (every equation by its size, gtap_pardiso_gmres.jl) the norm in which the residual of a linear solve is
+    # measured and made small: plain, or with every equation divided by the size of its row
+    gmres_residual_norm = lowercase(get(args, "gmres-residual-norm", "plain"))
+    gmres_residual_norm in ("plain", "rows") || error("gmres-residual-norm is plain or rows")
     gmres_recycle_scope = lowercase(get(args, "gmres-recycle-scope", "stage"))
     gmres_recycle_coefficient_limit = parse(
         Float64,
@@ -4602,6 +4611,18 @@ function main(cli_args=ARGS; resident_cache=nothing)
 
     # what Julia's garbage collector has done in this process so far: the scenario's share goes into its summary
     collector_before = Base.gc_num()
+    # (every equation by its size) one weight for each equation, from the matrix of the scenario's closure at the
+    # initial data, the same for every solve of the scenario
+    equation_scale = nothing
+    if backend == "pardiso-gmres" && gmres_residual_norm == "rows"
+        (gmres_flexible && gmres_deflation_count == 0) || error(
+            "gmres-residual-norm rows needs flexible GMRES without harmonic-Ritz deflation",
+        )
+        base_system === nothing && error(
+            "gmres-residual-norm rows needs the stored matrix of the closure (coefficient-provider native)",
+        )
+        equation_scale = GTAPPardisoGMRES.equation_weights(base_system.matrix)
+    end
     # (kept directions, gtap_pardiso_gmres.jl) The store of this scenario.  Its start matrix is the one the
     # preconditioner inverts: the matrix of the scenario's closure at the initial data.  Every stage has an array
     # of its own for the images of the store under its matrix.
@@ -4609,7 +4630,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
     kept_store = backend == "pardiso-gmres" && gmres_kept_directions > 0 && gmres_flexible &&
         gmres_deflation_count == 0 && base_system !== nothing &&
         size(base_system.matrix, 1) >= KEPT_DIRECTIONS_FROM_ROWS ?
-        DirectionStore(base_system.matrix, gmres_kept_directions) : nothing
+        DirectionStore(base_system.matrix, gmres_kept_directions; scale=equation_scale,
+            most=gmres_kept_directions_most) : nothing
     kept_images_by_lane = Dict{String,Matrix{Float64}}()
     # what the solves of the present sweep found, by the number of their evaluation; taken into the store when the
     # sweep is over, in that order (learn_from_sweep), so that the store a solve sees does not depend on which of
@@ -4913,9 +4935,17 @@ function main(cli_args=ARGS; resident_cache=nothing)
                             shock_path == "geometric",
                         )
                         if extrapolated !== nothing
-                            polynomial_residual = norm(rhs - system.matrix * extrapolated.solution)
-                            stage_residual = initial_guess === nothing ? norm(rhs) :
-                                norm(rhs - system.matrix * initial_guess)
+                            left_over = similar(rhs)
+                            GTAPPardisoGMRES.product!(left_over, system.matrix, extrapolated.solution)
+                            @. left_over = rhs - left_over
+                            polynomial_residual = GTAPPardisoGMRES.weighted_norm(left_over, equation_scale)
+                            stage_residual = if initial_guess === nothing
+                                GTAPPardisoGMRES.weighted_norm(rhs, equation_scale)
+                            else
+                                GTAPPardisoGMRES.product!(left_over, system.matrix, initial_guess)
+                                @. left_over = rhs - left_over
+                                GTAPPardisoGMRES.weighted_norm(left_over, equation_scale)
+                            end
                             if isfinite(polynomial_residual) && polynomial_residual < stage_residual
                                 initial_guess = extrapolated.solution
                                 warm_start_source = "polynomial$(extrapolated.points)"
@@ -4967,12 +4997,21 @@ function main(cli_args=ARGS; resident_cache=nothing)
             # whose matrix is the start matrix itself
             kept = nothing
             if kept_store !== nothing && system_override === nothing
+                # (the array has a column for every direction the store has room for; the store gets more room
+                # between sweeps only, so the three stages of a sweep see the same room)
                 kept_images = lock(solver_state_lock) do
-                    get!(kept_images_by_lane, lane_key) do
-                        zeros(Float64, length(rhs), gmres_kept_directions)
+                    wanted = GTAPPardisoGMRES.room(kept_store)
+                    present = get(kept_images_by_lane, lane_key, nothing)
+                    if present === nothing || size(present, 2) < wanted
+                        present = zeros(Float64, length(rhs), wanted)
+                        kept_images_by_lane[lane_key] = present
                     end
+                    present
                 end
                 kept = kept_space(kept_store, system.matrix, kept_images)
+                # the kept directions span the last changes of the solution: the small fit with those changes
+                # (gmres-recycle-depth) would cost three products and add nothing
+                kept === nothing || (recycle_directions = nothing)
             end
             pardiso_workspace = factor_broker === nothing ? lock(solver_state_lock) do
                 get!(pardiso_workspace_by_lane, (lane_key, active_factor_key)) do
@@ -5025,6 +5064,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                             workspace=workspace,
                             kept_space=kept,
                             keep_directions=kept_store !== nothing,
+                            row_scale=equation_scale,
                         )
                     end
                 else
@@ -5058,6 +5098,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                         workspace=workspace,
                         kept_space=kept,
                         keep_directions=kept_store !== nothing,
+                        row_scale=equation_scale,
                     )
                 end
             else
@@ -5085,6 +5126,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     workspace=workspace,
                     kept_space=kept,
                     keep_directions=kept_store !== nothing,
+                    row_scale=equation_scale,
                 )
             end
             if !result.converged
@@ -5131,6 +5173,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                                 recycle_coefficient_limit=gmres_recycle_coefficient_limit,
                                 flexible=gmres_flexible,
                                 workspace=cold_workspace,
+                                row_scale=equation_scale,
                             )
                         end
                     else
@@ -5148,6 +5191,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                             recycle_coefficient_limit=gmres_recycle_coefficient_limit,
                             flexible=gmres_flexible,
                             workspace=cold_workspace,
+                            row_scale=equation_scale,
                         )
                     end
                 end
@@ -6359,6 +6403,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
         gmres_flexible=gmres_flexible,
         gmres_recycle_depth=gmres_recycle_depth,
         gmres_kept_directions=gmres_kept_directions,
+        gmres_residual_norm=equation_scale === nothing ? "plain" : "rows",
         kept_directions_held=kept_store === nothing ? 0 : kept_store.count,
         kept_directions_offered=kept_store === nothing ? 0 : kept_store.offered,
         kept_images_seconds=kept_store === nothing ? 0.0 : kept_store.images_seconds,

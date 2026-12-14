@@ -123,12 +123,16 @@ later run, the reference run included, about 10 seconds from the command to its 
   each time.
 - Lower PARDISO's thread count below that of the factorization, or hand PARDISO a matrix whose indices
   are not of its integer type (docs/agents/ARCHITECTURE.md, "The factor").
-- Drop directions from the store of kept directions by age, give it images made with another matrix
-  than that of the solve, or let it learn while solves are running (ARCHITECTURE.md, "A sweep, and
-  what a run waits for": each of the three was tried and made runs slower, or different from run to
-  run).
-- Mark PARDISO's solves as safe for the garbage collector (ARCHITECTURE.md, "The garbage collector
-  and PARDISO": an unexplained crash).
+- Thin the store of kept directions (by age, or by how stale the factor is in them), give it images
+  made with another matrix than that of the solve, or let it learn while solves are running
+  (ARCHITECTURE.md, "A sweep, and what a run waits for": each was tried and made runs slower, or
+  different from run to run).
+- Measure the residual of a linear solve in the plain norm again, or change its tolerances, without
+  the two comparisons of ARCHITECTURE.md, "What a linear solve is held to". The plain norm does not see
+  the small equations of the model, and results in the smallest sectors go wrong without any sign.
+- Call `jl_gc_safe_enter` or `jl_gc_safe_leave` with a thread argument (ARCHITECTURE.md, "The garbage
+  collector and PARDISO": they take none; the wrong call leaves threads marked as safe for the
+  collector and the process dies in Julia's own tables).
 - Push, tag on the remote or publish without the maintainer asking for it.
 
 **Always**

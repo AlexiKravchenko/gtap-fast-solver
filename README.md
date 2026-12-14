@@ -2,8 +2,8 @@
 
 A fast solver, written in Julia, for the standard GTAP model (version 7) on full-size databases.
 
-On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **under two
-minutes**, after a one-time preparation of about ten. GEMPACK with Gragg's method takes 17 to
+On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **about a minute and
+a half**, after a one-time preparation of about ten minutes. GEMPACK with Gragg's method takes 17 to
 73 minutes for the same cases on the same machine, depending on its setting. All 643,184 results
 compared per case agree with a finer reference solution, within the yardstick defined under
 [Check a run](#check-a-run).
@@ -20,7 +20,7 @@ benchmark and the accuracy checks are documented in
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 1.7.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 1.8.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ benchmark and the accuracy checks are documented in
 
 | Database | Unknowns | Memory of a run | Disk, work folder | Preparation, once | A run |
 |---|---:|---:|---:|---:|---:|
-| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 1.9 minutes |
+| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 1.5 minutes |
 | GTAP 12b aggregated to 10 × 10 | 5,287 | under 4 GB | 22 MB | 1.5 minutes | 11 seconds |
 | The 3 × 3 example | 716 | under 4 GB | 3 MB | 1.5 minutes | 8 seconds |
 
@@ -182,9 +182,8 @@ an ordinary run has a largest gap of 0.0004, and a run deliberately left unsettl
 7 values above 0.01. The check covers the demand side of the standard model
 (`results\behaviour_check.csv` has one line per group). It is a warning light, not a proof.
 
-**3. A comparison with the `reference` setting**, for every new kind of scenario or database, and
-for every kind of scenario that is to be run with `--kept-directions on`. The reference setting halves
-the intervals, so agreement shows that four intervals carry the shock:
+**3. A comparison with the `reference` setting**, for every new kind of scenario or database. The
+reference setting halves the intervals, so agreement shows that four intervals carry the shock:
 
 ```powershell
 julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
@@ -197,22 +196,24 @@ more than 2 per cent of the larger of the two. Exit code 0 means no result is ou
 `--out` write the differing results and the summary to CSV files. Comparing `accurate` with `fast`
 cannot replace this: both use the same intervals.
 
-Every linear solve is tested against the current matrix in double precision, so a solve that ends
-has met its tolerance; each run writes its residuals (`results\collocation_accuracy.csv`) and
-iteration counts (`nonlinear_passes.csv`). The technical paper documents the agreement with GEMPACK
-on seven cases and a stress test with tariff cuts of up to 95 per cent.
+Every linear solve is tested against the current matrix in double precision, with each equation
+divided by the size of its row, so that the equations of the smallest flows count like those of the
+largest; a solve that ends has met its tolerance in that measure. Each run writes its residuals
+(`results\collocation_accuracy.csv`) and iteration counts (`nonlinear_passes.csv`). The technical
+paper documents the agreement with GEMPACK on seven cases and a stress test with tariff cuts of up
+to 95 per cent.
 
 ## Settings and options
 
 | Option | Default | What it does |
 |---|---|---|
-| `--setting` | `accurate` | `accurate` = 4 intervals × 3 sweeps; `fast` = 4 × 2, about 25 per cent faster and slightly looser; `reference` = 8 intervals × up to 6 sweeps, the finer run the other two are judged by. |
+| `--setting` | `accurate` | `accurate` = 4 intervals × 3 sweeps; `fast` = 4 × 2 with looser linear solves, about a quarter less time and slightly less exact; `reference` = 8 intervals × up to 6 sweeps, the finer run the other two are judged by. |
 | `--shock-path` | `geometric` | How a shock moves from 0 to its full size: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels, as GEMPACK does. The main results agree either way; path-dependent results (the welfare decomposition, price indexes under very large shocks) match GEMPACK's on `level`. |
 | `--closure` | — | The prepared folder of a closure with swaps. |
 | `--extra-sweeps` | `3` | The most sweeps added to an interval whose residual is still above the limit; `0` adds none. |
 | `--refine-limit` | `0.005` | That limit. A run that ends an interval above it is marked `needs refinement`. |
 | `--behaviour-check` | `on` | The check of the end state against the demand equations in levels. A few seconds. |
-| `--kept-directions` | `off` | `on`: the linear solves of a run keep the directions they found, and later solves use them. Half the applications of the factor on GTAP 12b and a sixth less time, for about 3 GB more memory. Off because with very large shocks a few results in very small sectors came out differently ([Check a run](#check-a-run)). |
+| `--kept-directions` | `on` | The linear solves of a run keep the directions they found, and later solves use them: half the applications of the factor on GTAP 12b, for 3 GB of memory (6 GB when very large shocks fill the store). `off` gives the same results without them; a run on GTAP 12b then takes a fifth to a quarter longer. A model of fewer than 50,000 unknowns never uses them. |
 | `--diagnose` | `on` | After a run that stopped or needs refinement: what failed, why, and what to do ([Troubleshooting](#troubleshooting)). A run that ends well is not touched. |
 | `--heap-hint` | `18G` | Julia's heap-size hint for the solver process. Lower it (`10G`) when memory is tight. |
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
@@ -267,7 +268,7 @@ times slower, with the same results:
 |---|---:|---:|
 | Preparation, once | 47 minutes | about 10 minutes |
 | First run (it also compiles the model's code) | 20 minutes | about 3 minutes |
-| Later runs | 12.5 minutes | under 2 minutes |
+| Later runs | 12.5 minutes | about 1.5 minutes |
 
 The laptop's figures were taken with an earlier version, whose factor had another form
 (`prepare.jl --factor-form columns`); the present form is 0.9 GB larger in memory and has not been
@@ -282,8 +283,8 @@ important first:
    memory guard stops the run.
 2. **Close other programs**, web browsers first; run one solve at a time; plug in the power adapter;
    keep the work folder and the pagefile on a local SSD.
-3. **Use `--setting fast`** once a kind of scenario has passed against `reference`: about a quarter
-   less time.
+3. **Use `--setting fast`** once a kind of scenario has passed against `reference`, and
+   **`--kept-directions off`**, which frees 3 GB (the same results, more work for the solver).
 4. **If the guard still stops a run**: `--heap-hint 10G` and `--guard-gb 1.5`. Or
    [aggregate](#your-own-aggregation).
 

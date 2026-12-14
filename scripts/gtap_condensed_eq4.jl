@@ -1370,16 +1370,15 @@ function pardiso_checkpoint_call(
         error_code = Ref{Int32}(0)
         # (collector) Reading or writing a factor takes seconds; the call is marked as safe for Julia's garbage
         # collector, so that the other threads of the process are not held up by it (see the wrapper,
-        # mkl_pardiso.jl, for what the marking is and why the solves do not have it).
+        # mkl_pardiso.jl, for what the marking is and how its two functions are called).
         handle, folder = solver.pt, Base.cconvert(Cstring, abspath(checkpoint_dir))
         GC.@preserve handle folder error_code begin
             p_handle = pointer(handle)
             p_folder = Base.unsafe_convert(Cstring, folder)
             p_error = Base.unsafe_convert(Ptr{Int32}, error_code)
-            ptls = Core.getptls()
-            state = ccall(:jl_gc_safe_enter, Int8, (Ptr{Cvoid},), ptls)
+            state = ccall(:jl_gc_safe_enter, Int8, ())
             ccall(function_pointer, Cvoid, (Ptr{Int64}, Cstring, Ptr{Int32}), p_handle, p_folder, p_error)
-            ccall(:jl_gc_safe_leave, Cvoid, (Ptr{Cvoid}, Int8), ptls, state)
+            ccall(:jl_gc_safe_leave, Cvoid, (Int8,), state)
         end
         error_code[] == 0 || error(
             "$symbol failed with Intel oneMKL error $(error_code[])",

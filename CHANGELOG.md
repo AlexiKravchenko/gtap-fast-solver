@@ -9,6 +9,77 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.8.0 — 14 December 2026
+
+The linear solves are held to a rule that sees every equation of the model, and with it the kept
+directions of 1.7.0 are safe and on by default. The EU–Thailand case on GTAP 12b takes 92 seconds
+from the command to its end (111 in 1.7.0), and what the linear solves leave in the results of a
+scenario with very large shocks falls from 0.4 of the yardstick to less than 0.0001. Prepared
+folders stay valid.
+
+Changed
+- **What a linear solve has to meet.** The equations of the model are written in very different units:
+  the rows of the matrix of GTAP 12b differ in size by fifteen orders of magnitude. A solve used to
+  end when its residual was small in the plain norm, which is the residual of the largest equations.
+  On a tariff scenario with shocks of 145 per cent, solves that had met their tolerance were still
+  2 × 10⁻⁷ to 4 × 10⁻⁵ from solved in the small equations, and the linear solves alone put 0.4 of a
+  yardstick into a result (a quantity in Panama's coal sector); the run was inside the yardstick
+  with little to spare there, and with the kept directions of 1.7.0, which stop a solve earlier, 34
+  results fell outside. Every residual of a solve is now that of the system with each equation
+  divided by the size of its row: the residual GMRES makes small, the one the tolerance is measured
+  on, and the one the kept directions are fitted to. The error of the unknowns then follows the
+  residual.
+- **Tolerances by sweep**, set by what the results need: 10⁻⁶ in the first sweep of an interval and
+  10⁻⁸ in the later ones at `accurate` (10⁻⁶ and 10⁻⁷ at `fast`; 10⁻⁷ and 10⁻⁹ at `reference`, as
+  before). The first sweep can be looser because the sweeps after it take out what it leaves. With
+  these the linear solves leave less than 0.0001 of a yardstick in the results of either case, and
+  the distance of the EU–Thailand run to the reference setting is what it was (0.00003 of a
+  percentage point).
+- **`--kept-directions` is on by default.** With the rule above a run with them cannot be told from
+  one without (at the tightest tolerances the two differ by 0.00001 of a yardstick). 89 applications
+  of the factor instead of 177 in the EU–Thailand run, 224 instead of 425 in the tariff scenario.
+  The store gets room when a scenario fills it (128 directions, 256 at most: the tariff scenario
+  keeps 224), its small algebra runs on all threads, and so do the single products of a solve with
+  the matrix. `--kept-directions off` gives the same results with more applications.
+- **PARDISO's solves are marked as safe for Julia's garbage collector**, so collections no longer
+  wait for an application of the factor to end (3 to 6 seconds of a run).
+
+Fixed
+- **A wrong call behind the crash recorded with 1.7.0.** The two functions that mark a foreign call
+  for the collector were called with an argument they do not take; a thread could be left marked as
+  safe while it ran Julia code. That, not an interplay of three things, crashed runs during the
+  development of 1.7.0, and it is why 1.7.0 left the solves unmarked. The same call was still made
+  once a run, around the reading of the stored factor. Both places are corrected.
+
+Measured on GTAP 12b, benchmark laptop, Julia 1.13.4, each run alone (seconds: solve / whole process /
+by the clock):
+
+| Case | 1.7.0 | 1.8.0 | 1.8.0 with `--kept-directions off` |
+|---|---:|---:|---:|
+| EU–Thailand, standard closure, `accurate` | 94.2 to 95.0 / 107 / 111 | 73.2 to 73.4 / 87.5 / 91.9 | 93.7 / 107.0 / 111.2 |
+| EU–Thailand, standard closure, `fast` | 68.2 / 80.6 / 84.5 | 51.2 / 65.4 / 69.7 | |
+| EU–Thailand, standard closure, `reference` | 164.5 / 176.5 / 180 | 138.0 / 152.0 / 156.3 | |
+| United States tariffs of April 2025, closure with two swaps, `accurate` | 138.4 / 156.3 / 159.9 | 137.0 / 156.4 / 160.6 | 183.4 / 201.2 / 205.4 |
+| The same, `fast` | not run | 100.4 / 116.5 / 120.9 | |
+| The same, `reference` | not timed | 306.3 / 321.8 / 326.0 | |
+| Three scenarios in one process (by the clock) | 277 | 232 | |
+| The 3×3 example, a later run (by the clock) | 7.5 to 7.9 | 8.0 to 8.2 | |
+
+Against the reference setting no result is outside the yardstick at `accurate` in either case, nor
+at `fast` for EU–Thailand. On the tariff scenario the `accurate` setting is 0.9 of a yardstick from
+the reference in one result (the price of land in coal in Panama), in this version and before: that
+is the path with four intervals on shocks of this size, which the linear solves do not touch. At
+`fast` three results of that scenario are outside (the price and the quantities of land in the same
+sector, 2.2 per cent off), with these tolerances and with the tightest alike: two sweeps do not
+carry shocks of this size, which is what the comparison with `reference` is for.
+
+Tried and not adopted
+- Tolerances ten times looser again (10⁻⁵ and 10⁻⁷): a quarter fewer applications, but the linear
+  solves then are the largest part of the distance to the reference in the easy case.
+- The stored factor brought up to date for the rescaling of rows and columns along the path: no
+  fewer applications.
+- A store of kept directions cut to those in which the factor is most stale: twice the applications.
+
 ## 1.7.0 — 14 December 2026
 
 A run takes a quarter less time again on a full database (the EU–Thailand case: 111 seconds from the

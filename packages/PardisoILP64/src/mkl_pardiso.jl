@@ -64,15 +64,15 @@ end
 
 # (collector) While a thread is inside PARDISO, Julia's garbage collector cannot stop it, and it waits for the call
 # to return: every other thread that needs memory collected stands still for as long, up to the time of one
-# application of a factor (a third of a second for GTAP 12b; 3 seconds of a run in all).  With
+# application of a factor (a third of a second for GTAP 12b; 3 to 6 seconds of a run in all).  With
 # COLLECTOR_SAFE[] = true the call is marked as safe for the collector, which then goes ahead beside it: PARDISO
 # touches no Julia object but the arrays it is handed, which Julia keeps alive and never moves.
-# It is OFF.  Marked solves ran clean in a dozen full-database runs, and crashed a run three times out of three
-# (an access violation in Julia's own tables) when they came together with two other things: products on several
-# threads and a task taking directions into the store during the solves.  Each two of the three ran clean.  The
-# cause was not found, so the marking of solves is not used; the reading of a stored factor, which happens once,
-# before any solve, is still marked (gtap_condensed_eq4.jl).
-const COLLECTOR_SAFE = Ref(false)
+# The two functions that do the marking take no thread argument: jl_gc_safe_enter() returns the state to put back
+# and jl_gc_safe_leave(state) puts it back.  (Version 1.7.0 passed the address of the thread's state as a first
+# argument.  The second function then took that address for the state and left the thread marked as safe while it
+# ran Julia code; a run crashed in Julia's own tables whenever enough was going on beside the solves.  That is why
+# 1.7.0 shipped with the solves unmarked.)
+const COLLECTOR_SAFE = Ref(true)
 const PARDISO_POINTER = Ref{Ptr{Cvoid}}(C_NULL)
 
 "The address of PARDISO in the library, looked up once in a process (not inside a marked call)."
@@ -110,8 +110,7 @@ function ccall_pardiso(ps::MKLPardisoSolver, N, nzval::Vector{Tv}, colptr, rowva
             p_nzval, p_colptr, p_rowval = pointer(nzval), pointer(colptr), pointer(rowval)
             p_right, p_left = Base.unsafe_convert(Ptr{Tv}, right), Base.unsafe_convert(Ptr{Tv}, left)
             p_error = Base.unsafe_convert(Ptr{MklInt}, ERR)
-            ptls = Core.getptls()
-            state = ccall(:jl_gc_safe_enter, Int8, (Ptr{Cvoid},), ptls)
+            state = ccall(:jl_gc_safe_enter, Int8, ())
             ccall(entry, Cvoid,
                   (Ptr{Int}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
                    Ptr{MklInt}, Ptr{Tv}, Ptr{MklInt}, Ptr{MklInt}, Ptr{MklInt},
@@ -121,7 +120,7 @@ function ccall_pardiso(ps::MKLPardisoSolver, N, nzval::Vector{Tv}, colptr, rowva
                   p_rows, p_nzval, p_colptr, p_rowval, p_perm,
                   p_count, p_iparm, p_msglvl, p_right, p_left,
                   p_error)
-            ccall(:jl_gc_safe_leave, Cvoid, (Ptr{Cvoid}, Int8), ptls, state)
+            ccall(:jl_gc_safe_leave, Cvoid, (Int8,), state)
         end
     else
         ccall((PARDISO_FUNC, libmkl_rt), Cvoid,

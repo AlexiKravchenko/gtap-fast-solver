@@ -596,8 +596,11 @@ const NOVELTY = 1.0e-6
 
 mutable struct DirectionStore{M<:SparseMatrixCSC}
     base::M                              # A0: the matrix the preconditioner inverts
+    scale::Union{Nothing,Vector{Float64}}  # the weight of every equation (row_scale of the solves), or none
     directions::Matrix{Float64}          # U
-    base_images::Matrix{Float64}         # C0 = A0 U, orthonormal columns
+    base_images::Matrix{Float64}         # C0 = A0 U (every row times its weight), orthonormal columns
+    step::Int                            # a full store gets room for this many more ...
+    most::Int                            # ... up to this many in all
     count::Int
     novelty::Float64                     # a direction is kept if more than this share of its image is new
     guard::ReentrantLock
@@ -608,15 +611,99 @@ mutable struct DirectionStore{M<:SparseMatrixCSC}
     failed::Bool
 end
 
-function DirectionStore(base::SparseMatrixCSC, capacity::Integer; novelty::Real=NOVELTY)
+function DirectionStore(base::SparseMatrixCSC, capacity::Integer; novelty::Real=NOVELTY, scale=nothing,
+    most::Integer=capacity)
     capacity >= 1 || error("The store of kept directions needs room for at least one")
     rows = size(base, 1)
+    scale === nothing || length(scale) == rows || error("The weights of the equations do not fit the matrix")
     buffers = Channel{Tuple{Matrix{Float64},Matrix{Float64}}}(Threads.nthreads())
     for _ in 1:Threads.nthreads()
         put!(buffers, (zeros(Float64, BLOCK, rows), zeros(Float64, BLOCK, rows)))
     end
-    return DirectionStore(base, zeros(Float64, rows, capacity), zeros(Float64, rows, capacity), 0,
+    return DirectionStore(base, scale, zeros(Float64, rows, capacity), zeros(Float64, rows, capacity),
+        Int(capacity), max(Int(most), Int(capacity)), 0,
         Float64(novelty), ReentrantLock(), buffers, 0, 0.0, 0.0, false)
+end
+
+"The number of directions the store has room for now (the images array of a solve needs as many columns)."
+room(store::DirectionStore) = size(store.directions, 2)
+
+"Room for `store.step` more directions, `store.most` at most.  Called under the store's lock, between solves."
+function more_room!(store::DirectionStore)
+    wider = min(store.most, room(store) + store.step)
+    wider > room(store) || return store
+    rows, held = size(store.directions, 1), store.count
+    for name in (:directions, :base_images)
+        old = getfield(store, name)
+        new = zeros(Float64, rows, wider)
+        Threads.@threads for column in 1:held
+            copyto!(view(new, :, column), view(old, :, column))
+        end
+        setfield!(store, name, new)
+    end
+    return store
+end
+
+# ---- every equation by its size ------------------------------------------------------------------------------------
+#
+# The equations of a GTAP model are written in very different units: the rows of the matrix of GTAP 12b differ in
+# size by fifteen orders of magnitude (2-norms from 1e-6 to 1e10).  A plain residual norm is the residual of the
+# largest equations; the small ones, which belong to the smallest flows of the database, can be wrong by their whole
+# size without the norm showing it.  With `row_scale` (one weight for each equation, the inverse of the size of its
+# row in the start matrix) every residual in a solve is that of the system D A x = D b: the norm GMRES makes small,
+# the norm its tolerance is measured on, and the norm in which the kept directions are fitted.  This is row
+# equilibration, and the tolerance then is a bound on the backward error of every equation by its own size
+# (Rigal and Gaches, 1967; Arioli, Duff and Ruiz, 1992).  The preconditioner is unchanged: a vector of the scaled
+# system is taken back to the units of the equations before the factor is applied to it.
+
+"The size of every equation of `matrix`: the 2-norm of its row.  The weights of the solves are the inverses."
+function row_sizes(matrix::SparseMatrixCSC)
+    sizes = zeros(Float64, size(matrix, 1))
+    rows, values = rowvals(matrix), nonzeros(matrix)
+    @inbounds for k in eachindex(values)
+        sizes[rows[k]] += abs2(values[k])
+    end
+    @inbounds for row in eachindex(sizes)
+        sizes[row] = sqrt(sizes[row])
+    end
+    return sizes
+end
+
+"One weight for each equation: the inverse of the size of its row; 1 for an empty or a non-finite row."
+function equation_weights(matrix::SparseMatrixCSC)
+    weights = row_sizes(matrix)
+    @inbounds for row in eachindex(weights)
+        size_of_row = weights[row]
+        weights[row] = (isfinite(size_of_row) && size_of_row > 0.0) ? 1.0 / size_of_row : 1.0
+    end
+    return weights
+end
+
+weigh!(vector::AbstractVector{Float64}, ::Nothing) = vector
+function weigh!(vector::AbstractVector{Float64}, scale::Vector{Float64})
+    @inbounds @simd for row in eachindex(vector, scale)
+        vector[row] *= scale[row]
+    end
+    return vector
+end
+
+"The 2-norm of `vector` with every entry times its weight (the plain norm without weights)."
+weighted_norm(vector::AbstractVector{Float64}, ::Nothing) = norm(vector)
+function weighted_norm(vector::AbstractVector{Float64}, scale::Vector{Float64})
+    total = 0.0
+    @inbounds @simd for row in eachindex(vector, scale)
+        total += abs2(vector[row] * scale[row])
+    end
+    return sqrt(total)
+end
+
+"The columns `1:count` of `images`, every row times its weight."
+weigh_rows!(images::AbstractMatrix{Float64}, ::Nothing, count::Integer) = images
+function weigh_rows!(images::AbstractMatrix{Float64}, scale::Vector{Float64}, count::Integer)
+    Threads.@threads for column in 1:count
+        weigh!(view(images, :, column), scale)
+    end
+    return images
 end
 
 "One group of directions times the matrix: `into[slot, row]` for the directions in `from[slot, column]`."
@@ -678,59 +765,225 @@ three stages of a sweep, which overlap in time, see the same store in every run.
 function learn!(store::DirectionStore, fresh::Vector{Vector{Float64}})
     started = time()
     lock(store.guard) do
-        capacity = size(store.directions, 2)
         rows = size(store.directions, 1)
         usable = [candidate for candidate in fresh if length(candidate) == rows && all(isfinite, candidate)]
         store.offered += length(usable)
-        room = capacity - store.count
-        length(usable) > room && resize!(usable, room)
+        while length(usable) > room(store) - store.count && room(store) < store.most
+            more_room!(store)
+        end
+        left = room(store) - store.count
+        length(usable) > left && resize!(usable, left)
         isempty(usable) && return nothing
         fresh_directions = Matrix{Float64}(undef, rows, length(usable))
-        for (column, candidate) in enumerate(usable)
-            copyto!(view(fresh_directions, :, column), candidate)
+        Threads.@threads for column in eachindex(usable)
+            copyto!(view(fresh_directions, :, column), usable[column])
         end
         fresh_images = Matrix{Float64}(undef, rows, length(usable))
         products!(fresh_images, store, store.base, fresh_directions, length(usable))
-        whole = [norm(view(fresh_images, :, column)) for column in axes(fresh_images, 2)]
+        weigh_rows!(fresh_images, store.scale, length(usable))
+        whole = Vector{Float64}(undef, length(usable))
+        Threads.@threads for column in eachindex(usable)
+            whole[column] = norm(view(fresh_images, :, column))
+        end
         held = store.count
         if held > 0
             images = view(store.base_images, :, 1:held)
             directions = view(store.directions, :, 1:held)
             for _ in 1:2                       # twice: the part left over is often a small share of the whole
-                explained = transpose(images) * fresh_images
-                mul!(fresh_images, images, explained, -1.0, 1.0)
-                mul!(fresh_directions, directions, explained, -1.0, 1.0)
+                explained = cross(images, fresh_images)
+                take_out!(fresh_images, images, explained)
+                take_out!(fresh_directions, directions, explained)
             end
         end
-        for column in axes(fresh_images, 2)
-            image = view(fresh_images, :, column)
-            direction = view(fresh_directions, :, column)
-            # against the directions of this group that were kept before it
-            for earlier in (held + 1):store.count, _ in 1:2
-                share = dot(view(store.base_images, :, earlier), image)
-                axpy!(-share, view(store.base_images, :, earlier), image)
-                axpy!(-share, view(store.directions, :, earlier), direction)
-            end
-            new = norm(image)
-            (isfinite(whole[column]) && whole[column] > 0.0 && isfinite(new) &&
-                new > store.novelty * whole[column]) || continue
-            position = store.count + 1
-            @views store.base_images[:, position] .= image ./ new
-            @views store.directions[:, position] .= direction ./ new
-            store.count = position
-        end
+        # Against each other, in the order they came: worked out on the small table of their products, then made
+        # with one product.  Twice, the second round on the columns the first one kept: it sets right what the
+        # first lost in rounding (the table squares the spread of the sizes).
+        turn = in_order(cross(fresh_images, fresh_images), whole, store.novelty)
+        kept = size(turn, 2)
+        kept == 0 && return nothing
+        first_images, first_directions = fresh_images * turn, fresh_directions * turn
+        again = in_order(cross(first_images, first_images), fill(1.0, kept), 0.0)
+        size(again, 2) == kept || return nothing          # a column lost in the second round: nothing is taken in
+        positions = (held + 1):(held + kept)
+        times!(view(store.base_images, :, positions), first_images, again)
+        times!(view(store.directions, :, positions), first_directions, again)
+        store.count = held + kept
         return nothing
     end
     lock(() -> (store.learning_seconds += time() - started), store.guard)
     return store.count
 end
 
+# ---- one product of the matrix with a vector, on several threads ---------------------------------------------------
+#
+# The library's product of a matrix by columns with a vector runs on one thread: 0.040 s for GTAP 12b.  Here the
+# columns go in PRODUCT_PARTS ranges of about the same number of entries, a range to a task that adds into a vector
+# of its own, and the vectors are added up: 0.015 s.  The sets of vectors are lent out and taken back, so that the
+# stages of a sweep, which solve side by side, each have one.
+const PRODUCT_PARTS = 4
+const PRODUCT_FROM_ROWS = 50_000
+const PRODUCT_SETS = Vector{Vector{Vector{Float64}}}()
+const PRODUCT_SETS_LOCK = ReentrantLock()
+
+function borrow_product_set(rows::Integer)
+    found = lock(PRODUCT_SETS_LOCK) do
+        for index in eachindex(PRODUCT_SETS)
+            length(PRODUCT_SETS[index][1]) == rows && return splice!(PRODUCT_SETS, index)
+        end
+        return nothing
+    end
+    return found === nothing ? [Vector{Float64}(undef, rows) for _ in 1:PRODUCT_PARTS] : found
+end
+
+function return_product_set(set)
+    lock(PRODUCT_SETS_LOCK) do
+        length(PRODUCT_SETS) < 8 && push!(PRODUCT_SETS, set)
+    end
+    return nothing
+end
+
+"`into = matrix * vector`."
+function product!(into::AbstractVector{Float64}, matrix::SparseMatrixCSC, vector::AbstractVector{Float64})
+    rows, columns = size(matrix)
+    (rows < PRODUCT_FROM_ROWS || Threads.nthreads() < 2) && return mul!(into, matrix, vector)
+    pointers = SparseArrays.getcolptr(matrix)
+    entries = Int(pointers[columns + 1]) - 1
+    cuts = Vector{Int}(undef, PRODUCT_PARTS + 1)
+    cuts[1], cuts[end] = 0, columns
+    for part in 1:(PRODUCT_PARTS - 1)
+        cuts[part + 1] = clamp(searchsortedfirst(pointers, 1 + div(entries * part, PRODUCT_PARTS)) - 1, cuts[part], columns)
+    end
+    index, values = rowvals(matrix), nonzeros(matrix)
+    set = borrow_product_set(rows)
+    try
+        Threads.@threads for part in 1:PRODUCT_PARTS
+            sums = set[part]
+            fill!(sums, 0.0)
+            @inbounds for column in (cuts[part] + 1):cuts[part + 1]
+                entry = vector[column]
+                for k in pointers[column]:(pointers[column + 1] - 1)
+                    sums[index[k]] += values[k] * entry
+                end
+            end
+        end
+        first_sums, second_sums, third_sums, fourth_sums = set[1], set[2], set[3], set[4]
+        Threads.@threads for block in row_blocks(rows)
+            @inbounds @simd for row in block
+                into[row] = (first_sums[row] + second_sums[row]) + (third_sums[row] + fourth_sums[row])
+            end
+        end
+    finally
+        return_product_set(set)
+    end
+    return into
+end
+
+# The small algebra of a solve with kept directions (a table W'W, and for every application of the factor a product
+# W'v and an update v - W c) is made with the rows in blocks, a block to a task: BLAS itself runs on few threads here.
+const ROW_BLOCK = 65_536
+row_blocks(rows::Integer) = [first:min(first + ROW_BLOCK - 1, rows) for first in 1:ROW_BLOCK:rows]
+
+"`transpose(images) * images`."
+function gram(images::AbstractMatrix{Float64})
+    blocks = row_blocks(size(images, 1))
+    parts = Vector{Matrix{Float64}}(undef, length(blocks))
+    Threads.@threads for index in eachindex(blocks)
+        part = view(images, blocks[index], :)
+        parts[index] = transpose(part) * part
+    end
+    total = parts[1]
+    for index in 2:length(parts)
+        total .+= parts[index]
+    end
+    return total
+end
+
+"`into = transpose(images) * vector`; `parts` holds a column for every block of rows."
+function products_with!(into::AbstractVector{Float64}, parts::Matrix{Float64}, images::AbstractMatrix{Float64},
+    vector::AbstractVector{Float64})
+    blocks = row_blocks(size(images, 1))
+    Threads.@threads for index in eachindex(blocks)
+        mul!(view(parts, :, index), transpose(view(images, blocks[index], :)), view(vector, blocks[index]))
+    end
+    fill!(into, 0.0)
+    @inbounds for index in eachindex(blocks), position in eachindex(into)
+        into[position] += parts[position, index]
+    end
+    return into
+end
+
+"`vector = vector + sign * columns * coefficients`."
+function combine!(vector::AbstractVector{Float64}, columns::AbstractMatrix{Float64},
+    coefficients::AbstractVector{Float64}, sign::Float64)
+    Threads.@threads for block in row_blocks(size(columns, 1))
+        mul!(view(vector, block), view(columns, block, :), coefficients, sign, 1.0)
+    end
+    return vector
+end
+
+"`transpose(left) * right`, the rows in blocks."
+function cross(left::AbstractMatrix{Float64}, right::AbstractMatrix{Float64})
+    blocks = row_blocks(size(left, 1))
+    parts = Vector{Matrix{Float64}}(undef, length(blocks))
+    Threads.@threads for index in eachindex(blocks)
+        parts[index] = transpose(view(left, blocks[index], :)) * view(right, blocks[index], :)
+    end
+    total = parts[1]
+    for index in 2:length(parts)
+        total .+= parts[index]
+    end
+    return total
+end
+
+"`target = target - columns * coefficients`, the rows in blocks."
+function take_out!(target::AbstractMatrix{Float64}, columns::AbstractMatrix{Float64}, coefficients::Matrix{Float64})
+    Threads.@threads for block in row_blocks(size(target, 1))
+        mul!(view(target, block, :), view(columns, block, :), coefficients, -1.0, 1.0)
+    end
+    return target
+end
+
+"`target = columns * coefficients`, the rows in blocks."
+function times!(target::AbstractMatrix{Float64}, columns::AbstractMatrix{Float64}, coefficients::Matrix{Float64})
+    Threads.@threads for block in row_blocks(size(target, 1))
+        mul!(view(target, block, :), view(columns, block, :), coefficients)
+    end
+    return target
+end
+
+"""
+The columns of a group F set against each other in the order they came, worked out on `table = F'F`: returns `turn`
+such that the columns of `F * turn` are orthonormal.  A column of which no more than `novelty` of its size (`whole`)
+is new to the columns before it gets no column in `turn`.
+"""
+function in_order(table::Matrix{Float64}, whole::Vector{Float64}, novelty::Float64)
+    count = size(table, 1)
+    turn = zeros(Float64, count, count)
+    kept = 0
+    coefficients = zeros(Float64, count)
+    for column in 1:count
+        fill!(coefficients, 0.0)
+        coefficients[column] = 1.0
+        for _ in 1:2, earlier in 1:kept
+            share = dot(view(turn, :, earlier), table, coefficients)
+            @views coefficients .-= share .* turn[:, earlier]
+        end
+        squared = dot(coefficients, table, coefficients)
+        new = (isfinite(squared) && squared > 0.0) ? sqrt(squared) : 0.0
+        (isfinite(whole[column]) && whole[column] > 0.0 && new > novelty * whole[column]) || continue
+        kept += 1
+        @views turn[:, kept] .= coefficients ./ new
+    end
+    return turn[:, 1:kept]
+end
+
 "The kept directions as one solve uses them: their images under its matrix and the factor of the small fit."
 struct KeptSpace{TI<:AbstractMatrix{Float64},TD<:AbstractMatrix{Float64}}
-    images::TI                           # W = A U
+    images::TI                           # W = A U (every row times its weight when the store has weights)
     directions::TD                       # U
     solver::Cholesky{Float64,Matrix{Float64}}
     products::Vector{Float64}            # W'v, work of the fit
+    block_products::Matrix{Float64}      # the same, a column for every block of rows
 end
 
 """
@@ -740,22 +993,26 @@ filled here.  `nothing` if the store is empty or cannot be used.
 function kept_space(store::DirectionStore, matrix::SparseMatrixCSC, images::Matrix{Float64})
     store.failed && return nothing
     held = lock(() -> store.count, store.guard)
-    (held == 0 || size(images, 2) < held || size(matrix) != size(store.base)) && return nothing
+    (held == 0 || size(images, 2) < held || size(matrix) != size(store.base)) && return nothing   # see room(store)
     filled = view(images, :, 1:held)
     directions = view(store.directions, :, 1:held)
-    seconds = @elapsed products!(filled, store, matrix, directions, held)
+    seconds = @elapsed begin
+        products!(filled, store, matrix, directions, held)
+        weigh_rows!(filled, store.scale, held)
+    end
     lock(() -> (store.images_seconds += seconds), store.guard)
     # the columns of U are orthonormal in their images under A0, and A is close to A0: W'W is close to the identity
-    gram = transpose(filled) * filled
-    all(isfinite, gram) || return nothing
-    solver = cholesky!(Symmetric(gram); check=false)
+    table = gram(filled)
+    all(isfinite, table) || return nothing
+    solver = cholesky!(Symmetric(table); check=false)
     issuccess(solver) || return nothing
-    return KeptSpace(filled, directions, solver, Vector{Float64}(undef, held))
+    return KeptSpace(filled, directions, solver, Vector{Float64}(undef, held),
+        Matrix{Float64}(undef, held, length(row_blocks(size(filled, 1)))))
 end
 
 "Coefficients of the least-squares fit of `vector` with the images."
 function fit!(coefficients::AbstractVector{Float64}, space::KeptSpace, vector::AbstractVector{Float64})
-    mul!(space.products, transpose(space.images), vector)
+    products_with!(space.products, space.block_products, space.images, vector)
     ldiv!(coefficients, space.solver, space.products)
     return coefficients
 end
@@ -764,8 +1021,8 @@ end
 function start_fit!(space::KeptSpace, solution::AbstractVector{Float64}, residual::AbstractVector{Float64})
     coefficients = Vector{Float64}(undef, size(space.images, 2))
     fit!(coefficients, space, residual)
-    mul!(solution, space.directions, coefficients, 1.0, 1.0)
-    mul!(residual, space.images, coefficients, -1.0, 1.0)
+    combine!(solution, space.directions, coefficients, 1.0)
+    combine!(residual, space.images, coefficients, -1.0)
     return nothing
 end
 
@@ -782,7 +1039,7 @@ function leave_space!(coefficients, space::NamedTuple, work)
 end
 function leave_space!(coefficients, space::KeptSpace, work)
     fit!(coefficients, space, work)
-    mul!(work, space.images, coefficients, -1.0, 1.0)
+    combine!(work, space.images, coefficients, -1.0)
     return nothing
 end
 
@@ -812,6 +1069,7 @@ function update_iterate!(
     flexible,
     deflation_space=nothing,
     deflation_b=nothing,
+    row_scale=nothing,
 )
     coefficients = UpperTriangular(@view hessenberg[1:inner, 1:inner]) \
         @view transformed_rhs[1:inner]
@@ -835,8 +1093,9 @@ function update_iterate!(
     else
         @. solution = initial_guess + correction
     end
-    mul!(residual, matrix, solution)
+    product!(residual, matrix, solution)
     @. residual = rhs - residual
+    weigh!(residual, row_scale)
     return norm(residual)
 end
 
@@ -859,8 +1118,16 @@ function gmres_right_pardiso(
     workspace=nothing,
     kept_space=nothing,
     keep_directions=false,
+    row_scale=nothing,
 )
     deflation_extract_count >= 0 || error("GMRES deflation extract count must be nonnegative")
+    row_scale === nothing || flexible || error("Weights of the equations need flexible GMRES")
+    row_scale === nothing || length(row_scale) == length(rhs) || error(
+        "The weights of the equations do not fit the system",
+    )
+    row_scale === nothing || deflation_directions === nothing || isempty(deflation_directions) || error(
+        "Weights of the equations cannot be combined with harmonic-Ritz deflation",
+    )
     (kept_space === nothing && !keep_directions) || flexible || error(
         "Kept directions need flexible GMRES",
     )
@@ -869,7 +1136,9 @@ function gmres_right_pardiso(
     )
     n = length(rhs)
     restart = max(2, min(restart, maxiter, n))
-    rhs_norm = max(norm(rhs), eps(Float64))
+    # (every equation by its size) all the residuals below, and the norm of the right-hand side they are compared
+    # with, are those of the weighted system when `row_scale` is given
+    rhs_norm = max(weighted_norm(rhs, row_scale), eps(Float64))
     target = max(tolerance * rhs_norm, 100 * eps(Float64) * max(rhs_norm, 1.0))
     initial_guess === nothing || length(initial_guess) == n || error(
         "GMRES initial guess dimension mismatch",
@@ -903,6 +1172,7 @@ function gmres_right_pardiso(
     initial_guess_rejected = false
     if initial_guess === nothing
         copyto!(residual, rhs)
+        weigh!(residual, row_scale)
     elseif !all(isfinite, initial_guess)
         requested_initial_relative_residual = Inf
         initial_guess = nothing
@@ -910,11 +1180,13 @@ function gmres_right_pardiso(
         fill!(solution, 0.0)
         fill!(base_solution, 0.0)
         copyto!(residual, rhs)
+        weigh!(residual, row_scale)
     else
         copyto!(solution, initial_guess)
         copyto!(base_solution, initial_guess)
-        mul!(residual, matrix, solution)
+        product!(residual, matrix, solution)
         @. residual = rhs - residual
+        weigh!(residual, row_scale)
         requested_initial_relative_residual = norm(residual) / rhs_norm
         if !isfinite(requested_initial_relative_residual) ||
             requested_initial_relative_residual > initial_guess_rejection_factor
@@ -923,6 +1195,7 @@ function gmres_right_pardiso(
             fill!(solution, 0.0)
             fill!(base_solution, 0.0)
             copyto!(residual, rhs)
+            weigh!(residual, row_scale)
         end
     end
     pre_recycle_relative_residual = norm(residual) / rhs_norm
@@ -936,7 +1209,8 @@ function gmres_right_pardiso(
             length(direction) == n || error("GMRES recycle direction dimension mismatch")
             all(isfinite, direction) || continue
             column = @view(basis[:, length(valid_directions) + 1])
-            mul!(column, matrix, direction)
+            product!(column, matrix, direction)
+            weigh!(column, row_scale)
             denominator = dot(column, column)
             direction_norm_squared = dot(direction, direction)
             isfinite(denominator) && isfinite(direction_norm_squared) || continue
@@ -1009,8 +1283,9 @@ function gmres_right_pardiso(
         # no application of the factor.  The residual is then made again with the matrix itself, and the search
         # below stays outside the span of the images.
         start_fit!(kept_space, base_solution, residual)
-        mul!(residual, matrix, base_solution)
+        product!(residual, matrix, base_solution)
         @. residual = rhs - residual
+        weigh!(residual, row_scale)
         if all(isfinite, residual)
             deflation_space = kept_space
             deflation_vectors_requested = deflation_vectors_used = space_rank(kept_space)
@@ -1020,8 +1295,9 @@ function gmres_right_pardiso(
         else
             # a fit that went wrong: back to the guess as it was
             copyto!(base_solution, solution)
-            mul!(residual, matrix, solution)
+            product!(residual, matrix, solution)
             @. residual = rhs - residual
+            weigh!(residual, row_scale)
         end
     end
     effective_initial_guess = initial_guess === nothing && deflation_space === nothing ?
@@ -1065,16 +1341,26 @@ function gmres_right_pardiso(
 
         for inner in 1:min(restart, maxiter - total_iterations)
             inner_completed = inner
-            apply_preconditioner!(
-                preconditioned,
-                factor,
-                @view(basis[:, inner]),
-                preconditioner_callback,
-            )
+            if row_scale === nothing
+                apply_preconditioner!(
+                    preconditioned,
+                    factor,
+                    @view(basis[:, inner]),
+                    preconditioner_callback,
+                )
+            else
+                # the factor works in the units of the equations: the vector of the weighted system is taken back
+                # to them first (`correction` is free between two updates of the iterate)
+                @inbounds @simd for row in eachindex(correction, row_scale)
+                    correction[row] = basis[row, inner] / row_scale[row]
+                end
+                apply_preconditioner!(preconditioned, factor, correction, preconditioner_callback)
+            end
             preconditioner_solves += 1
             flexible && copyto!(@view(preconditioned_basis[:, inner]), preconditioned)
             keep_directions && push!(fresh_directions, copy(preconditioned))
-            mul!(work, matrix, preconditioned)
+            product!(work, matrix, preconditioned)
+            weigh!(work, row_scale)
             deflation_space === nothing ||
                 leave_space!(@view(deflation_b[:, inner]), deflation_space, work)
 
@@ -1139,6 +1425,7 @@ function gmres_right_pardiso(
                     flexible,
                     deflation_space,
                     deflation_b,
+                    row_scale,
                 )
                 flexible || (preconditioner_solves += 1)
                 progress_callback((
@@ -1173,6 +1460,7 @@ function gmres_right_pardiso(
                 flexible,
                 deflation_space,
                 deflation_b,
+                row_scale,
             )
             flexible || (preconditioner_solves += 1)
             progress_callback((
@@ -1213,6 +1501,6 @@ end
 export batched_factor_solve!, GMRESWorkspace, gmres_right_pardiso, PardisoSolveWorkspace,
     start_batched_pardiso, stop_batched_pardiso!
 export LockstepPardiso, start_lockstep_pardiso, lockstep_expect!, lockstep_leave!
-export DirectionStore, kept_space, learn!
+export DirectionStore, kept_space, learn!, equation_weights, weighted_norm, room, product!
 
 end
