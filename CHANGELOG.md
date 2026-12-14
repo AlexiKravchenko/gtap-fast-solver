@@ -47,7 +47,7 @@ in brackets):
 | EU–Thailand, `fast` | 68.4 to 70.7 (50 to 52) | 69.8 (51) | 73.4 (52) |
 | the same with 1.8.0 | 67.3 (49) | 70.9 (51) | 78.1 (55) |
 | EU–Thailand, closure with swaps | 93.2 (74) | 94.9 (75) | 98.9 (76) |
-| The 3×3 example, a later run | 7.2 to 7.4 | 9.5 to 9.6 | 11.2 to 11.4 |
+| The 3×3 example, a later run | 7.2 to 7.7 | 9.5 to 9.7 | 11.2 to 11.7 |
 
 Of the 6 seconds that Julia 1.11 still takes longer than 1.13, 2 are in the solve and the rest before
 and after it (starting Julia, loading the packages, reading and writing). The list of methods compiled
