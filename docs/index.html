@@ -61,6 +61,8 @@
   /* callout boxes */
   .note,.warn,.ok{border-radius:10px;padding:12px 16px 12px 46px;margin:16px 0;position:relative;font-size:15px}
   .note{background:var(--info-bg);border:1px solid var(--info-bd)}
+  .note pre,.warn pre,.ok pre{overflow-x:auto}
+  p,li,td,th,dd{overflow-wrap:break-word}
   .warn{background:var(--warn-bg);border:1px solid var(--warn-bd)}
   .ok{background:var(--ok-bg);border:1px solid var(--ok-bd)}
   .note::before,.warn::before,.ok::before{position:absolute;left:14px;top:10px;font-size:19px}
@@ -103,7 +105,7 @@
   /* svg figure wrapper */
   .svgfig{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fff;overflow-x:auto}
   .cardgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
-  @media (max-width:760px){.cardgrid{grid-template-columns:1fr}}
+  @media (max-width:760px){.cardgrid{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
   .card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--soft)}
   .card h4{margin:0 0 8px;font-size:15.5px}
   footer{margin-top:70px;border-top:2px solid var(--line);padding-top:16px;font-size:13.5px;color:var(--muted)}
