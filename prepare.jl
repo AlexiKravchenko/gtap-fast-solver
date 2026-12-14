@@ -68,7 +68,7 @@ julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more fac
                       made as well and the one whose check solve needs fewer iterations is kept.  For GTAP 12b
                       that is the factor by rows (runs about a quarter shorter), for the 3x3 example the one by
                       columns.  `prepare.jl factor` adds a factor by rows to a folder that has one by columns,
-                      in factor_rows\\ (8 minutes and 15.6 GB for GTAP 12b), unless the one it has is the better
+                      in factor_rows\\ (7 to 30 minutes and 15.6 GB for GTAP 12b), unless the one it has is the better
   --guard-gb NUMBER   stop when less commit charge than this is free (default 3.0)
 
 The folders of the installation come from paths.toml beside this file (copy paths.example.toml).  Each can be

@@ -639,8 +639,9 @@ function main(arguments)
         !factor_form_chosen(args.standard, args.factor_precision) &&
         println("note: this folder was prepared before version 1.6.0 and has its factor by columns.  ",
             "`julia prepare.jl factor --scope FILE` tries a factor by rows, which is applied on all threads, and ",
-            "keeps it beside the other if it is the better one (once; for GTAP 12b 8 minutes and 15.6 GB of ",
-            "disk, and runs then take about a quarter less time)")
+            "keeps it beside the other if it is the better one (once; for GTAP 12b it takes as long as the ",
+            "factor of the preparation did, 7 minutes on a fast machine and 30 on a 32 GB laptop, and 15.6 GB of ",
+            "disk; runs then take an eighth to a quarter less time)")
     println(json(record))
     flush(stdout)
     return status

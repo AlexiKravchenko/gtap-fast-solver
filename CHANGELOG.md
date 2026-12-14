@@ -73,6 +73,31 @@ is the path with four intervals on shocks of this size, which the linear solves 
 sector, 2.2 per cent off), with these tolerances and with the tightest alike: two sweeps do not
 carry shocks of this size, which is what the comparison with `reference` is for.
 
+Tested
+- **On Julia 1.11.3, 1.12.7 and 1.13.4**, each with the commands of the README in a fresh copy as a
+  clone gives it: the 3×3 example, the full GTAP 12b database prepared from nothing (8.4 to 9.0
+  minutes: matrix 1.5 to 1.9, factor 6.8 to 7.1), the EU–Thailand case at both settings, and a closure
+  with swaps prepared and run. No result is outside the yardstick against the reference run on any of
+  the three. From the command to its end the EU–Thailand run takes 90 seconds on Julia 1.13, 94 on
+  1.12 and 103 to 106 on 1.11; the 3×3 example 8, 10 and 12 seconds. Julia 1.11 is slower in one
+  step, the recovery of the substituted variables after each linear solve (17 seconds of a run
+  against 5 to 7), as it was with the first version.
+- **The list of methods compiled ahead carries the lines of all three Julia versions.** It had been
+  renewed on 1.13 only since 1.6.0, and a line written by one version often does not apply on
+  another: a run on 1.11 or 1.12 compiled three times as many methods as one on 1.13 (the 3×3 example
+  took 15 seconds on 1.11 instead of 12).
+- **On a 32 GB laptop** (Intel Core i7-6700HQ, 4 cores, Julia 1.11.3): three runs of the EU–Thailand
+  case, 4.9 to 5.2 minutes from the command to its end (12.5 with version 1.2.1), no result outside
+  the yardstick against the run of 1.2.1. A folder prepared with 1.2.1 was accepted as it was; a
+  factor by rows took 30 minutes to make there. The peak commit charge is 52.5 GB (45.7 with 1.2.1),
+  and Windows enlarged the pagefile to 27 GB.
+
+Added
+- README and guide: a section "Since the working paper". The paper documents the first version and
+  cannot be changed now; the section says what was added since and gives the run times then and now.
+- The note of the launcher and of `prepare.jl` on a factor by rows gives its time as measured on two
+  machines (7 and 30 minutes), not the benchmark machine's alone.
+
 Tried and not adopted
 - Tolerances ten times looser again (10⁻⁵ and 10⁻⁷): a quarter fewer applications, but the linear
   solves then are the largest part of the distance to the reference in the easy case.

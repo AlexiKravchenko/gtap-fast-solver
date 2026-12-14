@@ -140,7 +140,7 @@ later run, the reference run included, about 10 seconds from the command to its 
 - Run the smoke test after a change to `scripts/`, `package/` or a launcher, and say what it gave.
 - For a change that touches the numerical method or the matrix: also compare `accurate` against
   `reference` on the 3×3 (as above) and, where a run of the full database is possible, on one of
-  `scenarios/` (needs the licensed data and 64 GB; on 32 GB it runs four times slower, README
+  `scenarios/` (needs the licensed data and 64 GB; on 32 GB it runs three times slower, README
   "The full database on 32 GB"). Results must stay inside the yardstick.
 - After a change to the signature of a solver function that runs in every solve (for example
   `gauss_collocation_interval`), renew the methods compiled ahead: run the smoke test's run once with

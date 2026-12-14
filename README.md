@@ -3,7 +3,7 @@
 A fast solver, written in Julia, for the standard GTAP model (version 7) on full-size databases.
 
 On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **about a minute and
-a half**, after a one-time preparation of about ten minutes. GEMPACK with Gragg's method takes 17 to
+a half**, after a one-time preparation of about nine minutes. GEMPACK with Gragg's method takes 17 to
 73 minutes for the same cases on the same machine, depending on its setting. All 643,184 results
 compared per case agree with a finer reference solution, within the yardstick defined under
 [Check a run](#check-a-run).
@@ -14,7 +14,8 @@ database; that factor then preconditions an iterative linear solver (flexible GM
 step, for every scenario and for other closures. Nothing is factorized during a run. The method, the
 benchmark and the accuracy checks are documented in
 [ESCAP Working Paper ESCAP/2-WP/177](https://hdl.handle.net/20.500.12870/11090); please
-[cite it](#how-to-cite) if you use the solver.
+[cite it](#how-to-cite) if you use the solver. The paper describes the solver as first published;
+what has been added since is summarised [below](#since-the-working-paper).
 
 - **New here?** The [installation guide](https://alexikravchenko.github.io/gtap-fast-solver/) goes
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
@@ -25,9 +26,11 @@ benchmark and the accuracy checks are documented in
 ## Requirements
 
 - **Julia 1.11 or newer** (from [julialang.org](https://julialang.org/downloads); the current stable
-  release is fine). Julia fetches the solver's packages itself, in pinned versions, Intel's Math
-  Kernel Library with PARDISO among them; nothing else is installed. (For those who know GTAP's usual
-  tools: GEMPACK and GTAPAgg are not needed for any step.)
+  release is fine). It is tested on Julia 1.11, 1.12 and 1.13; a run takes a few seconds longer on
+  1.12 and about a sixth longer on 1.11 than on 1.13, where the times of this page were taken. Julia
+  fetches the solver's packages itself, in pinned versions, Intel's Math Kernel Library with PARDISO
+  among them; nothing else is installed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg
+  are not needed for any step.)
 - **Windows 10 or 11.** The commands below are PowerShell. Other systems are untested.
 - **A GTAP database**: `basedata.har`, `default.prm` and `sets.har` of the aggregation to solve. The
   GTAP Data Base is licensed by the
@@ -38,14 +41,14 @@ benchmark and the accuracy checks are documented in
 
 | Database | Unknowns | Memory of a run | Disk, work folder | Preparation, once | A run |
 |---|---:|---:|---:|---:|---:|
-| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 10 minutes | about 1.5 minutes |
+| Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 9 minutes | about 1.5 minutes |
 | GTAP 12b aggregated to 10 × 10 | 5,287 | under 4 GB | 22 MB | 1.5 minutes | 11 seconds |
 | The 3 × 3 example | 716 | under 4 GB | 3 MB | 1.5 minutes | 8 seconds |
 
 Measured on a laptop with an Intel Core Ultra 9 185H and 64 GB, from the command to its end. For the
 two small databases nearly all of the time is Julia starting and, in the preparation, compiling the
 solver on first use; their solves take about a second. The full database also runs on 32 GB, about
-four times slower ([below](#the-full-database-on-32-gb)); with less memory,
+three times slower ([below](#the-full-database-on-32-gb)); with less memory,
 [aggregate it](#your-own-aggregation). Run one solve at a time. The solver has also been run on 77
 GTAPv7 examples of RunGTAP 3.75's course versions.
 
@@ -124,7 +127,8 @@ rows and, if PARDISO had to perturb a pivot, tries the other form and keeps the 
 
 **A folder prepared with a version before 1.6.0** still works, at the speed of before: its factor is
 by columns. One command tries a factor by rows and keeps it if it is the better one, as it is for
-GTAP 12b, where runs are then about a quarter shorter (8 minutes, once, and 15.6 GB of disk):
+GTAP 12b, where runs are then an eighth to a quarter shorter (once: 7 minutes on the benchmark
+machine, 30 on a 32 GB laptop, and 15.6 GB of disk):
 
 ```powershell
 julia prepare.jl factor --scope scenarios\scope_standard.cmf
@@ -260,23 +264,21 @@ and lists the rules.
 
 ## The full database on 32 GB
 
-The full GTAP 12b database was prepared and run on a laptop with 32 GB (Intel Core i7-6700HQ,
-4 cores, Windows 10), with the commands of this page and no option changed. It works, about four
-times slower, with the same results:
+The full GTAP 12b database runs on a laptop with 32 GB (Intel Core i7-6700HQ, 4 cores, Windows 10,
+Julia 1.11), with the commands of this page and no option changed: about three times slower than on
+the benchmark machine, with the same results.
 
 | | 32 GB laptop | 64 GB benchmark machine |
 |---|---:|---:|
-| Preparation, once | 47 minutes | about 10 minutes |
-| First run (it also compiles the model's code) | 20 minutes | about 3 minutes |
-| Later runs | 12.5 minutes | about 1.5 minutes |
+| Preparation, once | 47 minutes | about 9 minutes |
+| A run | about 5 minutes | about 1.5 minutes |
 
-The laptop's figures were taken with an earlier version, whose factor had another form
-(`prepare.jl --factor-form columns`); the present form is 0.9 GB larger in memory and has not been
-tried on this laptop.
+The laptop's preparation was timed with an earlier version; with this one, its factor alone took 30
+minutes. A folder prepared with an earlier version is accepted as it is.
 
-The run needs more memory than the machine has (45.7 GB were in use at the peak), so it fits only
-because Windows enlarges the pagefile. Less than 32 GB has not been tried. What helps, most
-important first:
+A run needs more memory than the machine has (52.5 GB were in use at the peak, 41.5 GB of them by
+the solver), so it fits only because Windows enlarges the pagefile, to 27 GB in the test. Less than
+32 GB has not been tried. What helps, most important first:
 
 1. **Let the pagefile grow.** Leave it "System managed" (the Windows default) with at least 30 GB
    free on that drive, or give it a fixed size of 32 GB or more. With a small fixed pagefile the
@@ -390,6 +392,32 @@ Three things the diagnosis does not cover:
 | `docs/` | The installation guide (`index.html`) and, in `agents/`, guides for AI coding agents. |
 | `AGENTS.md`, `CLAUDE.md` | Where AI coding agents (Codex, Claude Code, Copilot and others) start. |
 | `VERSION`, `CHANGELOG.md`, `CITATION.cff`, `LICENSE` | The version, what each version added, how to cite, the licence. |
+
+## Since the working paper
+
+The working paper documents the solver as first published, version 1.0. The paper cannot be changed
+now; the solver has been upgraded since. The method is the one the paper describes, and the paper's
+comparison with GEMPACK stands as measured. What has been added:
+
+| | |
+|---|---|
+| **Speed** | The stored factor is applied on all threads, the three evaluations of a sweep no longer wait for each other, and a linear solve reuses the search directions of earlier solves, which halves its work. |
+| **A stricter rule for the linear solves** | Residuals are measured with each equation divided by the size of its row, so the equations of the smallest flows are solved to the same tolerance as those of the largest. |
+| **Your own model without GEMPACK** | The solver condenses a changed `gtapv7.tab` itself ([Using your own model](#using-your-own-model)). |
+| **Safeguards** | More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, and a diagnosis of a failed run with the closure swap to try ([Check a run](#check-a-run), [Troubleshooting](#troubleshooting)). |
+| **Smaller machines** | Aggregation of the database in Julia ([Your own aggregation](#your-own-aggregation)); the full database also runs on 32 GB. |
+| **For AI coding agents** | `AGENTS.md` and `docs/agents/`. |
+
+The EU–Thailand case of the paper on GTAP 12b, from the command to its end:
+
+| | At the time of the paper | Now |
+|---|---:|---:|
+| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 89 to 92 seconds |
+| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 67 to 70 seconds |
+| A run at `accurate`, a 32 GB laptop (not in the paper) | 12.5 minutes | about 5 minutes |
+
+Then and now, no result is outside the yardstick against the reference setting.
+[CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Versions
 

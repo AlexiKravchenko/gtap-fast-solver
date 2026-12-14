@@ -3,9 +3,9 @@
 ## Why aggregate
 
 The full GTAP Data Base — about 160 regions and 65 sectors — makes a model of more than half a
-million unknowns. The solver handles it in two to two and a half minutes a scenario, but only on a
+million unknowns. The solver handles it in about a minute and a half a scenario, but only on a
 strong machine: a solve takes about 50 GB of memory, and the prepared closure 19 GB of disk. (On a
-laptop with 32 GB it runs too, about four times slower: "The full database on 32 GB" in the main
+laptop with 32 GB it runs too, about three times slower: "The full database on 32 GB" in the main
 README.)
 
 Most questions do not need every region and every sector. A trade agreement between two partners
@@ -15,7 +15,7 @@ model is small enough for an ordinary laptop, and it prepares and solves in seco
 
 | GTAP 12b | Unknowns | Preparation | A run, accurate setting | Memory of a run | Prepared on disk |
 |---|---:|---:|---:|---:|---:|
-| Full: 163 regions × 65 sectors × 8 endowments | 558,424 | about 10 minutes | about 1.5 minutes | about 50 GB | 19 GB |
+| Full: 163 regions × 65 sectors × 8 endowments | 558,424 | about 9 minutes | about 1.5 minutes | about 50 GB | 19 GB |
 | This folder's 10 regions × 10 sectors × 5 endowments | 5,287 | 1.5 minutes | 1 s to solve, 11 s from the command to its end | under 4 GB | 20 MB |
 
 (Measured on the benchmark machine, a laptop with an Intel Core Ultra 9 185H and 64 GB, with

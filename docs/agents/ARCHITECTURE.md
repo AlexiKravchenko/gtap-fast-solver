@@ -161,7 +161,7 @@ or code". Consequences for a change of code:
 
 - An edit to `gtap_axt_reader.jl`, `gtap_axt_compiler.jl`, `gtap_har_state.jl`, `gtap_tab_compiler.jl`
   or `gtap_axs_reader.jl` invalidates **every prepared folder of every user**. That is a major version
-  (users must prepare again, about 10 minutes and 19 GB per full database). Put new code in a new file
+  (users must prepare again, about 9 minutes and 19 GB per full database). Put new code in a new file
   instead where you can (this is why `gtap_model_folder.jl` exists).
 - In `gtap_tab_formula_codegen.jl` and `gtap_axs_native.jl`, lines that end with the comment
   `# (change 10)` or `# (change 11)` are left out of the digest (and `generated_function(` is read as
@@ -359,12 +359,17 @@ when there is none.
 |---|---:|---:|---:|
 | Unknowns (condensed) | 716 | 5,287 | 558,424 |
 | Matrix non-zeros | — | 71,347 | 51.8 million |
-| Preparation | ~1½ min (compiling) | ~1½ min (compiling) | ~10 min (assembly 2, factor 8) |
+| Preparation | ~1½ min (compiling) | ~1½ min (compiling) | ~9 min (assembly 2, factor 7) |
 | Prepared on disk | small | 20 MB | 19 GB |
 | A run, accurate | ~8 s after the first | ~1 s solve | ~1.5 min |
 | Memory of a run | < 4 GB | < 4 GB | ~50 GB |
 
 Measured on the development laptop (Intel Core Ultra 9 185H, 64 GB, Windows 11, Julia 1.13.4).
-On a 32 GB laptop (Intel Core i7-6700HQ, Windows 10, Julia 1.11.3) the full database takes 47 minutes
-to prepare and 12.5 minutes a run, with 45.7 GB of commit charge at the peak (the solver 37 GB): it
-fits only while Windows can enlarge the pagefile (README "The full database on 32 GB").
+On a 32 GB laptop (Intel Core i7-6700HQ, 4 cores, Windows 10, Julia 1.11.3) a run of the full database
+takes about 5 minutes (12.5 with version 1.2.1; the preparation took 47 minutes then, and the factor
+by rows alone 30 with version 1.8.0), with 52.5 GB of commit charge at the peak (the solver 41.5 GB):
+it fits only while Windows can enlarge the pagefile (README "The full database on 32 GB"). The solver
+has four Julia threads there (half the logical processors). The same route (3×3 example, full
+preparation, runs, a closure with swaps) is tested on Julia 1.11, 1.12 and 1.13; the list of methods
+compiled ahead has to be collected on each of them (`--collect-statements`), because a line written by
+one Julia version often does not apply on another.
