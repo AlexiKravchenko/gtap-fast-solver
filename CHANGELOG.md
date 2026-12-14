@@ -63,7 +63,7 @@ by the clock):
 | The same, `fast` | not run | 100.4 / 116.5 / 120.9 | |
 | The same, `reference` | not timed | 306.3 / 321.8 / 326.0 | |
 | Three scenarios in one process (by the clock) | 277 | 232 | |
-| The 3×3 example, a later run (by the clock) | 7.5 to 7.9 | 8.0 to 8.2 | |
+| The 3×3 example, a later run (by the clock) | 7.5 to 7.9 | 7.3 to 8.2 | |
 
 Against the reference setting no result is outside the yardstick at `accurate` in either case, nor
 at `fast` for EU–Thailand. On the tariff scenario the `accurate` setting is 0.9 of a yardstick from
