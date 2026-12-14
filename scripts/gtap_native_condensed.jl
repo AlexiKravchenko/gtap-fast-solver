@@ -951,6 +951,39 @@ function detach_native_condensed_system(system::CE.CondensedEquationSystem)
     )
 end
 
+# The endogenous components of one retained variable, from the solution of the condensed system.  Its other
+# components keep the zero the array was made with.
+function _retained_rates!(values, solution, to_endogenous, offset)
+    last_column = offset + length(values) - 1
+    last_column <= length(to_endogenous) || error("a retained variable reaches beyond the columns of the system")
+    for component in eachindex(values)
+        column = to_endogenous[offset + component - 1]
+        if column > 0
+            values[component] = solution[column]
+        end
+    end
+    return values
+end
+
+# The shocked exogenous components of the retained variables.  `ranges`: (first column, components, variable
+# number) of each retained variable wanted, in the order of the columns.  A component shocked twice gets the later
+# shock, as it did when the shocks were kept in a dictionary.
+function _shocked_rates!(rates, applied_shocks, ranges, to_endogenous, to_exogenous)
+    isempty(ranges) && return rates
+    firsts = [range[1] for range in ranges]
+    for shock in applied_shocks
+        global_column = Int(shock.global_column)
+        position = searchsortedlast(firsts, global_column)
+        position == 0 && continue
+        first_column, count, number = ranges[position]
+        global_column < first_column + count || continue
+        to_endogenous[global_column] > 0 && continue
+        to_exogenous[global_column] > 0 || continue
+        rates[number][global_column - first_column + 1] = Float64(shock.value)
+    end
+    return rates
+end
+
 function evaluate_native_variable_rates(
     provider::NativeCondensedProvider,
     system,
@@ -961,27 +994,18 @@ function evaluate_native_variable_rates(
     pass = provider.backsolve_pass
     layouts = provider.state.variable_layouts
     rates = [Float64[] for _ in eachindex(layouts)]
-    exogenous_rate_by_global = Dict(
-        Int(shock.global_column) => Float64(shock.value) for shock in applied_shocks
-    )
     target_numbers = Set(pass.target_variable_numbers)
+    to_endogenous = system.global_to_endogenous
+    to_exogenous = system.global_to_exogenous
+    ranges = Tuple{Int,Int,Int}[]
 
     for number in pass.required_variable_numbers
         layout = layouts[number]
         values = zeros(Float64, layout.component_count)
-        offset = provider.static_pass.variable_offsets[number]
+        offset = Int(provider.static_pass.variable_offsets[number])
         if offset > 0
-            for component in 1:layout.component_count
-                global_column = offset + component - 1
-                endogenous_column = system.global_to_endogenous[global_column]
-                if endogenous_column > 0
-                    values[component] = solution[endogenous_column]
-                    continue
-                end
-                exogenous_column = system.global_to_exogenous[global_column]
-                values[component] = exogenous_column > 0 ?
-                    get(exogenous_rate_by_global, global_column, 0.0) : 0.0
-            end
+            _retained_rates!(values, solution, to_endogenous, offset)
+            push!(ranges, (offset, length(values), Int(number)))
         elseif !(number in target_numbers)
             error(
                 "AXT backsolve dependency $(layout.name) is neither retained nor backsolved",
@@ -989,6 +1013,7 @@ function evaluate_native_variable_rates(
         end
         rates[number] = values
     end
+    _shocked_rates!(rates, applied_shocks, sort!(ranges), to_endogenous, to_exogenous)
 
     # `coefficients`: the arrays as they were when this system was refreshed (stage batching); default live
     AN.evaluate_axt_backsolves!(

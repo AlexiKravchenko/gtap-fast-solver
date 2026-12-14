@@ -9,6 +9,51 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 1.8.1 — 14 December 2026
+
+A run on Julia 1.11 no longer takes a sixth longer than on Julia 1.13: the loop behind it is rewritten.
+The EU–Thailand case on GTAP 12b takes 95 to 96 seconds there from the command to its end (103 to 106
+with 1.8.0), 91 on Julia 1.12 (94) and 88 to 90 on Julia 1.13 (90). The results are the same, and
+prepared folders stay valid.
+
+Fixed
+- **How the arrays of the retained variables are filled.** After every linear solve the variables that
+  were substituted out of the system are recovered: an array is made for every variable of the model,
+  those of the variables kept in the system are filled from the solution, and the model's backsolves
+  give the rest. The filling took one component at a time and asked a dictionary of the shocks for
+  every exogenous one. Timers put the step's time there and not in the backsolves: 14 seconds of a
+  run on Julia 1.11, where the loop allocated memory as it went, and 3.5 on Julia 1.13, against 1 to
+  2 seconds for the backsolves on both. Now the endogenous components are copied in a loop of their
+  own, the exogenous ones keep the zero the array is made with, and the shocks are put in one by one:
+  3 to 4.5 seconds a run on either version.
+
+Checked
+- **The same arrays, bit for bit.** In a copy of the solver the old loop ran beside the new one in
+  every call and every component was compared: 292 million components a run and none different, for
+  the EU–Thailand case with the standard closure and with a closure with swaps, on Julia 1.11 and on
+  Julia 1.13 (55,653 of the components of a run are shocked exogenous ones).
+- **The same results.** Against the runs of 1.8.0, on each of the three Julia versions and with both
+  closures, the 643,184 results differ by 0.000001 of a percentage point and USD 0.00005 million at
+  most, as two runs of one version do (0.000001 and USD 0.00001 million). No result is outside the
+  yardstick against the reference run.
+
+Measured on GTAP 12b, benchmark laptop, each run alone (seconds from the command to its end, the solve
+in brackets):
+
+| Case | Julia 1.13.4 | Julia 1.12.7 | Julia 1.11.3 |
+|---|---:|---:|---:|
+| EU–Thailand, `accurate` | 88.3 to 89.9 (71 to 72) | 90.8 to 91.4 (73) | 94.8 to 95.6 (73 to 74) |
+| the same with 1.8.0 | 89.8 to 90.0 (71 to 72) | 93.6 to 93.7 (74) | 103.1 to 106.0 (81 to 84) |
+| EU–Thailand, `fast` | 68.4 to 70.7 (50 to 52) | 69.8 (51) | 73.4 (52) |
+| the same with 1.8.0 | 67.3 (49) | 70.9 (51) | 78.1 (55) |
+| EU–Thailand, closure with swaps | 93.2 (74) | 94.9 (75) | 98.9 (76) |
+| The 3×3 example, a later run | 7.2 to 7.4 | 9.5 to 9.6 | 11.2 to 11.4 |
+
+Of the 6 seconds that Julia 1.11 still takes longer than 1.13, 2 are in the solve and the rest before
+and after it (starting Julia, loading the packages, reading and writing). The list of methods compiled
+ahead has the three lines the new code needs. Not measured on the 32 GB laptop, whose Julia is 1.11:
+with 1.8.0 this step took 57 of the 243 seconds of a solve there.
+
 ## 1.8.0 — 14 December 2026
 
 The linear solves are held to a rule that sees every equation of the model, and with it the kept

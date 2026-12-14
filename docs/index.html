@@ -127,7 +127,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (1.11 or newer)</span>
-    <span class="chip">Solver version: <b>1.8.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
+    <span class="chip">Solver version: <b>1.8.1</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -394,7 +394,8 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 
 <div class="note"><b>Any Julia from 1.11 up works — install the current stable release.</b>
 The package pins the versions of its libraries, and the same set installs and runs on every release
-from 1.11 on, with the same results. The times in this guide were measured on Julia&nbsp;1.13.</div>
+from 1.11 on, with the same results. The times in this guide were measured on Julia&nbsp;1.13; a run of
+the full database takes about 2 seconds longer on 1.12 and about 6 on 1.11.</div>
 
 <h3><span class="sb">2a</span>Install Julia via the official installer (juliaup)</h3>
 <p>Open <a href="https://julialang.org/install/">julialang.org/install</a>. On Windows it offers the
@@ -598,7 +599,7 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 factor: the factor by rows has 1 perturbed pivot and its check solve needs 13 iterations, the factor by columns 7: the factor by columns is kept
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- "solver_version": "1.8.0",
+ "solver_version": "1.8.1",
  <mark>"assemble_exit": 0</mark>, "assemble_seconds": 75.9, "matrix_complete": true,
  "factor_precision": "single", "factor_form": "columns", "factor_folder": "factor",
  <mark>"factor_exit": 0</mark>, "factor_seconds": 13.7, <mark>"factor_complete": true</mark>}</span></pre></div>
@@ -628,7 +629,7 @@ kept code: 32 new functions, 0 further methods for code kept earlier, 19.8 s in 
  "process_seconds": 39.3, <mark>"solve_seconds": 0.8</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
  ... "keep_seconds": 22.0, "model": "built-in",
- <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "1.8.0"}</span></pre></div>
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "1.8.1"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
@@ -849,7 +850,7 @@ first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
  "results": "D:\\gtap_work\\runs\\eu_tha\\results", "model": "built-in"}</span></pre></div>
 
 <p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) this scenario takes <b>about a minute
-and a half</b> from the command to its end at the default <code>accurate</code> setting (92 seconds, 73
+and a half</b> from the command to its end at the default <code>accurate</code> setting (89 seconds, 71
 of them the solve), and 70 seconds at <code>fast</code> — the first run of a database
 about a minute more, while the model's generated code is compiled and kept. The same cases take GEMPACK's
 Gragg method 17–73 minutes on the same machine, depending on its setting.</p>
@@ -1226,8 +1227,8 @@ the paper describes, and the paper's comparison with GEMPACK stands as measured.
   <tr><td><b>Smaller machines</b></td><td>Aggregation of the database in Julia (<a href="#aggregate">B1a</a>); the full database also runs on 32&nbsp;GB (<a href="#lowmem">B2</a>).</td></tr>
 </table>
 <p>The EU–Thailand case of the paper on GTAP&nbsp;12b, from the command to its end, on the paper's benchmark
-laptop: <b>89 to 92 seconds</b> at the <code>accurate</code> setting against 184 to 186 in the paper, and 67 to
-70 seconds at <code>fast</code> against 131 to 139. On a 32&nbsp;GB laptop (not in the paper): about 5 minutes
+laptop: <b>88 to 90 seconds</b> at the <code>accurate</code> setting against 184 to 186 in the paper, and 68 to
+71 seconds at <code>fast</code> against 131 to 139. On a 32&nbsp;GB laptop (not in the paper): about 5 minutes
 against 12½. Then and now, no result is outside the yardstick against the reference setting. The repository's
 <a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md"><code>CHANGELOG.md</code></a>
 says what each version added.</p>
@@ -1247,7 +1248,7 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
 <code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>About this guide.</b> It describes version 1.8.0 of the solver. Every route was followed as
+  <p><b>About this guide.</b> It describes version 1.8.1 of the solver. Every route was followed as
   written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
   paths adapted to the folder names used here. The times are measured values from the benchmark
   machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark

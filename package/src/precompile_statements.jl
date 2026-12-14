@@ -1740,3 +1740,6 @@ precompile(Tuple{Base.var"##open#338", Base.Pairs{Symbol, Union{}, Nothing, Name
 precompile(Tuple{typeof(Base.ntuple), Tables.var"#add_or_widen!##0#add_or_widen!##1"{Int64, Base.RefValue{Any}, Array{InlineStrings.String31, 1}}, Int64})
 precompile(Tuple{PooledArrays.var"#2#3", PooledArrays.PooledArray{InlineStrings.String31, UInt32, 1, Array{UInt32, 1}}})
 precompile(Tuple{Base.Threads.var"#threading_run##0#threading_run##1"{GTAPFastSolver.GTAPPardisoGMRES.var"#product!##4#product!##5"{GTAPFastSolver.GTAPPardisoGMRES.var"#product!##6#product!##7"{Base.SubArray{Float64, 1, Array{Float64, 2}, Tuple{Base.Slice{Base.OneTo{Int64}}, Int64}, true}, Array{Float64, 1}, Array{Float64, 1}, Array{Float64, 1}, Array{Float64, 1}, Array{Base.UnitRange{Int64}, 1}}}, Int64}})
+precompile(Tuple{typeof(Base.active_project), Bool})
+precompile(Tuple{typeof(Base.Sort.searchsortedlast), Array{Int64, 1}, Int64})
+precompile(Tuple{typeof(Base.:(>)), Int32, Int64})

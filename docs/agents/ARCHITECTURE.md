@@ -276,8 +276,8 @@ other work competes for the threads). What a run waits for, in the order it matt
   run_fast.jl; 4 for a stored factor under 1 GB) and PARDISO its own 8. The generated model code is
   laid out for the number of Julia threads: a run with another number compiles six functions again.
 
-After these, the EU–Thailand run spends 39 of the 73 seconds of its solve in 89
-applications of the factor (0.44 s each beside the other work, 0.34 s when nothing else runs).
+After these, the EU–Thailand run spends 38 of the 71 seconds of its solve in 86 to 89
+applications of the factor (0.43 s each beside the other work, 0.34 s when nothing else runs).
 
 ## What a linear solve is held to
 
@@ -372,4 +372,10 @@ it fits only while Windows can enlarge the pagefile (README "The full database o
 has four Julia threads there (half the logical processors). The same route (3×3 example, full
 preparation, runs, a closure with swaps) is tested on Julia 1.11, 1.12 and 1.13; the list of methods
 compiled ahead has to be collected on each of them (`--collect-statements`), because a line written by
-one Julia version often does not apply on another.
+one Julia version often does not apply on another. On Julia 1.11 it has to be collected again after a
+change of code that adds or removes an anonymous function, a comprehension or a macro call such as
+`@threads`: Julia 1.11 numbers the names it makes up for these through the whole process, so every
+threaded loop loaded after the change gets a new name and its line of the list no longer applies. The
+run then compiles those loops itself: `methods_compiled_in_run` in its closing line rises from about
+120 to about 155. On Julia 1.13 the names stay (about 85 before and after); Julia 1.12 was not tried
+with such a change. After a change of code, look at that count on each Julia version.

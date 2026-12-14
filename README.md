@@ -21,16 +21,16 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 1.8.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 1.8.1.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
 - **Julia 1.11 or newer** (from [julialang.org](https://julialang.org/downloads); the current stable
-  release is fine). It is tested on Julia 1.11, 1.12 and 1.13; a run takes a few seconds longer on
-  1.12 and about a sixth longer on 1.11 than on 1.13, where the times of this page were taken. Julia
-  fetches the solver's packages itself, in pinned versions, Intel's Math Kernel Library with PARDISO
-  among them; nothing else is installed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg
-  are not needed for any step.)
+  release is fine). It is tested on Julia 1.11, 1.12 and 1.13; a run of the full database takes about
+  2 seconds longer on 1.12 and about 6 on 1.11 than on 1.13, where the times of this page were taken.
+  Julia fetches the solver's packages itself, in pinned versions, Intel's Math Kernel Library with
+  PARDISO among them; nothing else is installed. (For those who know GTAP's usual tools: GEMPACK and
+  GTAPAgg are not needed for any step.)
 - **Windows 10 or 11.** The commands below are PowerShell. Other systems are untested.
 - **A GTAP database**: `basedata.har`, `default.prm` and `sets.har` of the aggregation to solve. The
   GTAP Data Base is licensed by the
@@ -412,8 +412,8 @@ The EU–Thailand case of the paper on GTAP 12b, from the command to its end:
 
 | | At the time of the paper | Now |
 |---|---:|---:|
-| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 89 to 92 seconds |
-| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 67 to 70 seconds |
+| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 88 to 90 seconds |
+| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 68 to 71 seconds |
 | A run at `accurate`, a 32 GB laptop (not in the paper) | 12.5 minutes | about 5 minutes |
 
 Then and now, no result is outside the yardstick against the reference setting.
