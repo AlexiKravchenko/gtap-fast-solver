@@ -51,8 +51,12 @@ in brackets):
 
 Of the 6 seconds that Julia 1.11 still takes longer than 1.13, 2 are in the solve and the rest before
 and after it (starting Julia, loading the packages, reading and writing). The list of methods compiled
-ahead has the three lines the new code needs. Not measured on the 32 GB laptop, whose Julia is 1.11:
-with 1.8.0 this step took 57 of the 243 seconds of a solve there.
+ahead has the three lines the new code needs.
+
+On the 32 GB laptop (Julia 1.11.3, three runs of the EU–Thailand case, the results those of 1.8.0)
+the step takes 38 to 40 seconds instead of 57 to 76. A run takes 285 to 312 seconds from the command
+to its end, against 292 to 312 with 1.8.0: two runs of one version differ by as much there, so the
+laptop's figure stays at about 5 minutes.
 
 ## 1.8.0 — 14 December 2026
 

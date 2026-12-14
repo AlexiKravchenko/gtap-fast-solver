@@ -226,7 +226,7 @@ to 95 per cent.
 | `--dry-run` | — | Writes the command files only, runs nothing. |
 | `--version` | — | Prints the version of the solver. |
 
-`julia run_fast.jl --help` lists every option, among them three kept for measurement and for
+`julia run_fast.jl --help` lists every option, among them four kept for measurement and for
 replicating the paper: `--factor-precision double` (a factor in double precision, made with
 `prepare.jl factor`: the same results, 7 to 15 per cent slower), `--factor-form columns` (the factor
 of the form made before version 1.6.0, where a folder has both), `--integrated-reports on` (two more
@@ -276,9 +276,8 @@ the benchmark machine, with the same results.
 The laptop's preparation was timed with an earlier version; with this one, its factor alone took 30
 minutes. A folder prepared with an earlier version is accepted as it is.
 
-A run needs more memory than the machine has (52.5 GB were in use at the peak, 41.5 GB of them by
-the solver), so it fits only because Windows enlarges the pagefile, to 27 GB in the test. Less than
-32 GB has not been tried. What helps, most important first:
+A run needs more memory than the machine has (about 52 GB at the peak), so it fits only because
+Windows enlarges the pagefile, to 27 GB in the test. Less than 32 GB has not been tried. What helps, most important first:
 
 1. **Let the pagefile grow.** Leave it "System managed" (the Windows default) with at least 30 GB
    free on that drive, or give it a fixed size of 32 GB or more. With a small fixed pagefile the
@@ -345,7 +344,7 @@ Two patterns are known: gross investment below depreciation (`Swap cgdslack("r")
 the region's real investment at its base level) and saving that is negative and large against
 consumption (`Swap dpsave("r") = qsave("r");` holds its real saving). In GTAP 12b, United States
 tariffs of up to 145 per cent stop on Lebanon for the first reason and then on Kyrgyzstan for the
-second; with both swaps the run solves in under four minutes and agrees with the `reference` setting
+second; with both swaps the run solves in under three minutes and agrees with the `reference` setting
 in every result. Add the lines to the scope file and to each scenario file, prepare the closure and
 run with `--closure`. The region's own results then rest on that assumption, which is yours to
 accept.
