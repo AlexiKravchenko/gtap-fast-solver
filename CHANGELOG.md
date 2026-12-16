@@ -55,25 +55,21 @@ the standard one is now taken at its word (`scripts\gtap_model_text.jl`):
 - **What the solver cannot follow is refused, with its line**: an `Update` statement of your own, sets made
   from other sets, levels equations, complementarities, mappings, and others that the guide lists.
 
-Results of a changed model can differ from those of 1.8.1 where the solver had got them wrong. Against GEMSIM
-12.2 on the 3 × 3 example, none of 1,448 results of a model with variables of every kind of unit is outside
-the yardstick, and none of 831 of a model with 25 equations and 10 formulas in forms that the standard model
-does not use.
+Results of a changed model can differ from those of 1.8.1 where the solver had got them wrong.
 
 **The welfare decomposition** (`--welfare on`, off by default)
-- **What it writes**: `welfare.har`, from the summary by region to each tax on each flow (RunGTAP's welfare
-  view and ViewHAR read it); `volume.har`, the changes of volumes; and the 41 contribution variables in the
-  solution file (arrays of more than 200,000 cells are in `welfare.har` alone).
+- **What it writes**: `welfare.har`, the full decomposition down to each tax on each flow; `volume.har`, the
+  changes of volumes; and the 41 contribution variables in the solution file (arrays of more than 200,000
+  cells are in `welfare.har` alone).
 - **How**: a contribution is a sum along the path of the shocks, so it is added up at every stage of the
   solution, with the scaling factor of the stage. Results of a run are the same with and without it.
 - **Checks**: EV against the sum of its contributions and against `ev_alt`, and each total against its parts.
-  Where `ams` is shocked the standard model's contributions do not add up to EV, in GEMPACK either; the run
-  says so, and `model\README.md` has the remedy.
+  Where `ams` is shocked the standard model's contributions do not add up to EV; the run says so, and `model\README.md` has the remedy.
 - **By group of shocks**: `Subtotal` statements in the scenario file split every result, and the
   decomposition with it, into what each group of shocks brought (`subtotals.csv`).
-- **Against GEMPACK** on the 3 × 3 example and on aggregations of up to 10 × 10: none of 499,604 cells of
-  the decomposition and none of 287,850 parts of groups outside the yardstick. A part can be less exact than
-  its result where a price nearly vanishes: compare with the `reference` setting there.
+- **Checked against GEMPACK** on small databases, the parts of the groups too: no cell outside the
+  yardstick. A part can be less exact than its result where a price nearly vanishes: compare with the
+  `reference` setting there.
 - **On GTAP 12b** it adds about 10 seconds to a run, and each group of shocks about half a minute.
 
 **What may stop now**, each with its reason
@@ -90,8 +86,7 @@ does not use.
 - A shock on a variable that only a report reads (population) left the economy solved more loosely than the
   tolerance says, since 1.8.0.
 - A linear solve that has reached the rounding floor is taken as solved instead of stopping the run.
-- `compare_runs.jl` compares every file that two runs were asked for, reads GEMPACK's files in place of a
-  run, and has an exact tolerance (`--tolerance exact`).
+- `compare_runs.jl` compares every file that two runs were asked for, and has an exact tolerance (`--tolerance exact`).
 - `aggregate.jl` keeps the parameters where regions differ, or where all weights are zero.
 - `report_issue.jl` withholds base-year values.
 

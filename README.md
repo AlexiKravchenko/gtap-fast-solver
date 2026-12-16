@@ -30,8 +30,7 @@ what has been added since is summarised [below](#since-the-working-paper).
   solver is developed and tested on Julia 1.13, where the times of this page were taken. Julia 1.11
   and 1.12 ran its earlier versions and are no longer tested.
   Julia fetches the solver's packages itself, in pinned versions, Intel's Math Kernel Library with
-  PARDISO among them; nothing else is installed. (For those who know GTAP's usual tools: GEMPACK and
-  GTAPAgg are not needed for any step.)
+  PARDISO among them; nothing else is installed.
 - **Windows 10 or 11.** The commands below are PowerShell. Other systems are untested.
 - **A GTAP database**: `basedata.har`, `default.prm` and `sets.har` of the aggregation to solve. The
   GTAP Data Base is licensed by the
@@ -53,8 +52,7 @@ takes 0.2 to 0.4 seconds, and a further scenario of the same call 0.04 to 0.2. A
 the solver, so its preparation and its first run take what every later run takes. The full database
 also runs on 32 GB, about three times slower
 ([below](#the-full-database-on-32-gb)); with less memory, [aggregate it](#your-own-aggregation). Run
-one solve at a time. The solver has also been run on 77
-GTAPv7 examples of RunGTAP 3.75's course versions.
+one solve at a time.
 
 ## Install
 
@@ -94,7 +92,7 @@ Keep both on a local disk, not in a cloud-synced folder. The optional entries ar
 
 ## Scenario files and scope files
 
-The solver takes command files in the language GTAP users know from RunGTAP, split in two:
+The solver takes GTAP command files, split in two:
 
 - A **scenario file** holds the shocks of one experiment, one line per shock
   (`Shock tms("cmd","src","dst") = -42.0;`).
@@ -111,8 +109,8 @@ The solver reads one form of each statement: `Shock variable("element", ...) = n
 component, `Swap a(...) = b(...) ;`, and whole variables in the `Exogenous` list. A statement of
 another form (`Shock tms = uniform -10 ;`, a shock file, `ashock`, a missing semicolon) stops the
 launcher with its line. So do a statement it does not know (`Shok`, or `Exog` for `Exogenous`), a
-component shocked twice and a scenario with an `Exogenous` list other than the base closure. GEMPACK's
-statements about its method and its files are left alone.
+component shocked twice and a scenario with an `Exogenous` list other than the base closure.
+Statements about the solution method and about files are left alone.
 
 ## Prepare the database (once)
 
@@ -158,8 +156,8 @@ from then on. If **nothing was added**, the factor in `factor\` is the better on
 folder has: do not delete it.
 
 **A database in which a region does not export a commodity** (the GTAP Data Base has no such pair; a
-database that keeps the zeros of its sources may) stops GEMPACK: the standard model divides by those
-exports. The solver guards such pairs itself: their ratio of world to domestic price is 1 and their
+database that keeps the zeros of its sources may) makes the standard model divide by
+zero. The solver guards such pairs itself: their ratio of world to domestic price is 1 and their
 three export summaries (`vxwfob`, `pxw`, `qxw`) do not change. The preparation and every run say so
 (`guarded` in the closing line), and `guarded.txt` in the prepared folder lists the pairs.
 
@@ -207,14 +205,12 @@ julia run_fast.jl --name eu_tha_welfare --scenario scenarios\eu_tha_standard.cmf
 efficiency, endowments, technology, population, terms of trade, investment and saving, preferences.
 The run writes:
 
-- **`welfare.har`**: the summary by region (header `A`) and 29 tables behind it, down to each tax on
-  each flow with its volume change and its rate before and after. RunGTAP's welfare view and ViewHAR
-  read it.
+- **`welfare.har`**: the full decomposition, down to each tax on each flow; **`volume.har`**: the
+  changes of volumes at initial prices.
 - **Every contribution variable of the model** (`cnt*`, 41 of them) in
   `julia_integrated_solution.csv`, with the quantities they are made from (`qxs`, `qfd`, `qfe` and
   the like). Those of more than 200,000 cells, on the full database the bilateral ones, are left to
   `welfare.har`.
-- **`volume.har`**: the changes of volumes at initial prices.
 - **`welfare_by_region.csv`**: for every region EV, its seven contributions, their sum, and what EV
   differs by from that sum.
 
@@ -225,7 +221,7 @@ file and its parts, which is rounding.
 
 **With a technical change on imports (`ams`) the contributions do not add up to EV.** The model file
 scales that contribution by the factor of the exporting region, and the same term of EV by that of the
-importing one; GEMPACK's welfare file has the same gap. The run says so and by how much: US$ 3,976
+importing one. The run says so and by how much: US$ 3,976
 million of 88,061 for the EU, with a change of 20 per cent on the 3 × 3 example. The gap belongs to
 that contribution (column `tech_C1`). [model/README.md](model/README.md#the-contribution-of-a-technical-change-on-imports)
 has the one-word change of the model that closes it.
@@ -270,11 +266,6 @@ about half a minute a group on GTAP 12b. `--subtotals off` leaves the statements
 a trade flow nearly vanish. That the parts add up does not show it; the comparison with the
 `reference` setting does, which takes in the parts of both runs (next section). The launcher says so
 by itself where a quantity moves too fast within an interval for its parts to be settled.
-
-The welfare decomposition and the groups were checked cell by cell against GEMPACK on three small
-databases: no cell is outside the yardstick of the next section. On the full database 162 of 936,421
-results of the EU–Thailand case are, against a GEMPACK solution of 35 minutes whose own results there
-still move towards the solver's as its steps are refined.
 
 ## Check a run
 
@@ -335,23 +326,10 @@ Give the reference run the options of the run it judges. A run with `--welfare o
 on the `level` path, and against a run on the other path everything added up along the path differs
 for that reason alone; the comparison says so when the two paths differ.
 
-**Against GEMPACK, cell by cell.** `compare_runs.jl` also takes GEMPACK's files in place of a run: a
-solution written out by GEMPACK's SLTOHT, or a welfare or volume file. Beside the yardstick it
-counts an **exact tolerance**: two values differ when they are more than 0.00001 + 0.0001 × |second
-value| apart: one part in ten thousand of a large value, 0.00001 for a value near zero.
-
-```powershell
-julia run_fast.jl --name eu_tha_gempack --setting reference --shock-path level --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
-julia compare_runs.jl D:\gtap_work\runs\eu_tha_gempack gempack.sol --tolerance exact --settled gempack_finer.sol
-```
-
-The run is made for this comparison: on GEMPACK's path and at the finer setting. `--tolerance exact`
-makes that count decide the exit code. GEMPACK's own results move by more than this tolerance with
-its number of steps, so `--settled` names a second GEMPACK run, with twice the steps (not one of the
-two again): results in which GEMPACK's two runs differ are counted apart and do not decide.
-
-A result that is not a number (NaN, infinite) in either of the two is outside by both measures, and
-a comparison in which nothing could be compared, or in which GEMPACK's two runs agree nowhere, fails.
+**An exact tolerance.** Beside the yardstick the comparison counts results that are more than
+0.00001 + 0.0001 × |second value| apart; `--tolerance exact` makes that count decide the exit code. A
+solution from GEMPACK can take the place of a run (`julia compare_runs.jl --help`). A result that is not
+a number is outside by both measures, and a comparison in which nothing could be compared fails.
 
 Every linear solve is tested against the current matrix in double precision, with each equation
 divided by the size of its row, so that the equations of the smallest flows count like those of the
@@ -360,15 +338,15 @@ where rounding in double precision alone leaves about as much (within ten times,
 the solution is taken, with a line in the log. The solve for a group of shocks may end at 10⁻⁶; how
 closely the parts add up shows what that leaves. Each run writes its residuals
 (`results\collocation_accuracy.csv`) and iteration counts (`nonlinear_passes.csv`). The technical
-paper documents the agreement with GEMPACK on seven cases and a stress test with cuts of up to 95 per
-cent in the power of a tariff.
+paper documents the accuracy on seven cases and a stress test with cuts of up to 95 per cent in the
+power of a tariff.
 
 ## Settings and options
 
 | Option | Default | What it does |
 |---|---|---|
 | `--setting` | `accurate` | `accurate` = 4 intervals × 3 sweeps; `fast` = 4 × 2 with looser linear solves, about a quarter less time and slightly less exact; `reference` = 8 intervals × up to 6 sweeps, the finer run the other two are judged by. |
-| `--shock-path` | `geometric` | How a shock moves from 0 to its full size: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels, as GEMPACK does. The main results agree either way; what is added up along the path (the welfare decomposition, results by group of shocks, price indexes under very large shocks) depends on it. `--welfare on` and a scenario with groups take `level` unless this option says otherwise. |
+| `--shock-path` | `geometric` | How a shock moves from 0 to its full size: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels. The main results agree either way; what is added up along the path (the welfare decomposition, results by group of shocks, price indexes under very large shocks) depends on it. `--welfare on` and a scenario with groups take `level` unless this option says otherwise. |
 | `--welfare` | `off` | `on`: what brought each region's EV: `welfare.har`, `volume.har`, every `cnt*` variable and the check of their sums ([The welfare decomposition](#the-welfare-decomposition)). |
 | `--subtotals` | `on` | Results by group of shocks for a scenario file with `Subtotal` statements ([Results by group of shocks](#results-by-group-of-shocks)); `off` leaves the statements unread. |
 | `--closure` | — | The prepared folder of a closure with swaps. |
@@ -560,7 +538,7 @@ Three things the diagnosis does not cover:
 |---|---|
 | `run_fast.jl` | The launcher: runs one or more scenarios. |
 | `prepare.jl` | One-time preparation of a database and of closures with swaps. |
-| `compare_runs.jl` | Compares two runs, or a run with GEMPACK's files, result by result. |
+| `compare_runs.jl` | Compares two runs, result by result. |
 | `aggregate.jl` | Aggregates a GTAP Data Base to the regions, sectors and endowments you choose. |
 | `report_issue.jl` | Drafts a problem report for GitHub issues. |
 | `launcher_common.jl`, `paths.example.toml` | Shared helpers of the launchers; the template of the settings file. |
@@ -580,14 +558,14 @@ Three things the diagnosis does not cover:
 ## Since the working paper
 
 The working paper documents the solver as first published, version 1.0. The paper cannot be changed
-now; the solver has been upgraded since. The method is the one the paper describes, and the paper's
-comparison with GEMPACK stands as measured. What has been added:
+now; the solver has been upgraded since. The method is the one the paper describes. What has been
+added:
 
 | | |
 |---|---|
 | **Speed** | The stored factor is applied on all threads, the three evaluations of a sweep no longer wait for each other, and a linear solve reuses the search directions of earlier solves, which halves its work. |
 | **A stricter rule for the linear solves** | Residuals are measured with each equation divided by the size of its row, so the equations of the smallest flows are solved to the same tolerance as those of the largest. |
-| **Your own model without GEMPACK** | The solver condenses a changed `gtapv7.tab` itself ([Using your own model](#using-your-own-model)). |
+| **Your own model** | The solver condenses a changed `gtapv7.tab` itself ([Using your own model](#using-your-own-model)). |
 | **Safeguards** | More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, a diagnosis of a failed run with the closure swap to try, and a guard for a database in which a region does not export a commodity ([Check a run](#check-a-run), [Troubleshooting](#troubleshooting)). |
 | **What brought a result** | `--welfare on` splits each region's EV into its sources, down to each tax on each flow ([The welfare decomposition](#the-welfare-decomposition)); `Subtotal` statements split every result by group of shocks ([Results by group of shocks](#results-by-group-of-shocks)). |
 | **Small databases** | An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database. |

@@ -48,7 +48,7 @@ code and the documents. See [AGENTS.md](../../AGENTS.md) for orientation.
 | **Scenario file** | The shocks (and swaps) of one experiment; padded with zero shocks to its scope. |
 | **EV** | Equivalent variation: the welfare change, US$ million, by region (`ev`). |
 | **Welfare decomposition** | `cnt*` variables: contributions to EV (allocative efficiency, terms of trade, ...), added up along the path, so they depend on the path of the shocks. A run writes the 13 regional parts; `--welfare on` writes all 41 and `welfare.har`. |
-| **`welfare.har`** | The decomposition in 30 arrays, from the summary by region (`A`) to each tax on each flow: the welfare file of the GTAP model (WELVIEW), which RunGTAP and ViewHAR read. Written by `--welfare on`. |
+| **`welfare.har`** | The full welfare decomposition, down to each tax on each flow. Written by `--welfare on`. |
 | **EV_ALT** | EV from one equation of the model with every term of the decomposition in it (`ev_alt`); its gap to `ev` measures how finely the path was followed. Not the sum of the contributions in the welfare file: where `ams` is shocked that sum misses both. |
 | **Group of shocks, subtotal** | `Subtotal tms txs = description ;` in a scenario file: every result is also split into the part each group of shocks brought (`subtotals.csv`; with `--welfare on` a welfare file for each group). Sums along the path, like the welfare decomposition. |
 | **EVSCALFACT** | The scaling factor of the contributions: one at the base, moving with the EV block along the path. |
@@ -63,7 +63,7 @@ code and the documents. See [AGENTS.md](../../AGENTS.md) for orientation.
 | **Preconditioner** | The stored factor used to speed up the iterative solves of the matrix as it changes along the path. |
 | **FGMRES** | Flexible GMRES, the iterative linear solver used at every step. |
 | **Low-rank correction** | How a closure with swaps reuses the standard factor: a small Schur-complement system on the swapped columns. |
-| **Path, λ (lambda)** | The share of the shock applied, from 0 to 1. `--shock-path geometric` grows the shocked level at a constant rate; `level` in a straight line (as GEMPACK). |
+| **Path, λ (lambda)** | The share of the shock applied, from 0 to 1. `--shock-path geometric` grows the shocked level at a constant rate; `level` in a straight line. |
 | **Interval** | A piece of the path (`accurate`: 4 of 0.25). |
 | **Gauss–Legendre collocation** | The integration method: three stages per interval, order six in theory (about five as operated). |
 | **Sweep** | One round of solving the stage equations of an interval (`accurate`: 3; `fast`: 2; `reference`: up to 6). Extra sweeps (`--extra-sweeps`) are added where the stage residual stays above 0.005. |

@@ -138,8 +138,7 @@ filter(row -> row.variable == "ev", r)[:, [:dim1, :value]]
 julia run_fast.jl --name mine --scenario my_scenario.cmf --scope my_scope.cmf --welfare on
 ```
 
-writes `welfare.har` (the summary by region in header `A`; open it with ViewHAR, or read it with
-`GTAPHarIO.read_har` of `scripts\gtap_har_io.jl`), `volume.har`, the 41 `cnt*` variables in the
+writes `welfare.har` (read it with `GTAPHarIO.read_har` of `scripts\gtap_har_io.jl`), `volume.har`, the 41 `cnt*` variables in the
 solution file (those of more than 200,000 cells in `welfare.har` alone), `welfare_by_region.csv` (the
 summary as a plain table, with what EV differs by from the sum of its contributions) and
 `welfare_checks.csv`.

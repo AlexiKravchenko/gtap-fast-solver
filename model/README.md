@@ -131,17 +131,17 @@ prepared folder):
 - The arrays of the database have the elements of the sets in the order of `sets.har`. Numbers are taken by
   their places, so with another order they would go to the wrong region or commodity.
 - What the model file asserts holds (`Assertion` statements: elasticities of the right sign, one type of
-  mobility for each endowment, and any of your own). GEMPACK stops there too. An assertion that the solver
-  cannot look at is named in the log.
+  mobility for each endowment, and any of your own). An assertion that the solver cannot
+  look at is named in the log.
 
 ### What a changed model may contain
 
 - New coefficients, parameters, formulas, variables and equations over the sets of the model, and changes to
   the existing ones, **above the comment `END OF GTAP model equations`** (line 4379 of `gtapv7.tab`). The
-  reports that follow that comment (welfare summary, volumes, data checks) are GEMPACK's to write, and the
-  solver does not work them out: an equation behind them is refused, with its line. (The welfare summary and
+  reports that follow that comment (welfare summary, volumes, data checks) the solver
+  does not work out: an equation behind them is refused, with its line. (The welfare summary and
   the volumes of the standard model the solver writes itself, with `--welfare on`.)
-- **Formulas and reads count as in GEMPACK**: the equations have the values that the coefficients have after all
+- **Formulas and reads count in the order of the file**: the equations have the values that the coefficients have after all
   `Read` and `Formula` statements of the file, wherever these stand. A `Read` replaces what a formula before it
   gave, so a default goes in front of a `Read (ifheaderexists)`. What the solver does not follow it refuses: a
   formula that uses a coefficient before it has all its values, and one that changes a coefficient from its own
@@ -206,8 +206,8 @@ prepared folder):
 
 The standard model scales the contribution of a bilateral import-augmenting technical change (`ams`) to
 the equivalent variation by the factor of the exporting region, and the same term of `EV_ALT` by that of the
-importing one. Where `ams` is shocked the seven contributions therefore miss EV; GEMPACK's welfare file has
-the same gap, and a run with `--welfare on` says how large it is. The model that comes with the solver is
+importing one. Where `ams` is shocked the seven contributions therefore miss EV, and a
+run with `--welfare on` says how large the gap is. The model that comes with the solver is
 left as GTAP publishes it. To have the contributions add up, change one word in a copy, in the equation
 `E_CNTtech_ams`:
 
@@ -223,8 +223,7 @@ What has been tried and what has not:
 
 - Tried: the condensation by the solver. Standard model and the worked
   example from their text alone, on the 3×3 example: the results of the route through TABLO's files (716 and
-  719 results, none outside the yardstick), the same matrix, and for the worked example agreement with
-  GEMSIM 12.2 on all 719 results under each closure. On the full GTAP 12b Data Base: the same matrix, the same
+  719 results, none outside the yardstick), the same matrix. On the full GTAP 12b Data Base: the same matrix, the same
   factor and the same results as with the files of this folder (EU–Thailand, 558,424 results, none outside),
   and the worked example under the standard closure. Three checks of the condensation itself, since it
   must not change the solution: no substitution at all, the substitutions in reverse order, and five more
@@ -232,26 +231,23 @@ What has been tried and what has not:
   first and the last with the factor in double precision: their single-precision factor fails the solver's
   own check solve).
 - Tried: a changed model compiled with TABLO, the worked example of `..\example_3x3\changed_model` (a parameter
-  set by a formula, a new variable and a new equation, switched on by a swap), compiled with TABLO of the free
-  trial of GEMPACK 12.2.001 into the pair for GEMSIM. On the 3×3 example the solver and GEMSIM 12.2 (Gragg,
-  80/120/160 steps) agree on all 719 results under each of the two closures (largest gaps 0.00002 percentage
-  points and US$ 0.005 million), and under the standard closure the changed model gives the results of the
-  standard model.
+  set by a formula, a new variable and a new equation, switched on by a swap), compiled with TABLO
+  into the pair for GEMSIM. Under the standard closure the changed model gives the results of the standard
+  model.
 - Tried: each check of the section before the last, with a model file changed but not compiled
   again, a folder with both pairs, a folder without compiled files, a new set worked out from other sets, an
   equation added at the end of the model file, and everything that the last section says is refused.
-- Tried: 25 equations and 10 formulas in forms that the standard model does not use (conditions, sums in sums
-  and in a denominator, an equation solved for its left side, a variable on both sides, a coefficient given
-  its values in pieces, indices in another order), on the 3×3 example: GEMSIM 12.2 (Gragg, 80/160/240 steps in
-  4 subintervals) has the same results in all 831 cells.
-- Tried: a formula behind the last equation for an elasticity that the equations use, and a default in front of
-  the `Read` that replaces it: the results of GEMSIM 12.2 (Gragg, 20/40/60 steps in 4 subintervals) in all 716
-  and 725 cells.
+- Tried, each on the 3×3 example with GEMPACK as the referee and no result outside the yardstick:
+  - 25 equations and 10 formulas in forms that the standard model does not use (conditions, sums in sums
+    and in a denominator, an equation solved for its left side, a variable on both sides, a coefficient
+    given its values in pieces, indices in another order);
+  - a formula behind the last equation for an elasticity that the equations use, and a default in front of
+    the `Read` that replaces it;
+  - the worked example under each of the two closures;
+  - a model with variables of every kind of unit, a base-year value, and equations that read the equivalent
+    variation and its contributions, with tariffs of 100 and 150 per cent.
 - Tried: a copy of this folder named with `--model-dir` gives the same command files as the
   model that comes with the solver.
-- Tried: a model with variables of every kind of unit, a base-year value, and equations that read the
-  equivalent variation and its contributions, on the 3×3 example with tariffs of 100 and 150 per cent:
-  GEMSIM 12.2 (Gragg, 20/40/60 steps in 8 subintervals) has the same results in all 1,448 cells.
 - Not tried: the closure of the worked example with its swap on the full GTAP Data Base, and changes that
   bring in constructs of the TABLO language that the standard model does not use.
 
@@ -259,8 +255,7 @@ What has been tried and what has not:
 
 The standard model divides by the value of the exports of every commodity from every region (the ratio
 `PW_PM`, which weighs domestic sales in the world summaries of output). The GTAP Data Base has exports of
-every pair; a database that keeps the zeros of its sources may not, and GEMPACK stops on it at that
-division. The solver runs such a database on the model as it is, and guards the pairs itself:
+every pair; a database that keeps the zeros of its sources may not. The solver runs such a database on the model as it is, and guards the pairs itself:
 
 - `PW_PM(c,r)` is 1 for a commodity `c` that region `r` does not export (the value a modeller would give
   as the Zerodivide default of that formula);
@@ -270,11 +265,7 @@ division. The solver runs such a database on the model as it is, and guards the 
 
 Nothing else of the model is touched, and a database with exports of every pair is solved as before. The
 preparation says what it guarded and lists the cells in `guarded.txt` of the prepared folder; every run
-repeats the first line and has it in its closing line (`guarded`). The guard gives what GEMPACK gives
-with the two changes written into the model file (`Zerodivide default 1.0;` around the formula of
-`PW_PM`, and `VXW(c,r) + IF[VXW(c,r) eq 0, 1.0]` for `VXW` on the left-hand side of `E_vxwfob`,
-`E_pxw` and `E_qxw`): on a 12 × 12 database with nine such pairs, no result outside the yardstick
-against GEMSIM on that changed model.
+repeats the first line and has it in its closing line (`guarded`).
 
 Any other formula of the model file that divides by zero on a database still stops the preparation,
 with the coefficients and cells named: give that formula a Zerodivide default in a copy of the model,

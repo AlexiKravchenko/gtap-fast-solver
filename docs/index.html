@@ -270,7 +270,7 @@ example of route&nbsp;C compares its results with the demo run of route&nbsp;A.<
 <table>
   <tr><th style="width:26%">Requirement</th><th>Set-up, the demo (route A) and the worked example of route C</th><th>Full GTAP 12b Data Base (route B, and route C on your database)</th></tr>
   <tr><td>Operating system</td><td colspan="2">Windows 10/11 (the package is developed and tested on Windows 11; commands below are PowerShell)</td></tr>
-  <tr><td>Julia</td><td colspan="2">Julia, <b>the current stable release</b>, installed in step 2 (the solver is tested on Julia&nbsp;1.13); no other software is needed. (For those who know GTAP's usual tools: GEMPACK and GTAPAgg are not needed for any step.)</td></tr>
+  <tr><td>Julia</td><td colspan="2">Julia, <b>the current stable release</b>, installed in step 2 (the solver is tested on Julia&nbsp;1.13); no other software is needed.</td></tr>
   <tr><td>Memory (RAM)</td><td>Any (a few GB)</td><td><b>64 GB</b> — a full solve uses roughly 50 GB; run one solve at a time. With <b>32 GB</b> it runs as well, about three times slower (<a href="#lowmem">B2</a>)</td></tr>
   <tr><td>Disk space</td><td>&lt; 1 GB</td><td>~<b>25 GB</b> free on the work drive (prepared matrix + factor ≈ 19 GB)</td></tr>
   <tr><td>Internet</td><td colspan="2">Once, in step 3, to download the pinned Julia packages</td></tr>
@@ -703,7 +703,7 @@ differ by more than a floor (0.01 for percentage changes, 1.0 for US$-million re
 in ratios) <b>and</b> by more than 2% of the larger value. Exit code 0 = nothing outside. Here the percentage changes agree to
 within 0.000001 of a percentage point and the results in US$ million to within 0.0001: the accurate
 setting reproduces the finer reference run. The column
-<code>outside_exact</code> counts a stricter measure, for comparisons with GEMPACK (<a href="#check">B6</a>).</p>
+<code>outside_exact</code> counts a stricter measure: one part in ten thousand.</p>
 
 <div class="ok"><b>Checkpoint — installation proven.</b> If you reached “no result outside the
 yardstick (716 compared)”, every part of the system works: Julia, the packages, the PARDISO
@@ -721,14 +721,13 @@ sources: allocative efficiency, terms of trade, investment and saving, and the r
  "process_seconds": 3.3, "solve_seconds": 0.291, ... "welfare_decomposition": {"path": "level", ...}}</span></pre></div>
 
 <pre class="tree"><span class="d">C:\gtap33_work\runs\tmsfse_welfare\results\</span>
-├─ <span class="star">welfare.har</span>                    <span class="c">← 30 tables, from the summary by region (header A) to each tax on each flow</span>
+├─ <span class="star">welfare.har</span>                    <span class="c">← the full decomposition, down to each tax on each flow</span>
 ├─ <span class="f">volume.har</span>                     <span class="c">← the changes of volumes at initial prices</span>
 ├─ <span class="f">julia_integrated_solution.csv</span>  <span class="c">← now with all 41 contribution variables (cnt*) and bilateral trade (qxs)</span>
 ├─ <span class="f">welfare_by_region.csv</span>          <span class="c">← the summary as a plain table: EV, its seven contributions and their sum</span>
 └─ <span class="f">welfare_checks.csv</span>             <span class="c">← each total, and EV, against the sum of its parts</span></pre>
 
-<p>Open <code>welfare.har</code> with ViewHAR (RunGTAP's welfare view reads it too). Its summary (header
-<code>A</code>) for this experiment, US$ million:</p>
+<p>The summary for this experiment, US$ million:</p>
 <table>
   <tr><th></th><th class="num">Allocative efficiency</th><th class="num">Terms of trade</th><th class="num">Investment and saving</th><th class="num">Total</th></tr>
   <tr><td>SSA</td><td class="num">67.27</td><td class="num">954.54</td><td class="num">39.79</td><td class="num">1,061.60</td></tr>
@@ -738,7 +737,7 @@ sources: allocative efficiency, terms of trade, investment and saving, and the r
 <ul>
   <li><b>How to read it.</b> The EU loses on its terms of trade, because it cuts its own tariff on food
       from SSA, and wins back a quarter of that in efficiency; nine tenths of SSA's gain are terms of trade.
-      The tables behind the summary say on which goods and flows.</li>
+      <code>welfare.har</code> says on which goods and flows.</li>
   <li><b>The path matters here.</b> The parts are sums along the path of the shocks. With
       <code>--welfare on</code> the shocks move in a straight line in levels
       (<code>"shock_path": "level"</code>) unless you give <code>--shock-path</code> yourself. The total, EV,
@@ -747,7 +746,7 @@ sources: allocative efficiency, terms of trade, investment and saving, and the r
       its seven contributions. The two figures after it say where such a gap can come from: how exactly
       the path was followed (<code>EV_ALT</code> is the same change from another equation of the model), and
       rounding. With a technical change on imports (<code>ams</code>) the contributions do not add up to EV:
-      the model file scales that contribution by another region's factor, in GEMPACK's welfare file too. The run
+      the model file scales that contribution by another region's factor. The run
       then says so, and by how much.</li>
   <li>The option costs about a tenth of a second here, and works for a model of your own as well
       (<a href="#own-model">route C</a>).</li>
@@ -939,8 +938,7 @@ first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
 
 <p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) this scenario takes <b>about a minute
 and a half</b> from the command to its end at the default <code>accurate</code> setting (90 to 91 seconds, 73 of them the solve), and 68 seconds at <code>fast</code> — the first run of a database
-about a minute more, while the model's generated code is compiled and kept. The same cases take GEMPACK's
-Gragg method 17–73 minutes on the same machine, depending on its setting.</p>
+about a minute more, while the model's generated code is compiled and kept.</p>
 
 <p>Results land in <code>D:\gtap_work\runs\eu_tha\results\</code> — the same files as in step A5,
 now with 558,424 results per run; <code>julia_integrated_solution.csv</code> holds every
@@ -982,18 +980,6 @@ the end:</p>
 <div class="note"><b>If a run stops.</b> The launcher prints a diagnosis: what failed, why, and what
 to do — for instance the swap that takes one region out of a mechanism it cannot follow under a very
 large shock. See <a href="#trouble">Troubleshooting</a>.</div>
-
-<p><b>Against GEMPACK, cell by cell.</b> If you have GEMPACK's results for the same scenario,
-<code>compare_runs.jl</code> takes them in place of a run: a solution written out by SLTOHT, or a welfare
-or volume file. Beside the yardstick it counts an <i>exact tolerance</i>: two values differ when they are
-more than 0.00001&nbsp;+&nbsp;0.0001&nbsp;×&nbsp;|second&nbsp;value| apart: one part in ten thousand of a large
-value, 0.00001 for a value near zero.</p>
-<pre class="tree">julia run_fast.jl --name eu_tha_gempack --setting reference --shock-path level --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
-julia compare_runs.jl D:\gtap_work\runs\eu_tha_gempack gempack.sol --tolerance exact --settled gempack_finer.sol</pre>
-<p>The run is made for this comparison: on GEMPACK's path (<code>--shock-path level</code>) and at the finer
-setting. GEMPACK's own results move by more than the exact tolerance with its number of steps, so
-<code>--settled</code> names a second GEMPACK run with more steps: results in which the two differ are
-counted apart.</p>
 
 <h3><span class="sb">B7</span>Your own experiment — how scenario and scope files work</h3>
 
@@ -1050,10 +1036,10 @@ the matrix out.</figcaption>
 <p>To run your own experiment on the standard closure:</p>
 <ol>
   <li><b>Copy the scenario file closest to yours</b> from <code>scenarios\</code> and edit the shock
-      lines (GEMPACK command-file syntax, e.g.
+      lines (GTAP command-file syntax, e.g.
       <code>Shock tms("ofd","usa","tha") = -12.5;</code> — commodity, source, destination,
       percentage change). One component a statement, with a number: a statement of another form
-      (GEMPACK's <code>uniform</code>, a shock file, a missing semicolon) or a component shocked twice stops
+      (<code>uniform</code>, a shock file, a missing semicolon) or a component shocked twice stops
       the launcher with its line, so that no shock is passed over.</li>
   <li><b>Check the scope.</b> If every element you shock is already listed in
       <code>scope_standard.cmf</code>, run with that scope — no new preparation. If you shock other
@@ -1101,7 +1087,7 @@ Subtotal tms(COMM,"tha",REG) = tariffs on Thai goods ;</code>
 <table>
   <tr><th style="width:22%">Option</th><th style="width:16%">Default</th><th>When to change it</th></tr>
   <tr><td><code>--setting</code></td><td><code>accurate</code></td><td><code>fast</code> = ~25% faster, slightly looser — for batch screening once your kind of scenario has passed against <code>reference</code>; <code>reference</code> = the finer run used only to judge the other two.</td></tr>
-  <tr><td><code>--shock-path</code></td><td><code>geometric</code></td><td><code>level</code> moves shocks in a straight line in levels, as GEMPACK does. Main results agree either way; what is added up along the path (the welfare <i>decomposition</i>, results by group of shocks) depends on it, and <code>--welfare on</code> and a scenario with groups take <code>level</code> by themselves.</td></tr>
+  <tr><td><code>--shock-path</code></td><td><code>geometric</code></td><td><code>level</code> moves shocks in a straight line in levels. Main results agree either way; what is added up along the path (the welfare <i>decomposition</i>, results by group of shocks) depends on it, and <code>--welfare on</code> and a scenario with groups take <code>level</code> by themselves.</td></tr>
   <tr><td><code>--welfare</code></td><td><code>off</code></td><td><code>on</code> splits each region's EV into its sources: the welfare file, every contribution variable and the volume file (<a href="#welfare">A7</a>). On the full database it adds about 10 seconds to a run and writes a welfare file of 144 MB.</td></tr>
   <tr><td><code>--subtotals</code></td><td><code>on</code></td><td>Results by group of shocks for a scenario file with <code>Subtotal</code> statements (<a href="#groups">A8</a>); <code>off</code> leaves the statements unread.</td></tr>
   <tr><td><code>--heap-hint</code></td><td><code>18G</code></td><td>Lower it (e.g. <code>10G</code>) when memory is tight.</td></tr>
@@ -1135,8 +1121,7 @@ their names.</p>
 <h3><span class="sb">C2</span>Change the model</h3>
 <p>For a change of your own, edit <code>C:\gtap\my_model\gtapv7.tab</code> in any text editor. New
 statements go <b>above the comment <code>END OF GTAP model equations</code></b> (line 4379): the reports
-that follow it (welfare summary, volumes, data checks) are GEMPACK's, and the solver does not work them
-out. The example adds a parameter, a
+that follow it (welfare summary, volumes, data checks) are not worked out by the solver. The example adds a parameter, a
 variable and an equation there — the lines of <code>example_3x3\changed_model\elastic_capital.tab</code>,
 of which these are the statements:</p>
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>added to gtapv7.tab</div>
@@ -1228,19 +1213,8 @@ the shock of <code>tmsfse.cmf</code>. Prepare the closure once, then run:</p>
 <p>The real rental of capital falls in SSA, so with elastic supply SSA's capital stock shrinks and its
 welfare gain is smaller; the EU's loss is smaller because its capital stock grows.</p>
 
-<div class="ok"><b>Checked against GEMPACK.</b> The same changed model was also compiled with TABLO of
-the free GEMPACK trial and solved by GEMPACK's GEMSIM (Gragg, 80/120/160 steps) under both closures: all
-719 results of each agree with the solver's, with the model condensed from its text, within the yardstick
-(largest gaps 0.00002 percentage points and US$ 0.005 million). On the full GTAP 12b Data Base the
-standard model condensed from its text gives the same matrix, the same factor and the same results as
-the compiled model of <code>model\</code> (558,424 results, none outside the yardstick).</div>
-
-<div class="note"><b>If you have GEMPACK</b> and prefer its compiler: compile the changed model in its
-folder with <code>tablo -sti gtapv7.sti</code> (with the free trial or any executable-image licence,
-change the line <code>wfp</code> of <code>gtapv7.sti</code> to <code>pgs</code> first). A folder that
-holds TABLO's files (<code>gtapv7.axt</code> and <code>gtapv7.axs</code>, or <code>gtapv7.gst</code> and
-<code>gtapv7.gss</code>) is run from them, and then they must be compiled again after every change.
-<code>model/README.md</code> has the details.</div>
+<p>If you prefer GEMPACK's compiler TABLO, the solver also reads the files it makes:
+<code>model/README.md</code> says how.</p>
 
 <h3><span class="sb">C6</span>A change of your own — what the solver supports</h3>
 <ul>
@@ -1248,7 +1222,7 @@ holds TABLO's files (<code>gtapv7.axt</code> and <code>gtapv7.axs</code>, or <co
       the model; changes to the existing ones; new sets whose elements are listed in the model file (as
       <code>ENDWC # capital endowment # (capital)</code> is) — all above the comment <code>END OF GTAP
       model equations</code>.</li>
-  <li><b>Order:</b> as in GEMPACK, the equations have the values that the coefficients have after all reads and
+  <li><b>Order:</b> the equations have the values that the coefficients have after all reads and
       formulas of the file. A default goes in front of the <code>Read (ifheaderexists)</code> that may replace
       it. A coefficient needs all its values before a formula uses it, and a formula that changes a
       coefficient from its own value (<code>ESUBM(c,r) = 1.1 * ESUBM(c,r)</code>) has to be
@@ -1340,7 +1314,7 @@ How to use it:
   <tr><td>“run … has no results; those of the earlier run of this name are kept in …”</td><td>The new run was refused or stopped; the message before this one says why. The earlier results are whole, in <code>replaced_run</code>.</td></tr>
   <tr><td>“the scenario shocks a variable outside the scope file”</td><td>The message names the elements. Add a <code>Shock</code> line for each to the scope file and prepare again, into a new folder (B7).</td></tr>
   <tr><td>Launcher prints <b>“needs refinement”</b> with a small residual (0.01, not 1)</td><td>The run finished, but an interval's residual stayed above 0.005 even after the extra sweeps. Do not use the results; rerun at <code>--setting reference</code> and compare (B6).</td></tr>
-  <tr><td>The preparation stops: “the coefficients of the model are not all finite”</td><td>A formula of the model divides by a value that is zero in your database; the message names the coefficients and their cells. Aggregate until the value is there, or give the formula a <code>Zerodivide</code> default in a copy of the model (route C). One case needs neither: a commodity that a region does not export, on which the standard GTAP model divides by zero and GEMPACK stops. The solver guards such pairs itself, says so at the preparation and in every run, and lists them in <code>guarded.txt</code> of the prepared folder.</td></tr>
+  <tr><td>The preparation stops: “the coefficients of the model are not all finite”</td><td>A formula of the model divides by a value that is zero in your database; the message names the coefficients and their cells. Aggregate until the value is there, or give the formula a <code>Zerodivide</code> default in a copy of the model (route C). One case needs neither: a commodity that a region does not export, on which the standard GTAP model divides by zero. The solver guards such pairs itself, says so at the preparation and in every run, and lists them in <code>guarded.txt</code> of the prepared folder.</td></tr>
   <tr><td>A first call takes a minute or more</td><td>Normal in three cases, each once: the first run of a large database compiles the code written for the model and keeps it (about a minute, B5); the first preparation of a small database with a model of your own does the same (under two minutes, C3); and after an update of the solver the launcher builds its package (~3 min), and the first run of a large database compiles its kept code anew (about a minute).</td></tr>
   <tr><td>Everything is twice as slow as the times quoted here, or stalls reading files</td><td>Laptop on battery or in a power-saver mode: plug in. Or the package, database or work folder is in a cloud-synced directory: move it to a local disk.</td></tr>
   <tr><td>“the model in … cannot be condensed: equation …”</td><td>The solver names the equation or the substitution and what is wrong with it: an equation must be linear in the variables, without a constant, and use only names the model file declares (C2, C6).</td></tr>
@@ -1396,12 +1370,12 @@ julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file
 <h2 class="plain" id="since-paper">Since the working paper</h2>
 <p>The working paper documents the solver as first published, version 1.0. The paper cannot be changed
 now; the solver has been upgraded since, and this guide describes it as it is. The method is the one
-the paper describes, and the paper's comparison with GEMPACK stands as measured. What has been added:</p>
+the paper describes. What has been added:</p>
 <table>
   <tr><th style="width:27%">Added</th><th>In brief</th></tr>
   <tr><td><b>Speed</b></td><td>The stored factor is applied on all threads, the three evaluations of a sweep no longer wait for each other, and a linear solve reuses the search directions of earlier solves, which halves its work.</td></tr>
   <tr><td><b>A stricter rule for the linear solves</b></td><td>Residuals are measured with each equation divided by the size of its row, so the equations of the smallest flows are solved to the same tolerance as those of the largest.</td></tr>
-  <tr><td><b>Your own model without GEMPACK</b></td><td>The solver condenses a changed model file itself (<a href="#own-model">route C</a>).</td></tr>
+  <tr><td><b>Your own model</b></td><td>The solver condenses a changed model file itself (<a href="#own-model">route C</a>).</td></tr>
   <tr><td><b>Safeguards</b></td><td>More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, a diagnosis of a failed run with the closure swap to try, and a guard for a database in which a region does not export a commodity (<a href="#trouble">Troubleshooting</a>).</td></tr>
   <tr><td><b>What brought a result</b></td><td><code>--welfare on</code> splits each region's EV into its sources, down to each tax on each flow (<a href="#welfare">A7</a>); <code>Subtotal</code> statements split every result by group of shocks (<a href="#groups">A8</a>).</td></tr>
   <tr><td><b>Small databases</b></td><td>An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database.</td></tr>

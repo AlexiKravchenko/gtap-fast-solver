@@ -28,8 +28,8 @@ Copy-Item model\gtapv7.tab, model\gtapv7.sti C:\gtap\my_model
 ```
 
 **2. Change the model.** New statements go **above the comment `END OF GTAP model equations`** (line 4379 of
-`gtapv7.tab`): the reports that follow it (welfare summary, volumes, data checks) are GEMPACK's to write, and
-the solver does not work them out. With your own change, edit `gtapv7.tab` in any text editor. Here, the lines
+`gtapv7.tab`): the reports that follow it (welfare summary, volumes, data checks) are
+not worked out by the solver. With your own change, edit `gtapv7.tab` in any text editor. Here, the lines
 of `elastic_capital.tab` go just above that comment — in a text editor, or with these three lines:
 
 ```powershell
@@ -111,11 +111,10 @@ gain is smaller; the EU's loss is smaller because its capital stock grows.
 The changed model was run as above, from a folder that held only `gtapv7.tab` and
 `gtapv7.sti`, and compared with three other solutions of the same experiment, each closure on its own:
 
-- the same model compiled with TABLO of the free GEMPACK trial (Release 12.2.001) and run by this solver:
+- the same model compiled with TABLO and run by this solver:
   all 719 results agree (largest gaps 0.00000001 percentage points and US$ 0.00004 million), and the two
   matrices are equal to rounding;
-- GEMPACK's GEMSIM (Gragg, 80/120/160 steps) on the model as TABLO compiled it: all 719 results agree within
-  the yardstick of the main README (largest gaps 0.00002 percentage points and US$ 0.005 million);
+- GEMPACK's: all 719 results agree within the yardstick of the main README;
 - under the standard closure, the standard model: 716 results agree.
 
 ## With TABLO

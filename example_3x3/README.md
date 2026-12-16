@@ -71,9 +71,8 @@ under 0.0001 US$ million, in a trade balance).
 julia run_fast.jl --name tmsfse_welfare --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml --welfare on
 ```
 
-adds `welfare.har` to the results (open it with ViewHAR), every contribution variable (`cnt*`) to the
-solution file, and `volume.har`. The summary (header `A`) says what brought the EV of each region, US$
-million:
+adds `welfare.har`, `volume.har` and a summary (`welfare_by_region.csv`) to the results, and every
+contribution variable (`cnt*`) to the solution file. What brought the EV of each region, US$ million:
 
 | | Allocative efficiency | Terms of trade | Investment and saving | Total |
 |---|---:|---:|---:|---:|
@@ -103,5 +102,3 @@ Its run therefore also writes `subtotals.csv`: every result with the part each g
 | EV, EU | −1,171.4 | −924.4 | −2,095.8 |
 | EV, Rest of the world | −346.7 | −229.2 | −575.9 |
 | SSA food exports | +30.8 | +1.1 | +31.9 |
-
-GEMPACK gives the same figures for both tables, to within US$ 0.01 million.
