@@ -16,11 +16,11 @@ model is small enough for an ordinary laptop, and it prepares and solves in seco
 | GTAP 12b | Unknowns | Preparation | A run, accurate setting | Memory of a run | Prepared on disk |
 |---|---:|---:|---:|---:|---:|
 | Full: 163 regions × 65 sectors × 8 endowments | 558,424 | about 9 minutes | about 1.5 minutes | about 50 GB | 19 GB |
-| This folder's 10 regions × 10 sectors × 5 endowments | 5,287 | 1.5 minutes | 1 s to solve, 11 s from the command to its end | under 4 GB | 20 MB |
+| This folder's 10 regions × 10 sectors × 5 endowments | 5,287 | 4 seconds | 0.3 s to solve, 4 s from the command to its end | under 1 GB | 20 MB |
 
 (Measured on the benchmark machine, a laptop with an Intel Core Ultra 9 185H and 64 GB, with
-Julia 1.13.4. The preparation of the small aggregation is nearly all Julia compiling the solver on
-first use; the memory of its run is nearly all Julia itself.)
+Julia 1.13.4. The preparation and the run of the small aggregation are nearly all Julia starting and
+loading the solver, and the memory of its run is nearly all Julia itself.)
 
 An aggregation is a choice about the question, not only about the machine: it merges flows that
 the full database keeps apart, so a merged sector responds as the average of its parts. Keep
@@ -75,7 +75,7 @@ database = 'C:\gtap\gtap12b_10x10'
 work     = 'C:\gtap_work_10x10'
 ```
 
-**3. Prepare it once** (a minute and a half, nearly all of it Julia compiling on first use):
+**3. Prepare it once** (4 seconds):
 
 ```powershell
 julia prepare.jl standard --scope aggregations\scope_10x10.cmf --paths paths_10x10.toml
@@ -88,8 +88,8 @@ julia run_fast.jl --name fta_sea_weu --scenario aggregations\fta_sea_weu.cmf --s
 julia run_fast.jl --name stress_m60 --scenario aggregations\stress_grains_m60.cmf --scope aggregations\scope_10x10.cmf --paths paths_10x10.toml
 ```
 
-The first run also compiles the model's generated code and keeps it (about a minute in all); later
-runs take about 11 seconds from the command to the end, of which the solve is one. Results are in
+Each run takes about 4 seconds from the command to its end, of which the solve is 0.3; several
+scenarios in one call (main README, "Run a scenario") add 0.1 to 0.2 seconds each. Results are in
 `C:\gtap_work_10x10\runs\<name>\results`, as for any run (main README, "Run a scenario"). What the
 free trade agreement gives (GTAP 12b, 2023 data, aggregated to 10 × 10):
 
@@ -140,9 +140,11 @@ The rules the file has to keep (`aggregate.jl` stops with the line at fault if o
   receives at least one.
 - The model needs an endowment named `Capital`, and it may hold only the capital of the database.
 - In section 5, a number in the third field is the transformation elasticity of that endowment
-  across sectors, used when the endowment is sluggish (it must then be below 0); `---` averages
-  the database's. The mobility written there is for the reader: an aggregated endowment is mobile,
-  sluggish or sector-specific as the largest of its parts (by world value) is in the database.
+  across sectors, in every region, used when the endowment is sluggish (it must then be below 0);
+  `---` takes in each region the average of the parts there. The file to start from has `---` where the
+  regions of the database have different values. Anything else is refused. The mobility written there
+  is for the reader: an aggregated endowment is mobile, sluggish or sector-specific as the largest of
+  its parts (by world value) is in the database.
 
 A smaller aggregation of the same database is a new database: prepare it once (step 3) in a work
 folder of its own, and write a scope file with its names. The `Exogenous` block of
@@ -179,7 +181,9 @@ with the aggregation; compute them again for another one.
   (`ESBQ`); investment (`ESBI`); government purchases (`ESBG`); margin services supplied (`ESBS`);
   endowment supply (`ETRE`, unless section 5 gives a value). An elasticity that is the same in
   every region of the database, as GTAP's are, is averaged with world weights and stays the same in
-  every region, as in GTAPAgg; one that differs between regions is averaged region by region.
+  every region, as in GTAPAgg; one that differs between regions is averaged region by region. Where all
+  the weights are zero (a commodity that a region does not import, say) the simple average of the parts
+  is taken; GTAPAgg writes 0 there.
 - **Mobility** of each endowment (`EFLG`, and the sets `ENDS`, `ENDM`, `ENDF`, `ENDC`, `ENDL` of
   `sets.har`) is that of its largest part by world value.
 - `aggregate.jl` checks that the world total of every flow is unchanged, and writes
@@ -191,7 +195,8 @@ that GTAP's FlexAgg (the aggregation programs packaged with the GTAP Data Base, 
 5 × 10⁻⁷ in an elasticity), in all 49 arrays of `basedata.har` and in every parameter the model
 reads. A run of the solver on it gives the results of a run on FlexAgg's database: 5,287 results,
 none outside the yardstick, largest gap 0.001 US$ million. Aggregating with a file that keeps
-everything as it is gives back the database. Four things differ from FlexAgg on purpose: the long
+everything as it is gives back the database, its flows and parameters to the last digit. Five things
+differ from FlexAgg on purpose: a parameter whose weights are all zero keeps a value (above); the long
 names describe the new elements; the transformation elasticity of a *mobile* endowment, which the
 model does not use, is an average where FlexAgg writes −2; FlexAgg's extra parameters for other
 models (`ESMS`, `ESPF` and the region-specific copies `SBCR`, `SBVR`, `SBDR`, `SBMR`, `SDRC`,

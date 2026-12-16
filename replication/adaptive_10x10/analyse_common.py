@@ -11,10 +11,14 @@ at tried steps x passes per step (BoSha32 4, DoPri54 7), the manual's own accoun
 evaluation that starts a step is part of the step.  Julia counts are the solver's own
 nonlinear_passes (one coefficient evaluation + one linear solve each, initial evaluations included).
 
-Writes the paper's outputs/exp_adaptive_10x10.csv and an evidence copy beside this script.
+Writes ..\\tables\\exp_adaptive_10x10.csv.  The runs it reads are taken from two folders, which the
+environment can name: GTAP10X10_GEMPACK_RUNS (GEMPACK's solutions and consoles, where make_cmfs.py wrote the
+command files) and GTAP10X10_JULIA_RUNS (the solver's runs: the runs folder of the work folder in
+paths_10x10.example.toml).
 """
 
 import csv
+import os
 import re
 from pathlib import Path
 
@@ -22,11 +26,9 @@ import numpy as np
 import pandas as pd
 from harpy import HarFileObj
 
-RUNS = Path(r"C:\temp\gtap10x10\gempack\runs")
-JULIA = Path(r"C:\temp\gtap10x10\julia\runs")
-TASK = Path(__file__).resolve().parents[1]
-PAPER_OUT = Path(r"G:\My Drive\_RAK_\analytics\CGE\results_archive"
-                 r"\2026_12_03_001_fast_solver_technical_paper\outputs")
+RUNS = Path(os.environ.get("GTAP10X10_GEMPACK_RUNS", r"C:\temp\gtap10x10\gempack\runs"))
+JULIA = Path(os.environ.get("GTAP10X10_JULIA_RUNS", r"C:\temp\gtap10x10\julia\runs"))
+TABLES = Path(__file__).resolve().parents[1] / "tables"
 
 MONEY = ("ev", "wev", "del_tbal", "cnt")
 RATIO = ("del_tbalry", "del_indtax", "del_tax", "del_ttax")
@@ -194,13 +196,13 @@ def main():
               "matched_largest_money", "matched_worst_money",
               "full_cells", "full_outside", "full_largest_pp", "full_worst_pp",
               "full_largest_money", "full_worst_money"]
-    for target in (PAPER_OUT / "exp_adaptive_10x10.csv", TASK / "exp_adaptive_10x10.csv"):
-        with open(target, "w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
-            writer.writeheader()
-            for row in rows:
-                writer.writerow({k: row.get(k, "") for k in fields})
-    print("wrote", PAPER_OUT / "exp_adaptive_10x10.csv")
+    target = TABLES / "exp_adaptive_10x10.csv"
+    with open(target, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: row.get(k, "") for k in fields})
+    print("wrote", target)
 
 
 if __name__ == "__main__":

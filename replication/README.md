@@ -45,7 +45,8 @@ Scripts and configurations of the aggregated adaptive-methods experiment:
   (the same condensation as the benchmark, output switched from Fortran to GEMSIM).
 - `analyse_common.py` — the comparison: every run against GEMPACK's Gragg 80-120-160, on
   the shared output set and (for GEMPACK's runs) on all of GEMPACK's outputs; writes
-  `tables\exp_adaptive_10x10.csv`.
+  `tables\exp_adaptive_10x10.csv`. It and `make_cmfs.py` take the folders of the runs from
+  the environment (`GTAP10X10_GEMPACK_RUNS`, `GTAP10X10_JULIA_RUNS`).
 
 GEMPACK 12.2 is the free Limited Executable-Image installation (copsmodels.com); its licence
 conditions require citing the GEMPACK manual and do not allow redistributing its programs or
@@ -56,6 +57,7 @@ licence files, so nothing of GEMPACK is here.
 The common-shock-path check of the stress test's 58 remaining discrepancies:
 
 - `analyze_level.py` — compares the solver's `--shock-path level` reference run with
-  GEMPACK's settled subinterval run in the 58 previously discrepant results and with the
-  solver's own geometric-path run; writes `tables\exp_level_path.csv`.
+  GEMPACK's settled subinterval run in the 58 previously discrepant results (read from
+  `tables\exp_stress_cells_outside.csv`) and with the solver's own geometric-path run; writes
+  `level_path_58_cells.csv`, of which `tables\exp_level_path.csv` is the summary.
 - `level_path_58_cells.csv` — the 58 results, cell by cell, on both paths.

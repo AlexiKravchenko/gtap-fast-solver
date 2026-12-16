@@ -18,14 +18,15 @@ version 7, fails to hold:
     value added                       the share of each endowment in an activity's value added (ESUBVA)
 
 A gap is in per cent of the price or quantity, or in percentage points of the share.  Needs GTAPAXTReader,
-GTAPHARState and GTAPTabCompiler loaded first.  It reads; it changes nothing of the run.  A model that lacks
-one of the names of a group (a changed model), or a scenario that shocks a technical change the group leaves out,
-has that group left out, with the reason.
+GTAPHARState, GTAPTabCompiler and GTAPModelText loaded first.  It reads; it changes nothing of the run.  A model
+that lacks one of the names of a group, or has an equation or an elasticity of its own in its place, or a scenario
+that shocks a technical change the group leaves out, has that group left out, with the reason.
 """
 
 using ..GTAPAXTReader
 using ..GTAPHARState
 using ..GTAPTabCompiler
+using ..GTAPModelText
 
 const AR = GTAPAXTReader
 const HS = GTAPHARState
@@ -33,6 +34,25 @@ const TC = GTAPTabCompiler
 
 "A gap above this (per cent, or percentage points of a share) is counted: the floor of the solver's yardstick."
 const TOLERANCE = 0.01
+
+# The data are stored in single precision, which holds a value to its seven digits only down to its smallest
+# normal number, 1.2e-38.  Below that a stored value is a multiple of 1.4e-45, and a share of such flows is
+# rounding: a database with purchases of 4e-45 in one region showed gaps of a percentage point in runs whose
+# results agreed with a finer run in every digit compared.  A cell with such a flow is left out.
+const SMALLEST = Float64(floatmin(Float32))
+
+"Whether stored values carry their digits: each is zero or not below the smallest normal number."
+stored_whole(values) = all(value -> value == 0.0 || value >= SMALLEST, values)
+
+# What each group takes from the model file: the equations whose levels form it works out, and the elasticity.
+const RESTS_ON = Dict(
+    "private" => ["e_qpd", "e_qpm", "e_ppa", "e_ppd", "e_ppm", "esubd"],
+    "government" => ["e_qgd", "e_qgm", "e_pga", "e_pgd", "e_pgm", "esubd"],
+    "investment" => ["e_qid", "e_qim", "e_pia", "e_pid", "e_pim", "esubd"],
+    "firms" => ["e_qfd", "e_qfm", "e_pfa", "e_pfd", "e_pfm", "esubd"],
+    "imports" => ["e_qxs", "e_pms", "esubm"],
+    "value added" => ["e_qfe", "e_pva", "e_pfe", "esubva"],
+)
 
 struct Group
     name::String
@@ -134,6 +154,13 @@ Returns the groups; writes nothing.
 """
 function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
     program = TC.parse_tab_program_file(tab_path)
+    # the equations and formulas in which a model of the user's own is another than the standard model
+    own_statements = GTAPModelText.own_equations_and_formulas(tab_path)
+    "Why a group is left out for what the model file has of its own (nothing: it has nothing for it)."
+    function own_for(group_name)
+        changed = intersect(RESTS_ON[group_name], own_statements)
+        return isempty(changed) ? nothing : "the model file has its own " * join(uppercase.(changed), ", ")
+    end
     omitted = Set(TC.parse_tab_sti_file(sti_path).omitted)
     header_of = Dict(read.name => (read.file_name, read.header) for read in program.reads)
     declared = Dict(item.name => [qualifier.set_name for qualifier in item.qualifiers] for item in program.coefficients)
@@ -182,14 +209,17 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
         tax_d, tax_m = ratio_of(results, omitted, taxes[1]), ratio_of(results, omitted, taxes[2])
         have_prices = (own[1] !== nothing && own[2] !== nothing) ||
             (pds !== nothing && pms !== nothing && tax_d !== nothing && tax_m !== nothing)
-        if any(isnothing, (d0, m0, d1, m1, esubd)) || !have_prices
+        if own_for(buyer) !== nothing
+            foreach(name -> push!(groups, skipped(name, own_for(buyer))), names)
+            continue
+        elseif any(isnothing, (d0, m0, d1, m1, esubd)) || !have_prices
             foreach(name -> push!(groups, skipped(name, "a coefficient or a price of this group is not in the model or the results")), names)
             continue
         end
         price_tally, share_tally = Tally(), Tally()
         for (r, region) in pairs(reg), (c, commodity) in pairs(comm)
             total0, total1 = d0[c, r] + m0[c, r], d1[c, r] + m1[c, r]
-            (total0 > 0.0 && total1 > 0.0) || continue
+            (total0 > 0.0 && total1 > 0.0 && stored_whole((d0[c, r], m0[c, r], d1[c, r], m1[c, r]))) || continue
             label = commodity * "|" * region
             rd, rm = own[1] !== nothing ?
                 (1.0 + get(own[1], label, NaN) / 100.0, 1.0 + get(own[2], label, NaN) / 100.0) :
@@ -210,7 +240,9 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
         d0, m0 = array(before, "vdfp", ["comm", "acts", "reg"]), array(before, "vmfp", ["comm", "acts", "reg"])
         d1, m1 = array(after, "vdfp", ["comm", "acts", "reg"]), array(after, "vmfp", ["comm", "acts", "reg"])
         tax_d, tax_m = ratio_of(results, omitted, "tfd"), ratio_of(results, omitted, "tfm")
-        if any(isnothing, (d0, m0, d1, m1, esubd, pds, pms, tax_d, tax_m))
+        if own_for("firms") !== nothing
+            push!(groups, skipped(name, own_for("firms")))
+        elseif any(isnothing, (d0, m0, d1, m1, esubd, pds, pms, tax_d, tax_m))
             push!(groups, skipped(name, "a coefficient or a price of this group is not in the model or the results"))
         else
             tally = Tally()
@@ -219,7 +251,8 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
                 market_d, market_m = pds(market), pms(market)
                 for (a, activity) in pairs(acts)
                     total0, total1 = d0[c, a, r] + m0[c, a, r], d1[c, a, r] + m1[c, a, r]
-                    (total0 > 0.0 && total1 > 0.0) || continue
+                    (total0 > 0.0 && total1 > 0.0 &&
+                        stored_whole((d0[c, a, r], m0[c, a, r], d1[c, a, r], m1[c, a, r]))) || continue
                     label = commodity * "|" * activity * "|" * region
                     rd, rm = market_d * tax_d(label), market_m * tax_m(label)
                     shares = (d0[c, a, r] / total0, m0[c, a, r] / total0)
@@ -240,7 +273,9 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
         m0, m1 = array(before, "vmsb", ["comm", "reg", "reg"]), array(after, "vmsb", ["comm", "reg", "reg"])
         esubm = array(parameters, "esubm", ["comm", "reg"])
         qms = ratio_of(results, omitted, "qms")
-        if any(isnothing, (x0, x1, m0, m1, esubm, pds, pms, qms))
+        if own_for("imports") !== nothing
+            foreach(name -> push!(groups, skipped(name, own_for("imports"))), names)
+        elseif any(isnothing, (x0, x1, m0, m1, esubm, pds, pms, qms))
             foreach(name -> push!(groups, skipped(name, "a coefficient or a variable of this group is not in the model or the results")), names)
         elseif "ams" in shocked
             foreach(name -> push!(groups, skipped(name, "the scenario shocks ams, which this check leaves out")), names)
@@ -253,16 +288,20 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
                 total0 > 0.0 || continue
                 fill!(price_ratio, NaN)
                 for (s, source) in pairs(reg)
-                    (x0[c, s, d] > 0.0 && x1[c, s, d] > 0.0 && m0[c, s, d] > 0.0 && m1[c, s, d] > 0.0) || continue
+                    (x0[c, s, d] > 0.0 && x1[c, s, d] > 0.0 && m0[c, s, d] > 0.0 && m1[c, s, d] > 0.0 &&
+                        stored_whole((x0[c, s, d], x1[c, s, d], m0[c, s, d], m1[c, s, d]))) || continue
                     quantity = (x1[c, s, d] / x0[c, s, d]) / pds(commodity * "|" * source)
                     price_ratio[s] = (m1[c, s, d] / m0[c, s, d]) / quantity
                     predicted = qms(market) * (price_ratio[s] / pms(market))^(-esubm[c, d])
                     count!(quantity_tally, 100.0 * (quantity / predicted - 1.0),
                         () -> commodity * "|" * source * "|" * destination)
                 end
-                # the composite needs the price of every source that sells
-                all(s -> m0[c, s, d] <= 0.0 || isfinite(price_ratio[s]), eachindex(reg)) || continue
-                composite_price = ces_price([m0[c, s, d] / total0 for s in eachindex(reg)], price_ratio, esubm[c, d])
+                # the composite needs the price of every source that sells (one that sells less than single
+                # precision can hold has no weight in it)
+                sells(s) = m0[c, s, d] >= SMALLEST
+                all(s -> !sells(s) || isfinite(price_ratio[s]), eachindex(reg)) || continue
+                composite_price = ces_price([sells(s) ? m0[c, s, d] / total0 : 0.0 for s in eachindex(reg)],
+                    price_ratio, esubm[c, d])
                 count!(price_tally, 100.0 * (pms(market) / composite_price - 1.0), () -> market)
             end
             push!(groups, group(names[1], "per cent", quantity_tally))
@@ -276,7 +315,9 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
         esubva = array(parameters, "esubva", ["acts", "reg"])
         peb, tax = ratio_of(results, omitted, "peb"), ratio_of(results, omitted, "tfe")
         technical = intersect(shocked, Set(["afe", "afecom", "afesec", "afereg", "afeall"]))
-        if any(isnothing, (v0, v1, esubva, peb, tax))
+        if own_for("value added") !== nothing
+            push!(groups, skipped(name, own_for("value added")))
+        elseif any(isnothing, (v0, v1, esubva, peb, tax))
             push!(groups, skipped(name, "a coefficient or a price of this group is not in the model or the results"))
         elseif !isempty(technical)
             push!(groups, skipped(name, "the scenario shocks " * join(sort(collect(technical)), ", ") * ", which this check leaves out"))
@@ -285,7 +326,8 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
             ratios = zeros(length(endw))
             for (r, region) in pairs(reg), (a, activity) in pairs(acts)
                 total0, total1 = sum(@view v0[:, a, r]), sum(@view v1[:, a, r])
-                (total0 > 0.0 && total1 > 0.0) || continue
+                (total0 > 0.0 && total1 > 0.0 && stored_whole(view(v0, :, a, r)) &&
+                    stored_whole(view(v1, :, a, r))) || continue
                 for (e, endowment) in pairs(endw)
                     label = endowment * "|" * activity * "|" * region
                     ratios[e] = v0[e, a, r] > 0.0 ? peb(label) * tax(label) : 1.0

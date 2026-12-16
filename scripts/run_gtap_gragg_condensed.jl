@@ -12,14 +12,22 @@ include(joinpath(@__DIR__, "gtap_axt_reader.jl"))
 include(joinpath(@__DIR__, "gtap_axt_compiler.jl"))
 include(joinpath(@__DIR__, "gtap_har_state.jl"))
 include(joinpath(@__DIR__, "gtap_tab_compiler.jl"))
+include(joinpath(@__DIR__, "gtap_model_text.jl"))
 include(joinpath(@__DIR__, "gtap_tab_formula_codegen.jl"))
 include(joinpath(@__DIR__, "gtap_axt_native.jl"))
 include(joinpath(@__DIR__, "gtap_axs_reader.jl"))
 include(joinpath(@__DIR__, "gtap_axs_native.jl"))
 include(joinpath(@__DIR__, "gtap_native_condensed.jl"))
 using .GTAPNativeCondensed
+include(joinpath(@__DIR__, "gtap_database_identity.jl"))
+using .GTAPDatabaseIdentity
 include(joinpath(@__DIR__, "gtap_nonlinear_state.jl"))
 using .GTAPNonlinearState
+include(joinpath(@__DIR__, "gtap_har_io.jl"))
+include(joinpath(@__DIR__, "gtap_welfare_decomposition.jl"))
+using .GTAPWelfareDecomposition
+include(joinpath(@__DIR__, "gtap_subtotals.jl"))
+using .GTAPSubtotals
 include(joinpath(@__DIR__, "gtap_pardiso_gmres.jl"))
 using .GTAPPardisoGMRES
 include(joinpath(@__DIR__, "cge301_closures.jl"))
@@ -1138,6 +1146,16 @@ function endpoint_derivative_reconstruction_correction(
     return (coarse_inverse - donor_inverse) / (donor_inverse - fine_inverse)
 end
 
+# (welfare decomposition) The rates of the decomposition's recovered variables ride behind the unknowns of the
+# system (gtap_welfare_decomposition.jl).  The measures that decide how many sweeps an interval takes, and those
+# a run reports, look at the unknowns only, so that a run with the decomposition takes the steps and gives the
+# figures of a run without it.  Zero: the whole vector.
+const MEASURED_SOLUTION = Ref(0)
+function measured(vector)
+    count = MEASURED_SOLUTION[]
+    return 0 < count < length(vector) ? view(vector, 1:count) : vector
+end
+
 function state_gap(first, second)
     count = 0
     absolute_sum = 0.0
@@ -1160,7 +1178,7 @@ function state_gap(first, second)
             end
         end
     end
-    solution_gap = maximum(abs.(first.endogenous_log_percent .- second.endogenous_log_percent))
+    solution_gap = maximum(abs.(measured(first.endogenous_log_percent) .- measured(second.endogenous_log_percent)))
     return (
         cells=count,
         mean_absolute=absolute_sum / count,
@@ -1205,11 +1223,13 @@ function embedded_state_gap(first, second)
             end
         end
     end
-    solution_difference = first.endogenous_log_percent .- second.endogenous_log_percent
+    first_solution = measured(first.endogenous_log_percent)
+    second_solution = measured(second.endogenous_log_percent)
+    solution_difference = first_solution .- second_solution
     solution_maximum, solution_maximum_component = findmax(abs.(solution_difference))
     solution_scaled_difference = abs.(solution_difference) ./ max.(
-        abs.(first.endogenous_log_percent),
-        abs.(second.endogenous_log_percent),
+        abs.(first_solution),
+        abs.(second_solution),
         1.0,
     )
     solution_maximum_scaled, solution_maximum_scaled_component = findmax(
@@ -2908,7 +2928,7 @@ function gauss_collocation_interval(
         if tolerance_reached || sweeps_done
             break
         end
-        iteration < last_iteration && GC.gc()
+        iteration < last_iteration && collect_between_steps()
     end
 
     final_derivatives === nothing && error("No Gauss collocation sweep was completed")
@@ -2935,8 +2955,15 @@ function gauss_collocation_interval(
     return endpoint, final_gap, convergence
 end
 
-is_change_variable(name) = startswith(name, "del_") || startswith(name, "cnt") ||
+# Whether a variable is a change, in its own unit, and not a percentage change: as the model file declares it
+# (gtap_model_text.jl).  Without a provider, for a matrix read from files of GEMPACK, the names of the standard model have
+# to say it.
+is_change_variable(name, provider::NativeCondensedProvider) = name in provider.changes
+is_change_variable(name, ::Nothing) = startswith(name, "del_") || startswith(name, "cnt") ||
     name in ("ev", "wev", "ev_alt", "wev_alt")
+# whether the run solves a model of the user's own, by its own equations throughout
+has_own_text(provider::NativeCondensedProvider) = provider.own_text
+has_own_text(::Nothing) = false
 
 function endogenous_component_label(system, endogenous_column)
     for variable in system.endogenous_variables
@@ -2950,7 +2977,7 @@ function endogenous_component_label(system, endogenous_column)
     return "endogenous_column_$endogenous_column"
 end
 
-function write_integrated_solution(path, system, values)
+function write_integrated_solution(path, system, values; provider=nothing, recovered=nothing)
     open(path, "w") do io
         println(io, "variable,dim_count,dim1,dim2,dim3,dim4,value,integrated_log_percent,level_percent_change")
         for variable in system.endogenous_variables
@@ -2962,7 +2989,7 @@ function write_integrated_solution(path, system, values)
                 padded = vcat(labels, fill("", max(0, 4 - length(labels))))
                 integrated = values[endogenous_column]
                 level_change = 100.0 * expm1(integrated / 100.0)
-                reported_value = is_change_variable(variable.name) ? integrated : level_change
+                reported_value = is_change_variable(variable.name, provider) ? integrated : level_change
                 println(
                     io,
                     join((
@@ -2974,6 +3001,8 @@ function write_integrated_solution(path, system, values)
                 )
             end
         end
+        # (welfare decomposition) the substituted variables it recovered, in the same columns
+        recovered === nothing || recovered(io)
     end
 end
 
@@ -2999,7 +3028,153 @@ end
 const EARLY_FACTOR_RESTORES = Dict{Any,Task}()
 # (kept directions) the smallest system for which the linear solves keep their directions
 const KEPT_DIRECTIONS_FROM_ROWS = 50_000
+
+# Full collections between the steps of a run keep the memory of a large model down.  For a small system they
+# free nothing that matters and take about 30 ms each: 0.3 of the 0.6 seconds of a solve of a 7 x 6 database.
+# Set for every run from the size of its system: none below KEPT_DIRECTIONS_FROM_ROWS unknowns.
+const COLLECT_BETWEEN_STEPS = Ref(true)
+collect_between_steps() = (COLLECT_BETWEEN_STEPS[] && GC.gc(); nothing)
+# the same for the collections of the set-up of a scenario, before the switch above is set
+large_system(system) = system === nothing || size(system.matrix, 1) >= KEPT_DIRECTIONS_FROM_ROWS
+
+# The tables a scenario writes as it goes (the passes, the sweeps, the intervals) are written whole each time.
+# After every pass that is a file opened, written and closed for each linear solve: on a 7 x 6 database half the
+# time of a run, with the three stages of a sweep queueing for it.  A table is written when its last writing is
+# TABLE_SECONDS old (a run of the full database: about every other pass) and when the scenario has ended or
+# stopped (write_waiting_tables); until then its rows wait here.
+const TABLE_SECONDS = 2.0
+const TABLES_START = Ref(0.0)
+const TABLES_WRITTEN = Dict{String,Float64}()     # file => time of its last writing
+const TABLES_WAITING = Dict{String,Any}()         # file => rows that it does not hold yet
+const TABLES_LOCK = ReentrantLock()
+function start_tables()
+    lock(TABLES_LOCK)
+    try
+        empty!(TABLES_WRITTEN)
+        empty!(TABLES_WAITING)
+        TABLES_START[] = time()
+    finally
+        unlock(TABLES_LOCK)
+    end
+    return nothing
+end
+"Notes the rows of a table as waiting and says whether the file is due."
+function table_due(path, rows)
+    lock(TABLES_LOCK)
+    try
+        TABLES_WAITING[path] = rows
+        return time() - get(TABLES_WRITTEN, path, TABLES_START[]) >= TABLE_SECONDS
+    finally
+        unlock(TABLES_LOCK)
+    end
+end
+function table_written(path)
+    lock(TABLES_LOCK)
+    try
+        TABLES_WRITTEN[path] = time()
+        delete!(TABLES_WAITING, path)
+    finally
+        unlock(TABLES_LOCK)
+    end
+    return nothing
+end
+pass_of_row(row) = row.pass
+"Writes the tables whose rows are waiting: at the end of a scenario, also of one that stopped."
+function write_waiting_tables()
+    lock(TABLES_LOCK)
+    try
+        for path in sort!(collect(keys(TABLES_WAITING)))
+            rows = TABLES_WAITING[path]
+            isempty(rows) && continue
+            CSV.write(path, DataFrame(basename(path) == "nonlinear_passes.csv" ? sort(rows; by=pass_of_row) : rows))
+        end
+        empty!(TABLES_WAITING)
+    finally
+        unlock(TABLES_LOCK)
+    end
+    return nothing
+end
+
+# A linear solve that ends above its tolerance is taken as solved when its residual is within this multiple of
+# what rounding leaves (linear_solve_rounding_floor), and not above the second number: beyond that the run stops
+# as before.
+const ROUNDING_FLOOR_MULTIPLE = 10.0
+const ROUNDING_FLOOR_MOST = 1e-5
+# the residual up to which the solution for a group of shocks is taken when its solve ends above its tolerance
+const SUBTOTAL_RESIDUAL_MOST = 1e-6
+
+"""
+What rounding in double precision alone leaves of the residual of `matrix * solution = rhs`, on the measure the
+tolerance of a solve is held to (relative to the right-hand side; with `scale`, every equation times its
+weight): eps * | |A||x| + |b| | / |b|.  A shock that enters only small equations of a model whose other
+equations carry large terms has a small right-hand side beside those terms, and this number is then above a
+tight tolerance: 9e-9 in the plain norm for a shock to the capital stock on a 7 x 6 database, where a direct
+solve in double precision reaches 3e-9.
+"""
+function linear_solve_rounding_floor(matrix::SparseMatrixCSC, rhs::Vector{Float64}, solution::Vector{Float64}, scale)
+    terms = Vector{Float64}(undef, length(rhs))
+    @inbounds for row in eachindex(rhs)
+        terms[row] = abs(rhs[row])
+    end
+    rows = rowvals(matrix)
+    entries = nonzeros(matrix)
+    @inbounds for column in 1:size(matrix, 2)
+        size_of_unknown = abs(solution[column])
+        size_of_unknown == 0.0 && continue
+        for position in nzrange(matrix, column)
+            terms[rows[position]] += abs(entries[position]) * size_of_unknown
+        end
+    end
+    return eps(Float64) * floor_measure(terms, scale) / max(floor_measure(rhs, scale), eps(Float64))
+end
+
+floor_measure(vector::Vector{Float64}, ::Nothing) = norm(vector)
+function floor_measure(vector::Vector{Float64}, scale::Vector{Float64})
+    total = 0.0
+    @inbounds for row in eachindex(vector, scale)
+        total += abs2(vector[row] * scale[row])
+    end
+    return sqrt(total)
+end
+
+"""
+Called for a linear solve that ended above its tolerance.  Says so and returns when the residual is at the
+rounding floor; stops the run otherwise, with the message the diagnosis reads.  Written without a closure, so
+that the names Julia gives the closures of this file stay what the list of methods compiled ahead knows.
+"""
+function taken_at_rounding_floor(console_lock, matrix, rhs, solution, residual, tolerance, scale, pass)
+    rounding_floor = linear_solve_rounding_floor(matrix, rhs, solution, scale)
+    at_floor = isfinite(residual) && all(isfinite, solution) &&
+        residual <= ROUNDING_FLOOR_MULTIPLE * rounding_floor && residual <= ROUNDING_FLOOR_MOST
+    at_floor || error(
+        "GMRES failed at nonlinear pass $pass: $residual (tolerance $tolerance; rounding alone leaves $rounding_floor)",
+    )
+    lock(console_lock)
+    try
+        println(
+            "linear solve at the rounding floor: pass=$pass residual=$residual tolerance=$tolerance " *
+            "rounding_floor=$rounding_floor: taken as solved",
+        )
+        flush(stdout)
+    finally
+        unlock(console_lock)
+    end
+    return true
+end
 const EARLY_FACTOR_LOCK = ReentrantLock()
+
+"""
+(database of a prepared folder, gtap_database_identity.jl) Stops when the matrix in `matrix_folder` (`prepared`, with its
+`metadata`) was made from another database than that of the run: by its identifier or, where that does not cover all
+files, entry by entry against the matrix that the run has worked out from its own (`own`).
+"""
+function refuse_prepared_for_another(matrix_folder, prepared, metadata, own, basedata, parameters, sets)
+    folder = dirname(matrix_folder)
+    prepared_identifier(matrix_folder, metadata.artifact_id)
+    refuse_another_database(folder, metadata.artifact_id, basedata, parameters, sets) ||
+        refuse_another_matrix(folder, prepared, own)
+    return nothing
+end
 
 function early_factor_restore(args, resident_cache)
     Threads.nthreads() > 1 || return nothing
@@ -3054,10 +3229,33 @@ function collect_early_factor(task)
     end
 end
 
+"""
+Lets every early reading of a factor come to its end; what it read, or its error, is dropped.  For a scenario
+that stopped while its factor was still being read: with the reading left to run while the process was taken
+down, the stop ended in an access violation that buried its message (met with an option the set-up refuses, on
+the full database, where the reading takes seconds).
+"""
+function settle_early_factor_restores()
+    tasks = lock(EARLY_FACTOR_LOCK) do
+        found = collect(values(EARLY_FACTOR_RESTORES))
+        empty!(EARLY_FACTOR_RESTORES)
+        found
+    end
+    for task in tasks
+        try
+            wait(task)
+        catch
+        end
+    end
+    return nothing
+end
+
 function main(cli_args=ARGS; resident_cache=nothing)
     args = parse_args(cli_args)
     early_restore = early_factor_restore(args, resident_cache)
     track_cge301_reports = get(args,"cge301-integrate-reports","false") == "true"
+    # (welfare decomposition) every contribution variable added up along the path, the welfare and volume files
+    welfare_decomposition = get(args, "welfare-decomposition", "false") == "true"
     cge301_closure = get(args,"cge301-closure","standard")
     cge301_closure in ("standard","fixed_trade","duty_saving") || error("Unknown US closure")
     cge301_fiscal = cge301_closure != "standard"
@@ -3830,6 +4028,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
         resident_cache === nothing || (resident_cache.contexts[context_key] = loaded_context)
         loaded_context
     end
+    track_cge301_reports && !any(==("usa"), lowercase.(context.regions)) && error(
+        "the integrated reports hold the imports of the region usa by source, and this database has no region of that name")
     initial_data = state_values(context.data_template)
     initialize_auxiliary_welfare_state!(context, initial_data)
     write_har_state(context.data_template, initial_data, joinpath(work_dir, "stage.har"))
@@ -3840,8 +4040,6 @@ function main(cli_args=ARGS; resident_cache=nothing)
         any(s->s.variable=="dpsave", original_shocks) && error("US saving parameter is selected endogenously by the fiscal closure")
         push!(original_shocks,(variable="dpsave",labels=["USA"],value=0.0))
     end
-    all(shock -> is_change_variable(shock.variable) || shock.value > -100.0, original_shocks) ||
-        error("A percentage shock reaches or crosses zero")
     shock_path = lowercase(get(args, "shock-path", "level"))
     shock_path in (
         "level",
@@ -3919,6 +4117,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 )
             end
         end
+        # (own text) what the run carries of the welfare block starts from the initial formulas of the model file
+        first_welfare_values!(initial_data, native_provider)
         native_prepare_detail = isempty(native_prepare_timings) ? "" :
             " phases=" * join((
                 "$(name):$(round(native_prepare_timings[name]; digits=3))"
@@ -4079,6 +4279,10 @@ function main(cli_args=ARGS; resident_cache=nothing)
             base_system = native_baseline_system
         end
     end
+    for shock in original_shocks
+        is_change_variable(shock.variable, native_provider) || shock.value > -100.0 ||
+            error("A percentage shock reaches or crosses zero")
+    end
     if backend == "pardiso-gmres"
         artifact_dir = abspath(args["artifact"])
         checkpoint_dir = abspath(args["checkpoint"])
@@ -4092,6 +4296,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 base_system, metadata = resident_cache.artifacts[artifact_dir]
             else
                 base_system, metadata = load_condensed_artifact(artifact_dir)
+                # (database of a prepared folder) once for a folder in a process
+                coefficient_provider == "native" && refuse_prepared_for_another(artifact_dir, base_system, metadata,
+                    native_baseline_system, basedata_path, parameter_path, native_sets_path)
                 resident_cache === nothing || (
                     resident_cache.artifacts[artifact_dir] = (base_system, metadata)
                 )
@@ -4112,7 +4319,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 native_baseline_system,
             )
             native_baseline_system = nothing
-            GC.gc(true)
+            large_system(base_system) && GC.gc(true)
             push!(setup_rows, (
                 stage="detach_native_baseline",
                 seconds=seconds,
@@ -4153,6 +4360,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 else
                     preconditioner_system, preconditioner_metadata =
                         load_condensed_artifact(preconditioner_dir)
+                    coefficient_provider == "native" && refuse_prepared_for_another(preconditioner_dir,
+                        preconditioner_system, preconditioner_metadata, base_system, basedata_path, parameter_path,
+                        native_sets_path)
                     resident_cache === nothing || (
                         resident_cache.artifacts[preconditioner_dir] = (
                             preconditioner_system,
@@ -4382,15 +4592,18 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 push!(setup_rows, (
                     stage="load_closure_low_rank_cache",
                     seconds=seconds,
-                    note="path=$cache_path rank=$(length(update_positions)) " *
+                    note="path=$cache_path rank=$(length(update_positions)) " * (closure_preconditioner === nothing ?
+                        "of another matrix" :
                         "validation=$(closure_preconditioner.validation_relative_residual) " *
-                        "validation_enforced=$(closure_low_rank_validation_enforced)",
+                        "validation_enforced=$(closure_low_rank_validation_enforced)"),
                 ))
-                resident_cache === nothing || resident_closure_key === nothing || (
+                # (nothing: the stored correction is of another matrix, and a new one takes its place)
+                resident_cache === nothing || resident_closure_key === nothing || closure_preconditioner === nothing || (
                     resident_cache.closure_preconditioners[resident_closure_key] =
                         closure_preconditioner
                 )
-            else
+            end
+            if closure_preconditioner === nothing
                 seconds = @elapsed closure_preconditioner = build_low_rank_preconditioner(
                     preconditioner_system.matrix,
                     base_system.matrix,
@@ -4462,6 +4675,70 @@ function main(cli_args=ARGS; resident_cache=nothing)
     elseif eq4_parser != "full"
         error("The selected EQ4 parser requires a prepared condensed artifact")
     end
+    # (welfare section) the tables of the welfare file are written out by hand and add the contributions up as the
+    # standard model does (gtap_model_text.jl, welfare_section_kept)
+    welfare_section_is_standard = !has_own_text(native_provider) ||
+        GTAPModelText.welfare_section_kept(native_tab_path)
+    # (welfare decomposition) the recipes of its substituted variables, for this closure and these shocks
+    welfare_pass = nothing
+    welfare_shock_by_column = Dict{Int,Float64}()
+    if welfare_decomposition
+        (coefficient_provider == "native" && base_system !== nothing) || error(
+            "The welfare decomposition needs the solver's own model code (coefficient provider native)",
+        )
+        welfare_section_is_standard || error(
+            "The tables of the welfare file add up the contributions to EV as the standard GTAP model, version 7, does, " *
+            "and $native_tab_path changes more of that section than its equations (a set, a variable, a formula or a " *
+            "default for divisions by zero). Run without the decomposition: the variables of the section are in the " *
+            "solution file all the same.",
+        )
+        seconds = @elapsed begin
+            _, scenario_shocks = shock_rhs(base_system, original_shocks)
+            for shock in scenario_shocks
+                welfare_shock_by_column[Int(shock.global_column)] = Float64(shock.value)
+            end
+            welfare_pass = compile_welfare_pass(
+                native_provider,
+                base_system,
+                [column for (column, value) in welfare_shock_by_column if !iszero(value)];
+                every=GTAPGeneratedCode.generic(),
+            )
+        end
+        push!(setup_rows, (
+            stage="prepare_welfare_decomposition",
+            seconds=seconds,
+            note="variables=$(length(welfare_pass.names)) cells=$(welfare_pass.count) " *
+                "left_out_as_zero=$(join(welfare_pass.still, ' '))",
+        ))
+    end
+    # (results by group of shocks) the Subtotal statements of the scenario file, and the shocks each takes
+    # (gtap_subtotals.jl).  The rates of the groups are taken after an interval is accepted, at the states of
+    # its last sweep, which the evaluations leave here
+    subtotal_statements = get(args, "subtotals", "true") == "true" ? parse_cmf_subtotals(scenario_path) :
+        NamedTuple[]
+    subtotal_members_list = Vector{Int}[]
+    if !isempty(subtotal_statements)
+        (coefficient_provider == "native" && base_system !== nothing && integrator == "gauss") || error(
+            "Results by group of shocks (Subtotal statements) need the solver's own model code and the Gauss " *
+            "integrator",
+        )
+        cge301_fiscal && error("Results by group of shocks are not made under a fiscal closure of the study")
+        (collocation_accelerated_endpoint || collocation_frozen_secant_correction != 0.0) && error(
+            "Results by group of shocks are not made with the acceleration step: run without --acceleration on, " *
+            "or with --subtotals off",
+        )
+        resume && error("Results by group of shocks are not made by a run that is resumed")
+        secondary_factor === nothing || error("Results by group of shocks are not made with a second factor")
+        append!(subtotal_members_list, subtotal_members(subtotal_statements, original_shocks, base_system))
+        push!(setup_rows, (
+            stage="prepare_subtotals",
+            seconds=0.0,
+            note="groups=$(length(subtotal_members_list)) shocks=$(join(length.(subtotal_members_list), ' '))",
+        ))
+    end
+    subtotal_inputs = Dict{Tuple{Int,Int},Any}()
+    subtotal_lock = ReentrantLock()
+    subtotal_stopped = Ref("")                          # why the parts could not be made, if they could not
     # Stage batching: matrix buffers and coefficient snapshots handed from stage to stage
     stage_batch_lock = ReentrantLock()
     stage_batch_matrices = Any[]
@@ -4490,12 +4767,19 @@ function main(cli_args=ARGS; resident_cache=nothing)
         snapshot_check.identical || error(
             "The backsolve reads coefficient arrays outside its snapshot",
         )
-        GC.gc()
+        # (welfare decomposition) a stage keeps the arrays its recipes read as well
+        welfare_pass === nothing || (stage_batch_coefficient_numbers = sort!(union(
+            stage_batch_coefficient_numbers,
+            welfare_pass.coefficient_numbers,
+        )))
+        large_system(base_system) && GC.gc()
     end
     CSV.write(joinpath(output_dir, "setup_timings.csv"), DataFrame(setup_rows))
 
     pass_number = Ref(0)
     evaluation_rows = NamedTuple[]
+    # (tables) the clock of their writings starts with the scenario
+    start_tables()
     reference_system = Ref{Any}(base_system)
     pass_lock = ReentrantLock()
     factor_lock = ReentrantLock()
@@ -4609,6 +4893,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
         prepare_factor_refresh_batch = (expected, _, _) -> FactorRefreshBatch(expected, () -> nothing)
     end
 
+    # (small systems) no full collections between the steps of a run of a small system
+    COLLECT_BETWEEN_STEPS[] = large_system(base_system)
     # what Julia's garbage collector has done in this process so far: the scenario's share goes into its summary
     collector_before = Base.gc_num()
     # (every equation by its size) one weight for each equation, from the matrix of the scenario's closure at the
@@ -4683,6 +4969,10 @@ function main(cli_args=ARGS; resident_cache=nothing)
             div(trajectory_eval - 1, trajectory_steps) + 1 : 0
         collocation_stage = collocation_iteration > 0 ?
             mod(trajectory_eval - 1, trajectory_steps) + 1 : 0
+        # (results by group of shocks) the state this stage was last evaluated at
+        if !isempty(subtotal_members_list) && collocation_iteration > 0 && system_override === nothing
+            @lock subtotal_lock subtotal_inputs[(interval_index, collocation_stage)] = (state, lambda)
+        end
         system = system_override
         if system === nothing
             lane_key = abspath(lane_dir)
@@ -4744,7 +5034,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 prediction_seconds = @elapsed system = secant_system(history, lambda)
                 system_predicted = true
             else
-                (trajectory_workers == 1 || trajectory_steps == 0) && GC.gc()
+                (trajectory_workers == 1 || trajectory_steps == 0) && collect_between_steps()
                 if coefficient_provider == "native"
                     active_native_provider = get(
                         native_provider_by_lane,
@@ -4871,12 +5161,12 @@ function main(cli_args=ARGS; resident_cache=nothing)
             end
         end
 
-        # A change variable (del_tbal and the like) is shocked by an amount, applied in equal instalments
+        # A change variable is shocked by an amount, applied in equal instalments
         # along the path; every other variable by a percentage of its level, which follows the shock path.
         tangent_shocks = [(
             variable=shock.variable,
             labels=shock.labels,
-            value=is_change_variable(shock.variable) ? Float64(shock.value) :
+            value=is_change_variable(shock.variable, native_provider) ? Float64(shock.value) :
                 shock_path_tangent_percent(
                     shock.value,
                     lambda,
@@ -4888,6 +5178,11 @@ function main(cli_args=ARGS; resident_cache=nothing)
         rhs = nothing
         applied = nothing
         rhs_seconds = @elapsed rhs, applied = shock_rhs(system, tangent_shocks)
+        # (unknowns that appear in one equation only, gtap_welfare_decomposition.jl) They are taken from their
+        # own equations after the solve, exactly, so those equations do not count in what the solve is held to:
+        # its tolerance is relative to the right-hand side of the others
+        own_rows = own_equation_rows(system)
+        core_tolerance = solve_tolerance * core_share(own_rows, rhs, equation_scale)
         factor_refresh_batch === nothing || wait_for_factor_refresh_batch!(
             factor_refresh_batch,
         )
@@ -5052,7 +5347,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                             active_factor;
                             restart=gmres_restart,
                             maxiter=gmres_maxiter,
-                            tolerance=solve_tolerance,
+                            tolerance=core_tolerance,
                             preconditioner_callback=callback,
                             initial_guess=initial_guess,
                             initial_guess_rejection_factor=gmres_warm_start_rejection_factor,
@@ -5086,7 +5381,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                         active_factor;
                         restart=gmres_restart,
                         maxiter=gmres_maxiter,
-                        tolerance=solve_tolerance,
+                        tolerance=core_tolerance,
                         preconditioner_callback=callback,
                         initial_guess=initial_guess,
                         initial_guess_rejection_factor=gmres_warm_start_rejection_factor,
@@ -5114,7 +5409,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     active_factor;
                     restart=gmres_restart,
                     maxiter=gmres_maxiter,
-                    tolerance=solve_tolerance,
+                    tolerance=core_tolerance,
                     preconditioner_callback=callback,
                     initial_guess=initial_guess,
                     initial_guess_rejection_factor=gmres_warm_start_rejection_factor,
@@ -5165,7 +5460,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                                 active_factor;
                                 restart=gmres_restart,
                                 maxiter=gmres_maxiter,
-                                tolerance=solve_tolerance,
+                                tolerance=core_tolerance,
                                 preconditioner_callback=callback,
                                 initial_guess=nothing,
                                 initial_guess_rejection_factor=gmres_warm_start_rejection_factor,
@@ -5183,7 +5478,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                             active_factor;
                             restart=gmres_restart,
                             maxiter=gmres_maxiter,
-                            tolerance=solve_tolerance,
+                            tolerance=core_tolerance,
                             preconditioner_callback=callback,
                             initial_guess=nothing,
                             initial_guess_rejection_factor=gmres_warm_start_rejection_factor,
@@ -5198,7 +5493,13 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 solve_seconds += retry_seconds
                 gmres_cold_retries += 1
             end
-            result.converged || error("GMRES failed at nonlinear pass $current_pass: $(result.relative_residual)")
+            # (rounding floor) a solve that stalls above its tolerance is taken when rounding in double precision
+            # alone leaves that much: no method gets below it, and the unknowns are as exact as the arithmetic
+            # gives them.  Otherwise the run stops here.
+            result.converged || taken_at_rounding_floor(
+                console_lock, system.matrix, rhs, result.solution, result.relative_residual, core_tolerance,
+                equation_scale, current_pass,
+            )
             # (kept directions) what the preconditioner gave in this solve waits for the end of the sweep
             if kept_store !== nothing && !isempty(result.directions)
                 lock(solver_state_lock) do
@@ -5269,9 +5570,15 @@ function main(cli_args=ARGS; resident_cache=nothing)
             iterations = 1
         end
 
+        # the unknowns that appear in one equation only, from their own equations: exact, where the linear
+        # solver gave them to its tolerance
+        take_from_own_equations!(solution, own_rows, system.matrix, rhs,
+            GTAPPardisoGMRES.product!(Vector{Float64}(undef, length(rhs)), system.matrix, solution))
+
         derivative = nothing
         welfare_diagnostics = nothing
         cge301_report_rates = Float64[]
+        welfare_rate_values = Float64[]
         cge301_us_dpsave = 0.0
         native_backsolve_seconds = 0.0
         native_backsolve_refreshed = false
@@ -5303,6 +5610,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     )
                 end
                 derivative, _ = state_derivative(context, state, variable_rates)
+                has_own_text(native_provider) &&
+                    (welfare_diagnostics = carry_auxiliary_welfare!(state, variable_rates, derivative))
                 if track_cge301_reports
                     usa = only(findall(==("usa"),lowercase.(context.regions)))
                     cge301_report_rates = vcat(vec(variable_rates["qfe"]), vec(@view variable_rates["qxs"][:,:,usa]))
@@ -5338,14 +5647,32 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     tms_rate,
                 )
             end
-            welfare_diagnostics = correct_auxiliary_welfare_derivative!(
+            # the standard model: its welfare block, which the matrix has from the initial formulas, put right
+            has_own_text(native_provider) || (welfare_diagnostics = correct_auxiliary_welfare_derivative!(
                 context,
                 state,
                 system,
                 solution,
                 applied,
                 derivative,
-            )
+            ))
+            if welfare_pass !== nothing
+                # after the correction: the contributions kept in the system are scaled, and the recipes of
+                # their parents read them
+                welfare_provider = get(native_provider_by_lane, abspath(lane_dir), native_provider)
+                welfare_rate_values = lock(native_provider_locks[welfare_provider]) do
+                    stage_coefficients === nothing && ensure_native_data!(welfare_provider, state)
+                    welfare_rates(
+                        welfare_pass,
+                        welfare_provider,
+                        system,
+                        solution,
+                        applied,
+                        welfare_diagnostics.evscalfact;
+                        coefficients=stage_coefficients,
+                    )
+                end
+            end
         end
         evaluation_row = (
             pass=current_pass,
@@ -5400,6 +5727,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
             deflation_accepted=backend == "pardiso-gmres" ? result.deflation_accepted : false,
             flexible_gmres=backend == "pardiso-gmres" ? result.flexible : false,
             requested_linear_tolerance=solve_tolerance,
+            core_linear_tolerance=core_tolerance,
             relative_residual=relative_residual,
             matrix_nonzeros=nnz(system.matrix),
             shocks=length(applied),
@@ -5417,8 +5745,12 @@ function main(cli_args=ARGS; resident_cache=nothing)
         )
         lock(rows_lock) do
             push!(evaluation_rows, evaluation_row)
-            ordered_rows = sort(evaluation_rows; by=row -> row.pass)
-            CSV.write(joinpath(output_dir, "nonlinear_passes.csv"), DataFrame(ordered_rows))
+            # (tables) not after every pass: when the last writing is TABLE_SECONDS old
+            if table_due(joinpath(output_dir, "nonlinear_passes.csv"), evaluation_rows)
+                ordered_rows = sort(evaluation_rows; by=row -> row.pass)
+                CSV.write(joinpath(output_dir, "nonlinear_passes.csv"), DataFrame(ordered_rows))
+                table_written(joinpath(output_dir, "nonlinear_passes.csv"))
+            end
         end
         lock(console_lock) do
             println(
@@ -5446,7 +5778,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 push!(stage_batch_matrices, system.matrix)
             end
         end
-        return IntegratedDerivative(derivative, track_cge301_reports ? vcat(solution,cge301_report_rates) : solution)
+        integrated_rates = track_cge301_reports ? vcat(solution,cge301_report_rates) : solution
+        welfare_pass === nothing || (integrated_rates = vcat(integrated_rates, welfare_rate_values))
+        return IntegratedDerivative(derivative, integrated_rates)
     end
 
     system_size = base_system === nothing ? 0 : size(base_system.matrix, 2)
@@ -5459,7 +5793,224 @@ function main(cli_args=ARGS; resident_cache=nothing)
         system_size += length(context.endowments)*length(context.activities)*length(context.regions) + length(context.commodities)*length(context.regions)
         cge301_fiscal && (system_size += 1)
     end
+    # (welfare decomposition) its rates follow; the measures of convergence stop before them
+    welfare_from = system_size
+    MEASURED_SOLUTION[] = welfare_pass === nothing ? 0 : system_size
+    welfare_pass === nothing || (system_size += welfare_pass.count)
     current = IntegratedState(initial_data, zeros(Float64, system_size))
+    # (results by group of shocks) the parts by added-up quantity and group, and what an interval adds to them
+    subtotal_groups = length(subtotal_members_list)
+    subtotal_size = subtotal_groups == 0 ? 0 : system_size
+    subtotal_parts = zeros(Float64, subtotal_size, subtotal_groups)
+    subtotal_buffer = zeros(Float64, subtotal_size, subtotal_groups)
+    subtotal_weights = zeros(Float64, subtotal_size, subtotal_groups == 0 ? 0 : collocation_stages)
+    subtotal_percent_rows = falses(subtotal_size)
+    subtotal_guesses = Dict{Int,Vector{Float64}}()
+    subtotal_tools = Ref{Any}(nothing)
+    # seconds, linear solves, applications of the factor, quantities whose weights an interval did not settle
+    subtotal_counts = zeros(Float64, 4)
+    if subtotal_groups > 0
+        for variable in base_system.endogenous_variables, component in 1:variable.component_count
+            column = base_system.global_to_endogenous[variable.global_offset + component - 1]
+            column > 0 && (subtotal_percent_rows[column] = !is_change_variable(variable.name, native_provider))
+        end
+        if welfare_pass !== nothing
+            for (name, range) in zip(welfare_pass.names, welfare_pass.ranges)
+                is_change_variable(name, native_provider) || (subtotal_percent_rows[welfare_from .+ range] .= true)
+            end
+        end
+    end
+    # one linear system of a group: the matrix of the stage, the shocks of the group alone on the right-hand
+    # side; the preconditioner of the run's own solves, a start from the group's solution at the stage before
+    function subtotal_solve(matrix, rhs, group, tolerance, kept)
+        all(iszero, rhs) && return zeros(Float64, length(rhs))
+        backend == "pardiso-gmres" || return lu(Float64.(matrix)) \ rhs
+        if subtotal_tools[] === nothing
+            subtotal_tools[] = (
+                gmres=GMRESWorkspace(length(rhs), min(gmres_restart, gmres_maxiter, length(rhs))),
+                pardiso=factor_broker === nothing ? PardisoSolveWorkspace(factor) : nothing,
+                closure=closure_preconditioner === nothing ? nothing :
+                    ClosureLowRankWorkspace(closure_preconditioner),
+            )
+        end
+        tools = subtotal_tools[]
+        apply_factor = factor_broker === nothing ?
+            ((output, factor_rhs) -> lock(factor_lock) do
+                GTAPPardisoGMRES.factor_solve!(
+                    output,
+                    factor,
+                    factor_rhs;
+                    refinement_steps=pardiso_preconditioner_refinement,
+                    workspace=tools.pardiso,
+                )
+            end) :
+            ((output, factor_rhs) -> batched_factor_solve!(output, factor_broker, factor_rhs))
+        callback = closure_preconditioner === nothing ? apply_factor :
+            ((output, factor_rhs) -> apply_closure_preconditioner!(
+                output,
+                closure_preconditioner,
+                factor_rhs,
+                apply_factor,
+                tools.closure,
+            ))
+        # The solves of the run start close to their solution, extrapolated from earlier passes; a group starts from
+        # its solution at the stage before, and under a very large shock can need more iterations than a solve is
+        # given: it goes on from where it stopped, twice.  What is then still above its tolerance is taken up to
+        # SUBTOTAL_RESIDUAL_MOST (the tolerance of a first sweep; the parts then show in how closely they add up)
+        # or at the rounding floor.  Anything else ends the parts (add_subtotals!), not the run.
+        local guess, result
+        guess = get(subtotal_guesses, group, nothing)
+        for attempt in 1:3
+            result = gmres_right_pardiso(
+                matrix,
+                rhs,
+                factor;
+                restart=gmres_restart,
+                maxiter=gmres_maxiter,
+                tolerance=tolerance,
+                preconditioner_callback=callback,
+                initial_guess=guess,
+                initial_guess_rejection_factor=gmres_warm_start_rejection_factor,
+                flexible=gmres_flexible,
+                workspace=tools.gmres,
+                kept_space=kept,
+                row_scale=equation_scale,
+            )
+            subtotal_counts[3] += result.preconditioner_solves
+            (result.converged || !all(isfinite, result.solution)) && break
+            guess = copy(result.solution)
+        end
+        subtotal_counts[2] += 1
+        if !result.converged
+            group_residual::Float64 = result.relative_residual
+            (isfinite(group_residual) && all(isfinite, result.solution) && (group_residual <= SUBTOTAL_RESIDUAL_MOST ||
+                group_residual <= ROUNDING_FLOOR_MULTIPLE *
+                    linear_solve_rounding_floor(matrix, rhs, result.solution, equation_scale))) ||
+                error("the linear system of group $group cannot be solved to better than $group_residual")
+            println("group $group: linear solve taken at a residual of $group_residual, above its tolerance of $tolerance")
+        end
+        subtotal_guesses[group] = copy(result.solution)
+        return result.solution
+    end
+    # the rates of every added-up quantity for each group, at one stage: what an evaluation works out from the
+    # solution of the stage (the contributions from their own equations, the welfare block, the recipes of the
+    # welfare decomposition), worked out from the solution of the group
+    function subtotal_rates!(rates, data, stage_lambda)
+        fill!(rates, 0.0)
+        provider = native_provider
+        lock(native_provider_locks[provider]) do
+            system = evaluate_native_condensed_system(
+                provider,
+                data;
+                exogenous_names=exogenous_names,
+                closure_swaps=closure_swaps,
+                required_exogenous_shocks=original_shocks,
+                expected_nnz=native_expected_nnz,
+            )
+            tangent = [(
+                variable=shock.variable,
+                labels=shock.labels,
+                value=is_change_variable(shock.variable, native_provider) ? Float64(shock.value) :
+                    shock_path_tangent_percent(
+                        shock.value,
+                        stage_lambda,
+                        shock_path,
+                        shock_path_switch_lambda,
+                        shock_path_transition_lambda,
+                    ),
+            ) for shock in original_shocks]
+            own_rows = own_equation_rows(system)
+            unknowns = size(system.matrix, 2)
+            subtotal_image = Vector{Float64}(undef, size(system.matrix, 1))
+            # (kept directions) the store of the run made ready for the matrix of this stage, once for all
+            # groups: read, not added to, so the solves of the run itself see what they saw without the groups
+            kept = nothing
+            if kept_store !== nothing
+                images = lock(solver_state_lock) do
+                    wanted = GTAPPardisoGMRES.room(kept_store)
+                    key = isempty(kept_images_by_lane) ? abspath(work_dir) : first(keys(kept_images_by_lane))
+                    present = get(kept_images_by_lane, key, nothing)
+                    if present === nothing || size(present, 2) < wanted
+                        present = zeros(Float64, unknowns, wanted)
+                        kept_images_by_lane[key] = present
+                    end
+                    present
+                end
+                kept = kept_space(kept_store, system.matrix, images)
+            end
+            for (group, members) in enumerate(subtotal_members_list)
+                rhs, applied = shock_rhs(system, tangent[members])
+                solution = subtotal_solve(
+                    system.matrix,
+                    rhs,
+                    group,
+                    gmres_tolerance * core_share(own_rows, rhs, equation_scale),
+                    kept,
+                )
+                take_from_own_equations!(solution, own_rows, system.matrix, rhs,
+                    GTAPPardisoGMRES.product!(subtotal_image, system.matrix, solution))
+                evscalfact = has_own_text(provider) ? nothing : correct_auxiliary_welfare_derivative!(
+                    context,
+                    data,
+                    system,
+                    solution,
+                    applied,
+                    Dict{String,Vector{Float64}}(),
+                ).evscalfact
+                copyto!(view(rates, 1:unknowns, group), solution)
+                welfare_pass === nothing || copyto!(
+                    view(rates, (welfare_from + 1):(welfare_from + welfare_pass.count), group),
+                    welfare_rates(welfare_pass, provider, system, solution, applied, evscalfact),
+                )
+            end
+        end
+        return rates
+    end
+    # an accepted interval: for each stage the rates of the groups at the state of its last sweep, weighted as
+    # the interval weighs the rates of the solution; a quantity in per cent by its level along the interval too
+    # (returns for how many of those the weights are not settled)
+    function make_parts!(interval_index, start, interval, dense)
+        unsettled = GTAPSubtotals.path_weights!(
+            subtotal_weights,
+            start.endogenous_log_percent,
+            [derivative.endogenous_rate for derivative in dense.derivatives],
+            interval,
+            gauss_legendre_tableau(collocation_stages).b,
+            GTAPSubtotals.stage_polynomials(dense.nodes),
+            subtotal_percent_rows,
+        )
+        for stage in 1:collocation_stages
+            data, stage_lambda = @lock subtotal_lock pop!(subtotal_inputs, (interval_index, stage))
+            subtotal_rates!(subtotal_buffer, data, stage_lambda)
+            GTAPSubtotals.add_parts!(subtotal_parts, subtotal_weights, stage, subtotal_buffer)
+        end
+        return unsettled
+    end
+    # the same, and what a group that cannot be solved for leads to: the parts are given up, the run goes on
+    function add_subtotals!(interval_index, start, interval, dense)
+        isempty(subtotal_stopped[]) || return nothing
+        started = time()
+        try
+            subtotal_counts[4] += make_parts!(interval_index, start, interval, dense)
+        catch problem
+            problem isa ErrorException || rethrow()
+            subtotal_stopped[] = "in interval $interval_index " * problem.msg
+            # no groups from here on: the evaluations of the run keep nothing more for them
+            empty!(subtotal_members_list)
+            @lock subtotal_lock empty!(subtotal_inputs)
+            println("results by group of shocks given up: ", subtotal_stopped[])
+            flush(stdout)
+            return nothing
+        end
+        subtotal_counts[1] += time() - started
+        println(
+            "subtotals interval=$interval_index groups=$subtotal_groups " *
+            "seconds=$(round(time() - started; digits=3)) linear_solves=$(Int(subtotal_counts[2])) " *
+            "factor_applications=$(Int(subtotal_counts[3]))",
+        )
+        flush(stdout)
+        return nothing
+    end
     lambda = 0.0
     completed_intervals = 0
     next_initial_derivative = nothing
@@ -6047,6 +6598,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
             minimum_vxsb >= -1e-6 || error(
                 "Gauss interval $interval_index failed VXSB range test: $minimum_vxsb",
             )
+            # (results by group of shocks) `current` is still the state the interval started from
+            subtotal_groups == 0 || add_subtotals!(interval_index, current, interval, dense_output_sink[])
             for row in convergence
                 push!(collocation_rows, merge((
                     interval=interval_index,
@@ -6054,10 +6607,13 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     end_fraction=lambda + interval,
                 ), row))
             end
-            CSV.write(
-                joinpath(output_dir, "collocation_convergence.csv"),
-                DataFrame(collocation_rows),
-            )
+            if table_due(joinpath(output_dir, "collocation_convergence.csv"), collocation_rows)
+                CSV.write(
+                    joinpath(output_dir, "collocation_convergence.csv"),
+                    DataFrame(collocation_rows),
+                )
+                table_written(joinpath(output_dir, "collocation_convergence.csv"))
+            end
             if require_collocation_scaled_tolerance && !(max(
                 gap.maximum_scaled,
                 gap.solution_maximum_scaled,
@@ -6099,7 +6655,10 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 minimum_vxsb=minimum_vxsb,
                 elapsed_seconds=time() - wall_start,
             ))
-            CSV.write(joinpath(output_dir, accuracy_filename), DataFrame(interval_rows))
+            if table_due(joinpath(output_dir, accuracy_filename), interval_rows)
+                CSV.write(joinpath(output_dir, accuracy_filename), DataFrame(interval_rows))
+                table_written(joinpath(output_dir, accuracy_filename))
+            end
             if write_interval_checkpoints
                 write_har_state(
                     context.data_template,
@@ -6150,6 +6709,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                     collocation_frozen_secant_correction=collocation_frozen_secant_correction,
                     gauss_dense_history=gauss_dense_history,
                 ))
+                # (tables) a run that is resumed from this checkpoint reads the passes up to it from their file
+                write_waiting_tables()
             end
             println(
                 "accepted gauss interval=$interval_index lambda=$lambda " *
@@ -6157,7 +6718,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 "solution_stage_residual=$(gap.solution_maximum)",
             )
             flush(stdout)
-            GC.gc()
+            collect_between_steps()
             interval_index == stop_after_interval && break
         end
     else
@@ -6244,6 +6805,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
         end
     end
 
+    # (tables) the rows that the files do not hold yet; the path ends here, the results are written below
+    write_waiting_tables()
+    path_seconds = time() - wall_start
     broker_stats = factor_broker === nothing ? (
         batch_counts=Int[],
         pardiso_seconds=0.0,
@@ -6254,8 +6818,180 @@ function main(cli_args=ARGS; resident_cache=nothing)
     write_integrated_solution(
         joinpath(output_dir, "julia_integrated_solution.csv"),
         reference_system[],
-        current.endogenous_log_percent,
+        current.endogenous_log_percent;
+        provider=native_provider,
+        recovered=welfare_pass === nothing ? nothing : io -> write_recovered_rows(
+            io,
+            welfare_pass,
+            native_provider,
+            current.endogenous_log_percent,
+            welfare_from,
+        ),
     )
+    welfare_identity_gap = NaN
+    welfare_identity_relative_gap = NaN
+    if welfare_pass !== nothing
+        welfare_seconds = @elapsed begin
+            results = welfare_results(
+                welfare_pass,
+                native_provider,
+                reference_system[],
+                current.endogenous_log_percent,
+                welfare_from,
+                welfare_shock_by_column,
+            )
+            labels = file_labels(GTAPWelfareDecomposition.Labels(
+                context.regions,
+                context.commodities,
+                context.activities,
+                context.endowments,
+                context.margins,
+            ), native_sets_path)
+            GTAPHarIO.write_har(
+                joinpath(output_dir, "welfare.har"),
+                welfare_tables(results, initial_data, current.data, labels),
+            )
+            GTAPHarIO.write_har(
+                joinpath(output_dir, "volume.har"),
+                volume_tables(results, initial_data, labels),
+            )
+            checks = welfare_checks(results)
+            CSV.write(joinpath(output_dir, "welfare_checks.csv"), DataFrame(checks))
+            write_by_region(joinpath(output_dir, "welfare_by_region.csv"), results, labels)
+            identities = [row for row in checks if row.kind == "identity"]
+            welfare_identity_gap = maximum(row.gap for row in identities)
+            welfare_identity_relative_gap = maximum(row.gap / max(row.size, 1.0) for row in identities)
+        end
+        accuracy = only(row for row in checks if row.kind == "accuracy")
+        together = only(row for row in checks if row.kind == "contributions")
+        by_model = only(row for row in checks if row.kind == "model file")
+        share(row) = row.gap / max(row.size, 1.0)
+        million(gap) = gap >= 100.0 ? string(round(gap; digits=1)) : string(round(gap; sigdigits=3))
+        # arrays that the solution file leaves to the welfare file (write_recovered_rows)
+        welfare_file_only = count(range -> length(range) > 200_000, welfare_pass.ranges)
+        welfare_line = "welfare decomposition: welfare.har and volume.har written, " *
+            "$(length(welfare_pass.names) - welfare_file_only) variables added to the solution file" *
+            (welfare_file_only == 0 ? "" :
+                " ($welfare_file_only larger ones, of more than 200,000 cells, are in welfare.har alone)") *
+            "; added up along the $shock_path path; largest gaps in US\$ million (and as a share): " *
+            "EV and the sum of its seven contributions $(million(together.gap)) " *
+            "($(round(share(together); sigdigits=2))), EV and EV_ALT $(million(accuracy.gap)) " *
+            "($(round(share(accuracy); sigdigits=2))), a total and its parts " *
+            "$(million(welfare_identity_gap)) ($(round(welfare_identity_relative_gap; sigdigits=2)))"
+        println(welfare_line, "; written in $(round(welfare_seconds; digits=2)) s")
+        welfare_note = contributions_note(checks, results, labels)
+        isempty(welfare_note) || println(welfare_note)
+        # for the launcher: the line, then the figures
+        write(joinpath(output_dir, "welfare_summary.txt"), join((
+            welfare_line,
+            welfare_identity_gap,
+            welfare_identity_relative_gap,
+            accuracy.gap,
+            share(accuracy),
+            by_model.gap,
+            shock_path,
+            length(welfare_pass.names),
+            welfare_pass.count,
+            together.gap,
+            share(together),
+            welfare_note,
+        ), '\n'))
+    end
+    # (results by group of shocks) subtotals.csv, the groups, and with the welfare decomposition a welfare file
+    # for each group; for groups that take every shock once, how far their parts are from adding up to the
+    # results (the linear solves: a group's are solved to a tolerance of their own)
+    subtotal_gap = (percent=NaN, percent_row=0, change=NaN, change_row=0)
+    if subtotal_groups > 0 && !isempty(subtotal_stopped[])
+        subtotal_line = "results by group of shocks: not made; " * subtotal_stopped[] *
+            ".  The results of the run are those of a run without groups"
+        println(subtotal_line)
+        write(joinpath(output_dir, "subtotals_summary.txt"), subtotal_line * "\n" * string(subtotal_groups))
+    elseif subtotal_groups > 0
+        subtotal_write_seconds = @elapsed begin
+            GTAPSubtotals.write_groups(
+                joinpath(output_dir, "subtotal_groups.csv"),
+                subtotal_statements,
+                subtotal_members_list,
+                original_shocks,
+            )
+            write_subtotals(
+                joinpath(output_dir, "subtotals.csv"),
+                reference_system[],
+                current.endogenous_log_percent,
+                subtotal_parts,
+                native_provider.changes;
+                recovered=welfare_pass === nothing ? nothing : io -> write_recovered_subtotals(
+                    io,
+                    welfare_pass,
+                    native_provider,
+                    current.endogenous_log_percent,
+                    subtotal_parts,
+                    welfare_from,
+                ),
+            )
+            if welfare_pass !== nothing
+                for (group, members) in enumerate(subtotal_members_list)
+                    _, group_shocks = shock_rhs(base_system, original_shocks[members])
+                    group_results = welfare_results(
+                        welfare_pass,
+                        native_provider,
+                        reference_system[],
+                        view(subtotal_parts, :, group),
+                        welfare_from,
+                        Dict(Int(shock.global_column) => Float64(shock.value) for shock in group_shocks);
+                        reported=true,
+                    )
+                    GTAPHarIO.write_har(
+                        joinpath(output_dir, "welfare_subtotal_$group.har"),
+                        welfare_tables(group_results, initial_data, current.data, labels),
+                    )
+                end
+            end
+        end
+        subtotal_whole = GTAPSubtotals.partition(subtotal_members_list, original_shocks)
+        # the unknowns, and with the welfare decomposition the variables it recovers
+        subtotal_unknowns = size(base_system.matrix, 2)
+        recovered_rows = welfare_pass === nothing ? (1:0) : (welfare_from + 1):(welfare_from + welfare_pass.count)
+        subtotal_gap = GTAPSubtotals.adding_up(
+            (1:subtotal_unknowns, recovered_rows),
+            current.endogenous_log_percent,
+            subtotal_parts,
+            subtotal_percent_rows,
+        )
+        subtotal_labels = map((subtotal_gap.percent_row, subtotal_gap.change_row)) do row
+            row == 0 ? "" : row <= subtotal_unknowns ? endogenous_component_label(base_system, row) :
+                GTAPSubtotals.recovered_label(welfare_pass, native_provider, row - welfare_from)
+        end
+        subtotal_line = "results by group of shocks: $subtotal_groups group" * (subtotal_groups == 1 ? "" : "s") *
+            " (subtotals.csv; subtotal_groups.csv names them" *
+            (welfare_pass === nothing ? "" : "; welfare_subtotal_1.har" *
+                (subtotal_groups == 1 ? "" : " to welfare_subtotal_$subtotal_groups.har")) * "); " *
+            (subtotal_whole ?
+                "the groups take every shock once: their parts add up to the results within " *
+                "$(round(subtotal_gap.percent; sigdigits=2)) of a percentage point " *
+                "($(subtotal_labels[1])) and US\$ $(round(subtotal_gap.change; sigdigits=2)) million " *
+                "($(subtotal_labels[2]))" :
+                "the groups do not take every shock once: their parts do not add up to the results") *
+            (subtotal_counts[4] == 0 ? "" : "; in $(Int(subtotal_counts[4])) cases the level of a quantity moves too " *
+                "fast within an interval for its parts to be settled (confirm them with a finer setting)")
+        println(
+            subtotal_line,
+            "; $(round(subtotal_counts[1]; digits=2)) s of the path for $(Int(subtotal_counts[2])) linear solves, ",
+            "written in $(round(subtotal_write_seconds; digits=2)) s",
+        )
+        # for the launcher: the line, then the figures
+        write(joinpath(output_dir, "subtotals_summary.txt"), join((
+            subtotal_line,
+            subtotal_groups,
+            subtotal_whole,
+            subtotal_gap.percent,
+            subtotal_gap.change,
+            subtotal_counts[1],
+            Int(subtotal_counts[2]),
+            Int(subtotal_counts[3]),
+            Int(subtotal_counts[4]),
+        ), '\n'))
+    end
     if track_cge301_reports
         offset=size(reference_system[].matrix,2)
         raw=current.endogenous_log_percent
@@ -6263,9 +6999,11 @@ function main(cli_args=ARGS; resident_cache=nothing)
         qfe=reshape(@view(raw[offset+1:offset+rf*ra*rr]),rf,ra,rr)
         qxs=reshape(@view(raw[offset+rf*ra*rr+1:offset+rf*ra*rr+rc*rr]),rc,rr)
         if cge301_fiscal
+            # the saving parameter follows the two reports; the rates of a welfare decomposition come after it
+            us_dpsave=raw[offset+rf*ra*rr+rc*rr+1]
             open(joinpath(output_dir,"closure_control.csv"),"w") do f
                 println(f,"closure,us_saving_distribution_change_pct,standard_nominal_saving_change_musd")
-                println(f,join((cge301_closure,100*expm1(raw[end]/100),cge301_saving_change),','))
+                println(f,join((cge301_closure,100*expm1(us_dpsave/100),cge301_saving_change),','))
             end
         end
         open(joinpath(output_dir,"qfe.csv"),"w") do f
@@ -6298,6 +7036,14 @@ function main(cli_args=ARGS; resident_cache=nothing)
         shock_path_switch_lambda=shock_path_switch_lambda,
         shock_path_transition_lambda=shock_path_transition_lambda,
         welfare_change_output_status="path_integrated",
+        welfare_decomposition=welfare_pass !== nothing,
+        standard_welfare_section=welfare_section_is_standard,
+        welfare_identity_gap=welfare_identity_gap,
+        welfare_identity_relative_gap=welfare_identity_relative_gap,
+        subtotal_groups=subtotal_groups,
+        subtotal_seconds=subtotal_counts[1],
+        subtotal_gap_percent=subtotal_gap.percent,
+        subtotal_gap_change=subtotal_gap.change,
         gragg_extrapolation=integrator == "gragg" ? gragg_extrapolation : "",
         gragg_endpoint_evaluations=integrator == "gragg" ? gragg_endpoint_evaluations : "",
         gragg_endpoint_schedules=integrator == "gragg" ?
@@ -6313,6 +7059,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
         gempack_runtime_dependency=coefficient_provider == "gempack",
         eq4_parser=eq4_parser,
         rows=size(reference_system[].matrix,2),
+        # the rows of the solution file, by which compare_runs.jl knows that it is whole
+        solution_rows=countlines(joinpath(output_dir, "julia_integrated_solution.csv")) - 1,
         step_counts=integrator == "gragg" ?
             join((join(schedule, ',') for schedule in step_schedules), ';') : "",
         collocation_stages=integrator == "gauss" ? collocation_stages : 0,
@@ -6424,6 +7172,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
         gmres_tolerance=gmres_tolerance,
         coefficient_prediction_evals=join(sort!(collect(coefficient_prediction_evals)), ','),
         total_wall_seconds=time() - wall_start,
+        # the path alone: from its first pass to the end of its last interval (the results are written after it)
+        path_seconds=path_seconds,
         collector_pauses=Base.gc_num().pause - collector_before.pause,
         collector_seconds=(Base.gc_num().total_time - collector_before.total_time) / 1e9,
         collector_wait_seconds=(Base.gc_num().total_time_to_safepoint -
@@ -6445,5 +7195,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
 end
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
-    main()
+    try
+        main()
+    finally
+        write_waiting_tables()
+    end
 end

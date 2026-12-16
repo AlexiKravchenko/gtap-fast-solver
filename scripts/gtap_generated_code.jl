@@ -22,6 +22,13 @@
 # names.  A name that could not be found would stop the run with an UndefVarError at the first call.
 #
 # GTAP_GENERATED_CODE=plain in the environment switches all of this off: Core.eval as before.
+#
+# One function for every database of a model (the generic form, further down): with
+# GTAP_GENERATED_CODE_GENERIC=1 in the environment, which the launchers set for a small database, the whole
+# numbers that the generators write into the code (sizes of sets, strides, offsets, places of elements) are taken
+# out of it and handed to the function when it is called.  What is left is the same for every database of the
+# model, so it is compiled once: with the solver itself for the standard model (BUILT_IN), in a kept package for
+# any other.
 module GTAPGeneratedCode
 
 using SHA
@@ -34,7 +41,11 @@ const FUNCTIONS = Dict{String,Any}()                    # hash => function, in t
 const KEPT = Dict{String,String}()                      # hash => kept package that holds it (index of the store)
 const LOADED = Set{String}()                            # hashes of loaded kept packages not asked for yet
 const INDEX_OF = Ref("")                                # the store whose index is in KEPT
-const COUNTS = Dict(:compiled => 0, :again => 0, :kept => 0, :plain => 0)
+const COUNTS = Dict(:compiled => 0, :again => 0, :kept => 0, :plain => 0, :built_in => 0)
+# hash => function of a piece of generic code that was compiled with the solver package (build_in, below)
+const BUILT_IN = Dict{String,Any}()
+# the module that functions are made in while the solver package is built; nothing in a run (they go to Main)
+const BUILDING_INTO = Ref{Union{Nothing,Module}}(nothing)
 const NOTED = Set{String}()
 const REPORT_AT_EXIT = Ref(false)
 
@@ -74,8 +85,32 @@ end
 plain_array(code) = code isa Array && isconcretetype(eltype(code)) && eltype(code) <: PlainNumber
 plain_tuple(code) = code isa Tuple && all(item -> item isa Literal, code)
 
+# Julia's own expansion of the macros of a long piece of code (macroexpand) took half the time a process needs to
+# get the code of a small model ready, and the generators use two macros only: @inbounds everywhere, and @threads
+# for loops that are given to the threads.  Code whose only macro is @inbounds is therefore not expanded by Julia
+# when it is asked for in the generic form: plain_form writes out what Base.@inbounds writes.  (Code as written
+# keeps Julia's expansion, so that its hashes, and the packages kept under them, stay what they are.)
+inbounds_macro(name) = name === Symbol("@inbounds") ||
+    (name isa GlobalRef && name.name === Symbol("@inbounds")) ||
+    (name isa Expr && name.head === :. && last(name.args) == QuoteNode(Symbol("@inbounds")))
+
+function inbounds_only(code)
+    code isa Expr || return true
+    code.head === :macrocall && !(inbounds_macro(code.args[1]) && length(code.args) == 3) && return false
+    return all(inbounds_only, code.args)
+end
+
 function plain_form(code, names::Dict{Symbol,Symbol})
     if code isa Expr
+        if code.head === :macrocall
+            # (reached for code that inbounds_only passed) Base.@inbounds: the value of the block, with the
+            # checks of positions switched off around it
+            (inbounds_macro(code.args[1]) && length(code.args) == 3) || error("a macro call in the code")
+            value = Symbol("#g", length(names) + 1, "#val")
+            names[value] = value
+            return Expr(:block, Expr(:inbounds, true),
+                Expr(:local, Expr(:(=), value, plain_form(code.args[3], names))), Expr(:inbounds, :pop), value)
+        end
         plain = Expr(code.head)
         for argument in code.args
             push!(plain.args, plain_form(argument, names))
@@ -98,6 +133,13 @@ function plain_form(code, names::Dict{Symbol,Symbol})
     end
     error(typeof(code), " in the code")
 end
+
+# what the last branch of write_form writes before the value of a number of the three commonest types (the name
+# of the type, made into a Symbol each time, was a tenth of the time of a hash)
+type_form(name) = vcat(0x08, 0x02, collect(reinterpret(UInt8, [Int32(sizeof(name))])), collect(codeunits(name)))
+const INT64_FORM = type_form("Int64")
+const FLOAT64_FORM = type_form("Float64")
+const BOOL_FORM = type_form("Bool")
 
 function write_form(io, code)
     if code isa Expr
@@ -128,6 +170,12 @@ function write_form(io, code)
     elseif code isa Tuple
         write(io, 0x0a, Int32(length(code)))
         foreach(item -> write_form(io, item), code)
+    elseif code isa Int64
+        write(io, INT64_FORM, code)
+    elseif code isa Float64
+        write(io, FLOAT64_FORM, code)
+    elseif code isa Bool
+        write(io, BOOL_FORM, code)
     else
         write(io, 0x08)
         write_form(io, Symbol(typeof(code)))
@@ -140,12 +188,163 @@ end
 # the packages kept before change 11 hold the static matrix blocks as one function, which Julia 1.13 takes a
 # quarter of an hour to compile.  The new form number gives every piece of code a new hash, so those packages are
 # never asked for again (they can be deleted) and the code is kept afresh, in the first run, in about a minute.
-function hash_of(origin::Module, plain)
+function hash_of(origin::Module, plain, form::AbstractString="")
     io = IOBuffer()
-    write(io, "GTAP generated code, form 3\n", string(VERSION), "\n", join(fullname(origin), '.'), "\n")
+    # (the generic form of a piece of code names itself, so that it never shares a hash with code as written)
+    write(io, "GTAP generated code, form 3\n", form, string(VERSION), "\n", join(fullname(origin), '.'), "\n")
     write_form(io, plain)
     return bytes2hex(sha256(take!(io)))[1:32]
 end
+
+# --- the generic form: one function for every database of a model -----------------------------------------------
+
+# The generators write the numbers of a database into the code: `for i in 1:7`, `c12[1 + (i - 1) * 1 + (j - 1) * 7]`,
+# the place of a named element, the places of a subset in its set as a tuple or an array.  Two databases with
+# different sets therefore have different code, although every statement is the same.  Here every whole number
+# of the code is read from a vector the function is handed (`#numbers[k]` where the number stood), and every
+# array of numbers, and every tuple of whole numbers or of true and false that is read by position, is taken
+# from a second vector (`#arrays`) at the head of the function.  The code that is left, the shape, is the same
+# for all databases whose sets relate in the same way, and the function made of it is called with the numbers of
+# the database at hand: it computes what the code as written computes, in the same order.
+#
+# Left as written: numbers that are not of type Int (0.0, 1.0, 0.01: they are the model's, not the database's),
+# true and false, the exponent of a power (x^2 is not the same operation as x^n), the 1 of the generators' own
+# index arithmetic (`x - 1`, `1 + x`, `1:n`: half of all the numbers, and the same in every database), and
+# everything in a part of the code that is not a value: the names of a function's arguments, types, and what
+# the compiler is told (inbounds).  Code that holds a form not listed below is not made generic: it is compiled
+# as written.
+#
+# (The numbers are read where they stood and not given names at the head of the function: with thousands of
+# values that live from the first statement to the last, Julia 1.13 had not compiled the code of the standard
+# model after ten minutes and seven gigabytes.)
+const NUMBERS = Symbol("#numbers")
+const ARRAYS = Symbol("#arrays")
+const GENERIC_FORM = "generic 1\n"
+# expressions whose parts are values (or hold values further in)
+const WALKED = Set([:call, :(=), :ref, :local, :block, :for, :while, :if, :elseif, :., :+=, :-=, :*=, :/=, :||,
+    :&&, :string, :let, :tuple, :vect, :kw, :parameters, :return, :comparison, :break, :continue])
+# expressions that are left as they are
+const LEFT = Set([:inbounds, :meta, :boundscheck, :loopinfo, :line, :quote, :inert, :curly, :global, :const])
+
+generic() = get(ENV, "GTAP_GENERATED_CODE_GENERIC", "") == "1"
+
+struct TakenOut
+    numbers::Vector{Int64}
+    arrays::Vector{Any}
+    head::Vector{Expr}                  # the statements that give the names their values
+end
+
+struct NotGeneric <: Exception
+    what::String
+end
+
+function number_read!(taken::TakenOut, value::Int64)
+    push!(taken.numbers, value)
+    return Expr(:ref, NUMBERS, length(taken.numbers))
+end
+
+array_type(array::Array) = Expr(:curly, GlobalRef(Core, :Array), GlobalRef(Core, nameof(eltype(array))), ndims(array))
+
+function array_name!(taken::TakenOut, array::Array)
+    push!(taken.arrays, array)
+    name = Symbol("#a", length(taken.arrays))
+    push!(taken.head, Expr(:local, Expr(:(=), name,
+        Expr(:(::), Expr(:ref, ARRAYS, length(taken.arrays)), array_type(array)))))
+    return name
+end
+
+"A tuple of whole numbers, or of true and false, written out in the code."
+listed(code) = code isa Expr && code.head === :tuple && !isempty(code.args) &&
+    (all(item -> item isa Int64, code.args) || all(item -> item isa Bool, code.args))
+
+called_as(called, name::Symbol) = called === name || (called isa GlobalRef && called.name === name)
+# the 1 of `x - 1`, `1 + x` and `1:n`: written by the generators for the place of an element in an array
+own_one(code::Expr, place::Int) = code.args[place] === 1 && length(code.args) == 3 &&
+    ((place == 3 && called_as(code.args[1], :-)) || (place == 2 && called_as(code.args[1], :+)) ||
+     (place == 2 && called_as(code.args[1], :(:))))
+
+function take_out(code, taken::TakenOut)
+    code isa Int64 && return number_read!(taken, code)
+    plain_array(code) && return array_name!(taken, code)
+    code isa Expr || return code
+    head = code.head
+    head in LEFT && return code
+    result = Expr(head)
+    if head === :ref && listed(code.args[1])
+        # a tuple read by position: its length is that of a set
+        items = code.args[1].args
+        push!(result.args, array_name!(taken, items[1] isa Bool ? Bool[items...] : Int64[items...]))
+        foreach(part -> push!(result.args, take_out(part, taken)), code.args[2:end])
+    elseif head === :call && called_as(code.args[1], :^) && length(code.args) == 3 && code.args[3] isa Int64
+        push!(result.args, code.args[1], take_out(code.args[2], taken), code.args[3])
+    elseif head === :call
+        # the function called is not a value of the database
+        push!(result.args, code.args[1])
+        for place in 2:length(code.args)
+            push!(result.args, own_one(code, place) ? 1 : take_out(code.args[place], taken))
+        end
+    elseif head === :(::)
+        push!(result.args, take_out(code.args[1], taken))
+        append!(result.args, code.args[2:end])
+    elseif head === :-> || head === :function
+        # the arguments of a function inside the code stay as written; its body is taken through
+        push!(result.args, code.args[1])
+        foreach(part -> push!(result.args, take_out(part, taken)), code.args[2:end])
+    elseif head in WALKED
+        foreach(part -> push!(result.args, take_out(part, taken)), code.args)
+    else
+        throw(NotGeneric("an expression :$head"))
+    end
+    return result
+end
+
+"""
+    generic_form(plain)
+
+The shape of a piece of code (an anonymous function in plain form) and the numbers taken out of it:
+`(shape, numbers, arrays)`, or nothing when the code holds a form that is not taken through.  The shape is a
+function of `#numbers`, `#arrays` and the arguments of the code.
+"""
+function generic_form(plain)
+    (plain isa Expr && plain.head === :-> && length(plain.args) == 2) || return nothing
+    taken = TakenOut(Int64[], Any[], Expr[])
+    body = try
+        take_out(plain.args[2], taken)
+    catch err
+        err isa NotGeneric || rethrow()
+        note("a piece of code is not made generic (" * err.what * "): it is compiled as written")
+        return nothing
+    end
+    arguments = plain.args[1]
+    own = arguments isa Expr && arguments.head === :tuple ? arguments.args : Any[arguments]
+    # the numbers are read without a check of the position inside the code's own @inbounds: one check here
+    count = length(taken.numbers)
+    fits = Expr(:||, Expr(:call, GlobalRef(Base, :(==)), Expr(:call, GlobalRef(Base, :length), NUMBERS), count),
+        Expr(:call, GlobalRef(Base, :error), "generic code was handed the numbers of another piece of code"))
+    shape = Expr(:->, Expr(:tuple, NUMBERS, ARRAYS, own...), Expr(:block, fits, taken.head..., body))
+    return (shape=shape, numbers=taken.numbers, arrays=taken.arrays)
+end
+
+# GTAP_GENERATED_CODE_LIST=<file> in the environment: every piece of code asked for adds a line to the file, its
+# hash, its module, and for generic code how many numbers and arrays were taken out.  Two databases whose lists
+# show the same hashes share their compiled code.
+function listed_in(hash, origin, taken)
+    file = get(ENV, "GTAP_GENERATED_CODE_LIST", "")
+    isempty(file) && return nothing
+    open(file, "a") do io
+        println(io, hash, '\t', join(fullname(origin), '.'), '\t',
+            taken === nothing ? "as written" : "generic\t$(length(taken.numbers))\t$(length(taken.arrays))")
+    end
+    return nothing
+end
+
+"A function made of a shape, with the numbers of one database: called like the function of the code as written."
+struct Generic <: Function
+    made::Any
+    numbers::Vector{Int64}
+    arrays::Vector{Any}
+end
+(call::Generic)(arguments...) = Base.invokelatest(call.made, call.numbers, call.arrays, arguments...)
 
 # --- a module that sees what the origin sees, and the function in it ----------------------------------------------
 
@@ -163,8 +362,14 @@ function adopt_names!(home::Module, origin::Module)
     return home
 end
 
-function build(parent::Module, hash::AbstractString, origin::Module, plain)
+# `light`: the function is compiled without optimisation (a setting of its module).  For generic code that a
+# process meets for the first time and needs at once: the preparation of a small database with a model that is
+# not compiled with the solver.  The kept package that later processes load is compiled in full (rebuild).  A
+# setting of the module and not the -O0 of a process: with that flag Julia 1.11 builds, and then runs, an
+# unoptimised copy of the whole solver.
+function build(parent::Module, hash::AbstractString, origin::Module, plain; light::Bool=false)
     home = Core.eval(parent, Expr(:module, false, Symbol("G_", hash), Expr(:block)))
+    light && Core.eval(home, macroexpand(Base, :(Base.Experimental.@compiler_options optimize=0)))
     adopt_names!(home, origin)
     return Core.eval(home, plain)
 end
@@ -212,13 +417,13 @@ function kept_function(hash)
     end
 end
 
-function set_pending(hash, origin, plain)
+function set_pending(hash, origin, plain, form="")
     folder = store()
     (isempty(folder) || haskey(read_index!(folder), hash)) && return nothing
     try
         path = joinpath(mkpath(joinpath(folder, "pending")), hash * ".jls")
         isfile(path) && return nothing
-        serialize(path * ".part", (origin=origin, code=plain))
+        serialize(path * ".part", (origin=origin, code=plain, form=form))
         mv(path * ".part", path; force=true)
     catch err
         note("code could not be written to the store: " * brief(err))
@@ -228,8 +433,11 @@ end
 
 function report()
     counts = COUNTS
-    total = counts[:compiled] + counts[:kept] + counts[:plain]
-    println("generated code: ", total, " functions; ", counts[:kept], " from kept packages, ", counts[:compiled],
+    total = counts[:compiled] + counts[:kept] + counts[:plain] + counts[:built_in]
+    total == 0 && return nothing
+    println("generated code: ", total, " functions; ",
+        counts[:built_in] > 0 ? "$(counts[:built_in]) compiled with the solver, " : "",
+        counts[:kept], " from kept packages, ", counts[:compiled],
         " compiled in this process", counts[:plain] > 0 ? " and $(counts[:plain]) evaluated as before" : "",
         "; asked for again ", counts[:again], " times",
         isempty(store()) ? "" : "; store " * store())
@@ -245,8 +453,11 @@ The function that `Core.eval(origin, code)` would give, made once per distinct c
 function generated_function(origin::Module, code)
     get(ENV, "GTAP_GENERATED_CODE", "") == "plain" && return Core.eval(origin, code)
     prepared = try
-        plain = plain_form(macroexpand(origin, code), Dict{Symbol,Symbol}())
-        (hash_of(origin, plain), plain)
+        plain = plain_form(generic() && inbounds_only(code) ? code : macroexpand(origin, code),
+            Dict{Symbol,Symbol}())
+        taken = generic() ? generic_form(plain) : nothing
+        taken === nothing ? (hash_of(origin, plain), plain, nothing) :
+            (hash_of(origin, taken.shape, GENERIC_FORM), taken.shape, taken)
     catch err
         note("a piece of code is evaluated as before: " * brief(err))
         nothing
@@ -260,31 +471,64 @@ function generated_function(origin::Module, code)
             COUNTS[:plain] += 1
             return Core.eval(origin, code)
         end
-        hash, plain = prepared
+        hash, plain, taken = prepared
+        listed_in(hash, origin, taken)
+        # (generic form) the function of the shape, called with the numbers of this database
+        with_numbers = made -> taken === nothing ? made : Generic(made, taken.numbers, taken.arrays)
         found = get(FUNCTIONS, hash, nothing)
         if found !== nothing
             # a function that came with a kept package loaded for another one is counted as kept, once
             COUNTS[hash in LOADED ? :kept : :again] += 1
             delete!(LOADED, hash)
-            return found
+            return with_numbers(found)
         end
-        made = kept_function(hash)
+        made = get(BUILT_IN, hash, nothing)
+        if made !== nothing
+            COUNTS[:built_in] += 1
+            FUNCTIONS[hash] = made
+            return with_numbers(made)
+        end
+        made = BUILDING_INTO[] === nothing ? kept_function(hash) : nothing
         if made === nothing
             made = try
-                build(Main, hash, origin, plain)
+                build(something(BUILDING_INTO[], Main), hash, origin, plain;
+                    light=taken !== nothing && BUILDING_INTO[] === nothing)
             catch err
                 note("a piece of code is evaluated as before: " * brief(err))
                 COUNTS[:plain] += 1
                 return Core.eval(origin, code)
             end
             COUNTS[:compiled] += 1
-            set_pending(hash, origin, plain)
+            if BUILDING_INTO[] === nothing
+                set_pending(hash, origin, plain, taken === nothing ? "" : GENERIC_FORM)
+            else
+                BUILT_IN[hash] = made
+            end
         else
             COUNTS[:kept] += 1
         end
         FUNCTIONS[hash] = made
-        return made
+        return with_numbers(made)
     end
+end
+
+"""
+    forget_asked!()
+
+Empties the record of what this process asked for and reported.  Called when the code of the standard model has
+been compiled into the solver package (package\\src\\built_in.jl): what stays is BUILT_IN.
+"""
+function forget_asked!()
+    lock(LOCK) do
+        empty!(FUNCTIONS)
+        empty!(KEPT)
+        empty!(LOADED)
+        empty!(NOTED)
+        INDEX_OF[] = ""
+        foreach(key -> COUNTS[key] = 0, collect(keys(COUNTS)))
+        REPORT_AT_EXIT[] = false
+    end
+    return nothing
 end
 
 # --- one long piece of code as several functions (change 11, 10 December 2026) ----------------------------------
@@ -384,7 +628,8 @@ trace_lines(path) = [String(line) for line in eachline(path)
 # Called by a kept package while Julia builds it: the function of one stored piece of code.
 function rebuild(parent::Module, hash::AbstractString, path::AbstractString)
     stored = deserialize(path)
-    hash_of(stored.origin, stored.code) == hash || error("the code in $path does not have the hash $hash")
+    form = hasproperty(stored, :form) ? stored.form : ""
+    hash_of(stored.origin, stored.code, form) == hash || error("the code in $path does not have the hash $hash")
     return build(parent, hash, stored.origin, stored.code)
 end
 

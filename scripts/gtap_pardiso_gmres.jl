@@ -1149,23 +1149,26 @@ function gmres_right_pardiso(
     recycle_coefficient_limit > 0.0 || error(
         "GMRES recycle coefficient limit must be positive",
     )
-    workspace === nothing && (workspace = GMRESWorkspace(n, restart))
-    workspace.rows == n || error("GMRES workspace row mismatch")
-    workspace.restart >= restart || error("GMRES workspace restart is too small")
+    # The workspace in use has a name of its own.  Were the argument assigned again here, Julia would keep it in a
+    # box, because the function further down reads it: every array taken from it would lose its type, and the
+    # loops below that go through such an array element by element would run some hundred times slower.
+    held = workspace === nothing ? GMRESWorkspace(n, restart) : workspace
+    held.rows == n || error("GMRES workspace row mismatch")
+    held.restart >= restart || error("GMRES workspace restart is too small")
 
-    y_accum = workspace.y_accum
+    y_accum = held.y_accum
     solution = zeros(Float64, n)
-    preconditioned = workspace.preconditioned
-    correction = workspace.correction
-    work = workspace.work
-    residual = workspace.residual
-    base_solution = workspace.base_solution
-    basis = workspace.basis
-    preconditioned_basis = workspace.preconditioned_basis
-    hessenberg = workspace.hessenberg
-    cosine = workspace.cosine
-    sine = workspace.sine
-    transformed_rhs = workspace.transformed_rhs
+    preconditioned = held.preconditioned
+    correction = held.correction
+    work = held.work
+    residual = held.residual
+    base_solution = held.base_solution
+    basis = held.basis
+    preconditioned_basis = held.preconditioned_basis
+    hessenberg = held.hessenberg
+    cosine = held.cosine
+    sine = held.sine
+    transformed_rhs = held.transformed_rhs
     fill!(y_accum, 0.0)
     fill!(base_solution, 0.0)
     requested_initial_relative_residual = 1.0
@@ -1316,7 +1319,7 @@ function gmres_right_pardiso(
         (deflation_extract_count > 0 && inner_used >= 2) || return nothing
         inner_used >= extraction_best_inner || return nothing
         candidates = harmonic_ritz_vectors(
-            workspace.hessenberg_raw,
+            held.hessenberg_raw,
             preconditioned_basis,
             inner_used,
             deflation_extract_count,
@@ -1332,7 +1335,7 @@ function gmres_right_pardiso(
         beta = residual_norm
         @views basis[:, 1] .= residual ./ beta
         fill!(hessenberg, 0.0)
-        deflation_extract_count > 0 && fill!(workspace.hessenberg_raw, 0.0)
+        deflation_extract_count > 0 && fill!(held.hessenberg_raw, 0.0)
         fill!(cosine, 0.0)
         fill!(sine, 0.0)
         fill!(transformed_rhs, 0.0)
@@ -1376,7 +1379,7 @@ function gmres_right_pardiso(
                 @views basis[:, inner + 1] .= work ./ hessenberg[inner + 1, inner]
             end
             if deflation_extract_count > 0
-                @views workspace.hessenberg_raw[1:(inner + 1), inner] .=
+                @views held.hessenberg_raw[1:(inner + 1), inner] .=
                     hessenberg[1:(inner + 1), inner]
             end
 

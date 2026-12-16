@@ -6,12 +6,13 @@ x methods {gragg246, gragg81624, bosha_e10, bosha_e01, dopri_e10, dopri_e01, ref
 
 LU options pinned to the same configuration as the full-database benchmark
 (LU decompose transpose = yes; Markowitz pivots in MA48 = no; MA48 compress = no).
-Writes CMFs into C:/temp/gtap10x10/gempack/runs/.
+Writes CMFs into the folder named by GTAP10X10_GEMPACK_RUNS in the environment
+(default C:/temp/gtap10x10/gempack/runs).
 """
 
 import os
 
-RUNS_DIR = r"C:\temp\gtap10x10\gempack\runs"
+RUNS_DIR = os.environ.get("GTAP10X10_GEMPACK_RUNS", r"C:\temp\gtap10x10\gempack\runs")
 
 CLOSURE = """! Standard fixed-endowment closure for gtapv7
 Exogenous

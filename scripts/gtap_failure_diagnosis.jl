@@ -24,6 +24,9 @@ words:
     what to try                 the swap that takes the region out of that mechanism, as it has to be written
                                 in the scenario file and the scope file, and the two commands that follow
 
+Several scenarios can run in one process and write one log.  Each is looked at by itself, in the part of the log that
+is its own (parts_of_log): what one run did says nothing of another, and the order in which they ran must not matter.
+
 It suggests; it changes no file and starts no run.  A swap fixes the region's real investment or real saving:
 the results of that region then rest on that assumption, which is for the user to accept.  A cell that fits
 neither pattern is reported with its figures and without a swap.  Other regions of the database that show the
@@ -48,6 +51,9 @@ const HS = GTAPHARState
 const SWEEP = r"gauss interval=(\d+) iteration=(\d+) max_scaled_stage_residual=(\S+) max_scaled_stage_residual_header=(\S+) max_scaled_stage_residual_component_index=(\d+)"
 const NON_FINITE = r"Non-finite (?:extrapolated data|state value|auxiliary welfare state|auxiliary EV saving)(?: in (\w+))?"
 const FAILED = r"(GMRES failed at nonlinear pass \d+|Non-finite [^\r\n]*|stopped by the memory guard)"
+"The lines of the log between which a scenario ran (run_gtap_gragg_condensed_batch.jl)."
+const STARTED = r"^batch scenario=(\d+) label=.* started\r?$"m
+const COMPLETED = r"^batch scenario=(\d+) label=.* completed "m
 const SWAP = r"^\s*Swap\s+(\w+)\s*\(\s*\"?(\w+)\"?\s*\)\s*=\s*(\w+)\s*\("i
 
 "Headers of the base data that hold investment: the largest residual there points to the investment pattern."
@@ -59,6 +65,26 @@ const SWAP_LINE = r"^\s*Swap\s+(.+?)\s*=\s*(.+?)\s*;"i
 const SHOCK_LINE = r"^\s*Shock\s+\w+"i
 "On the full database a shocked cell carries a dense column of about this many MB in the solve."
 const MB_PER_SHOCK = 2.2
+
+"""
+    parts_of_log(text, runs) -> [(text, started, completed)]
+
+The log of a process by scenario, in their order: for each of the `runs` what the log has of it, with what came before
+the first scenario (the start of the process) in front, whether it was started and whether it came to its end.
+"""
+function parts_of_log(text, runs)
+    starts = Dict(parse(Int, found[1]) => found.offset for found in eachmatch(STARTED, text))
+    completed = Set(parse(Int, found[1]) for found in eachmatch(COMPLETED, text))
+    offsets = sort!(collect(values(starts)))
+    isempty(offsets) && return [(text=String(text), started=number == 1, completed=false) for number in 1:runs]
+    before = SubString(text, 1, prevind(text, offsets[1]))
+    return map(1:runs) do number
+        haskey(starts, number) || return (text="", started=false, completed=false)
+        after = findfirst(>(starts[number]), offsets)
+        own = SubString(text, starts[number], after === nothing ? lastindex(text) : prevind(text, offsets[after]))
+        (text=before * own, started=true, completed=number in completed)
+    end
+end
 
 "Swap statements of a command file, written one way (lower case, no blanks, no quotes)."
 function swap_lines(path)
@@ -94,6 +120,39 @@ function known_errors(text; scenarios=String[], scope=nothing, closure=nothing, 
             "           julia prepare.jl closure --scope SCOPE_FILE_WITH_SWAPS --out NEW_CLOSURE_FOLDER",
             "       then run with --standard NEW_FOLDER (and --closure NEW_CLOSURE_FOLDER).")
     end
+    hit = match(r"The prepared folder (.+?) was made from another database: (?:(?:.+?) is not the (\S+) it was|(its matrix [^\r\n]*?|\d+ entries [^\r\n]*?)(?:\.|\r?\n|$))", text)
+    if hit !== nothing
+        push!(out, "The prepared folder belongs to another database (" * (hit[2] === nothing ? "known by its matrix: $(hit[3])" :
+            "$(hit[2]) differs") * ").",
+            "  Why: a prepared folder holds the matrix at the initial data, its factor and, for a database in " *
+            "which a region does not export a commodity, the equations the solver holds back.  All three follow " *
+            "the values of the database: with other values a run would start from the wrong matrix.",
+            "  Do:  prepare this database into a new folder, the standard closure and every closure with swaps:",
+            "           julia prepare.jl standard --scope SCOPE_FILE --out NEW_FOLDER",
+            "       and run with --standard NEW_FOLDER; or point `database` (--db) at the database the folder " *
+            "was prepared from.")
+    end
+    hit = match(r"(?:ERROR: )?(?:LoadError: )?([^\r\n]*?) is complete, but it could not be renamed to ([^\r\n]*?): another program", text)
+    if hit !== nothing
+        push!(out, "The factor is made and has passed its check, but its folder could not be given its name.",
+            "  Why: another program (a virus scanner, a backup) has kept a file in it open.",
+            "  Do:  close that program and rename the folder; the factor need not be made again:",
+            "           Rename-Item \"$(hit[1])\" $(basename(hit[2]))")
+    end
+    if occursin("A percentage shock reaches or crosses zero", text)
+        push!(out, "A percentage shock of -100 or below leaves nothing of a variable, and the model has no solution there.",
+            "  Why: tms, txs, to and the other taxes of the model are powers, one plus the rate, and a shock is the change of " *
+            "the power in per cent: -100 would not remove a tariff, it would leave nothing of the price.",
+            "  Do:  to bring a rate t (in per cent) to a new rate n, shock the power by 100 x ((100 + n) / (100 + t) - 1): a " *
+            "tariff of 13 per cent is removed by a shock of -11.5.")
+    end
+    # what the solver refuses in words that say why and what to do
+    hit = match(r"ERROR: (?:LoadError: )?((?:The tables of the welfare file add up|The variable \w+ is exogenous in this closure|line \d+ of |The prepared folder .+? has files of another preparation|in .+? the array \w+ (?:does not have|gives) )[^\r\n]*)", text)
+    hit === nothing || push!(out, "The solver refused this and says why:", "  " * hit[1])
+    if occursin("the integrated reports hold the imports of the region usa", text)
+        push!(out, "The run was asked for the integrated reports, and the database has no region named usa.",
+            "  Do:  run without --integrated-reports on: no other result depends on it.")
+    end
     if occursin("Native baseline endogenous closure differs from the prepared artifact", text)
         push!(out, "The swaps of the scenario are not those the closure was prepared with " *
             "(\"Native baseline endogenous closure differs from the prepared artifact\").")
@@ -123,7 +182,17 @@ function known_errors(text; scenarios=String[], scope=nothing, closure=nothing, 
                 "and run with --closure NEW_FOLDER.")
         end
     end
-    hit = match(r"Variable (\w+) has no endogenous or exogenous mapping", text)
+    hit = match(r"Cannot shock endogenous (?:or unavailable )?(?:component of|variable) (\w+) under this closure", text)
+    if hit !== nothing
+        push!(out, "The variable $(hit[1]) is shocked, and this closure leaves it to the model.",
+            "  Why: only an exogenous variable can be shocked: one of the Exogenous statement of the base command file, or " *
+            "one that a Swap line makes exogenous.  A new exogenous variable of your own model has to stand in the " *
+            "Exogenous statement of a file standard.cmf in the model folder.",
+            "  Do:  shock an exogenous variable that moves it; or swap it: put the Swap line into the scope file, prepare " *
+            "that closure (julia prepare.jl closure --scope SCOPE_FILE --out CLOSURE_FOLDER), repeat the line in the " *
+            "scenario and run with --closure CLOSURE_FOLDER.")
+    end
+    hit = match(r"Variable (\w+) (?:has no endogenous or exogenous mapping|is not present in the condensed EQ4 system)", text)
     if hit !== nothing
         push!(out, "The variable $(hit[1]) of a Swap or Shock line is not one the solver's model keeps.",
             "  Why: the condensation of the model (gtapv7.sti) substitutes it out or works it out afterwards, " *
@@ -141,18 +210,32 @@ function known_errors(text; scenarios=String[], scope=nothing, closure=nothing, 
             "  Do:  check each Swap line pairs an exogenous variable with an endogenous one over the same " *
             "elements; add the swaps one at a time (prepare the closure for each) to find the one that breaks it.")
     end
-    if occursin("the check solve with the new factor did not converge", text)
+    if occursin(r"the check solve (with the new factor did not converge|leaves a relative residual)", text)
         push!(out, "The factor of the matrix failed its check solve.",
             "  Why: the matrix of this closure is singular or close to it (a closure that leaves something " *
             "undetermined, most often in a changed model), or, rarely, the factor in single precision is too weak.",
-            "  Do:  check the closure of the base command file against the model; if the model is the standard " *
-            "one, make the factor in double precision: julia prepare.jl factor --scope SCOPE_FILE --factor-precision double.")
+            "  Do:  check the closure of the base command file against the model; for a large database also try the " *
+            "factor in double precision, which a small one gets by itself: julia prepare.jl factor --scope SCOPE_FILE " *
+            "--factor-precision double.")
     end
-    hit = match(r"(Unresolved AXT layout \S+|Unknown compiled TAB array \S+|the condensation went wrong[^\r\n]*)", text)
+    hit = match(r"the coefficients of the model are not all finite for this database[^\r\n]*\r?\n((?:  [^\r\n]+\r?\n?)+)", text)
+    if hit !== nothing
+        cells = [String(strip(line)) for line in split(hit[1], '\n') if !isempty(strip(line))]
+        push!(out, "The model's coefficients are not all finite for this database (a division by zero in a formula " *
+            "of the model file):")
+        append!(out, "  " .* cells)
+        push!(out, "  Why: the model file divides by a value of the database that is zero here, in a formula with no " *
+            "Zerodivide default; GEMPACK stops on the same data.  (A commodity that a region does not export, the " *
+            "one such case of the standard model, the solver guards itself; this is another.)",
+            "  Do:  aggregate so that the value named is not zero, or run a copy of the model in which that " *
+            "formula has a Zerodivide default (model\\README.md, \"A changed model\"), then prepare again.")
+    end
+    hit = match(r"(Unresolved AXT layout \S+|Unknown compiled TAB (?:array|identifier|set) \w+|the condensation went wrong[^\r\n]*)", text)
     if hit !== nothing
         push!(out, "The changed model cannot be compiled as it stands ($(hit[1])).",
             "  Why: a new statement stands where the solver does not read it (after the comment that ends the " *
-            "model's equations), or uses a form the solver's compiler does not know.",
+            "model's equations), uses a name that is not declared, or a form the solver's compiler does not know (of " *
+            "functions it has LOGE alone).",
             "  Do:  put new sets, coefficients, formulas and equations before the last equation of the model; " *
             "model\\README.md lists the rules and the checks of a model folder.")
     end
@@ -201,8 +284,8 @@ investment_pattern(r::Region) = r.investment < r.depreciation
 saving_pattern(r::Region) = r.saving < 0.0 && -r.saving > SAVING_SHARE * r.consumption
 
 """
-Cells of the log that carried the largest residual in the intervals that did not settle: an interval counts when
-its residual after the last sweep the log records is above `limit` (the first sweeps of every interval are
+Cells of the log of one scenario that carried the largest residual in the intervals that did not settle: an interval
+counts when its residual after the last sweep the log records is above `limit` (the first sweeps of every interval are
 large; that is the method, not a problem).  All sweeps of such an interval are kept, the largest residual of each
 cell.
 """
@@ -303,14 +386,14 @@ function suggestion_for(region::Region, pattern)
 end
 
 """
-    diagnose(log_path, db, scenarios; limit, tab=nothing, scope=nothing, closure=nothing)
+    diagnose(text, db, scenario; limit, tab=nothing, scope=nothing, closure=nothing)
 
-Reads the log of a run and the database; returns `(text, suggestions, cells)`.  `text` is the report in words;
-`suggestions` the swaps it proposes (empty when no known pattern fits).
+Reads the log of one scenario (`text`, parts_of_log) and the database; returns `(report, suggestions, cells)`: the
+report in words and the swaps it proposes (empty when no known pattern fits).
 """
-function diagnose(log_path, db, scenarios; limit=0.005, tab=nothing, scope=nothing, closure=nothing,
+function diagnose(text, db, scenario; limit=0.005, tab=nothing, scope=nothing, closure=nothing,
         guard_stopped=false)
-    text = isfile(log_path) ? read(log_path, String) : ""
+    scenarios = [scenario]
     regions, _ = regions_of(db)
     names = [region.name for region in regions]
     region_of = Dict(region.name => region for region in regions)
@@ -375,12 +458,25 @@ function diagnose(log_path, db, scenarios; limit=0.005, tab=nothing, scope=nothi
     println(out)
     stop === nothing || println(out, "The solver stopped: ", stop[1], ".")
     if isempty(setup) && isempty(cells) && non_finite === nothing
+        # a linear solve that stalled above what rounding leaves, with no cell that fails to settle
+        stalled = match(r"GMRES failed at nonlinear pass \d+: (\S+) \(tolerance (\S+); rounding alone leaves ([^)\s]+)\)", text)
+        if stalled !== nothing
+            println(out, "A linear solve stalled at a residual of $(stalled[1]), above its tolerance of $(stalled[2]) and ",
+                "above what rounding alone leaves ($(stalled[3])); the log names no cell that fails to settle.")
+            println(out, "  Why: the factor is too weak a preconditioner for the matrix at that point of the path (a ",
+                "matrix that has moved far from the one that was factorised, or one close to singular).")
+            println(out, "  Do:  make the factor in double precision (julia prepare.jl factor --scope SCOPE_FILE ",
+                "--factor-precision double; then run_fast.jl --factor-precision double); if it still stops, report ",
+                "it: julia report_issue.jl --run RUN_FOLDER.")
+            return String(take!(out)), suggestions, cells
+        end
         # nothing the diagnosis knows: say so, with the error as the log has it
         failure = match(r"ERROR: (?:LoadError: )?([^\r\n]+)", text)
         println(out, failure === nothing ? "The log shows no error line and no interval that failed to settle." :
             "The log ends with an error the diagnosis does not know: $(failure[1])")
         println(out, "No cause or fix can be given here. Please report it: julia report_issue.jl --run RUN_FOLDER ",
-            "drafts the report with everything needed (nothing is sent until you submit it).")
+            "drafts the report with everything needed (read it before you open the link it prints: the link sends it ",
+            "to GitHub).")
         return String(take!(out)), suggestions, cells
     end
     if !isempty(setup)

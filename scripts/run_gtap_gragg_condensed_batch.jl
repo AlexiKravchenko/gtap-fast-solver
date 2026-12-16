@@ -143,6 +143,10 @@ function batch_main(args=ARGS)
             isempty(shocked_text) || isempty(output_dir) || behaviour_check_files(output_dir, common, shocked_text)
         end
     finally
+        # a scenario that stopped while its factor was still being read: the reading comes to its end first
+        settle_early_factor_restores()
+        # the tables of a scenario that stopped, whose last rows the files do not hold yet
+        write_waiting_tables()
         close_resident_cache!(cache)
     end
     return 0

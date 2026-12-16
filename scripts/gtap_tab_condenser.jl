@@ -356,7 +356,9 @@ function element(model::Model, label, declared_set)
     for (name, _) in model.sets
         lists(lowercase(name)) && return CElement(wanted, lowercase(name))
     end
-    error("the element \"$label\" is used in an equation, and no set of the model file lists it among its elements")
+    error("the element \"$label\" is named, and no set of the model file lists it among its elements.  A Formula can name ",
+        "it: give a coefficient the value `IF[r = \"$label\", 1.0]`, which is 1 for this element and 0 for the others, and ",
+        "multiply by it in the equation")
 end
 
 function declared_sets(model::Model, name)
@@ -366,6 +368,10 @@ function declared_sets(model::Model, name)
     number > 0 && return [qualifier.set_name for qualifier in model.coefficients[number].qualifiers]
     return nothing
 end
+
+# What a condition in an equation can be is little; a Formula can have the others.
+const BY_A_FORMULA = ".  Give a coefficient the value 1 or 0 by a Formula with that condition, as in `Formula " *
+    "(all,s,REG)(all,r,REG) OTHER(s,r) = IF[s ne r, 1.0];`, and multiply by it in the equation"
 
 """
 The expression with every index given a name of its own (`scope`: the names in force), named elements tied to a
@@ -397,10 +403,13 @@ function unique_indices(model::Model, expression, scope)
             set_name = model.index_set[index]
             same = CIndexEqual(TC.TabIdentifier(index), element(model, expression.right.value, set_name), set_name)
             expression.operator == :eq && return same
-            error("an index is compared with an element by \"ne\" in an equation; not provided for")
+            error("an index is compared with an element by \"ne\"; not provided for in an equation", BY_A_FORMULA)
         end
+        is_index(part) = part isa TC.TabIdentifier && haskey(scope, part.name)
+        is_index(expression.left) && is_index(expression.right) && error("two indices are compared; not provided for in an ",
+            "equation", BY_A_FORMULA)
         expression.operator == :in && error("\"in\" is provided for only as the whole condition of IF[...] in an ",
-            "equation")
+            "equation", BY_A_FORMULA)
         return TC.TabBinary(expression.operator, unique_indices(model, expression.left, scope),
             unique_indices(model, expression.right, scope))
     elseif expression isa TC.TabSum
@@ -538,7 +547,12 @@ function read_model(tab_source::AbstractString)
             scope[qualifier.index] = index
             push!(qualifiers, (index, qualifier.set_name))
         end
-        expression = unique_indices(model, equation.expression, scope)
+        expression = try
+            unique_indices(model, equation.expression, scope)
+        catch problem
+            problem isa ErrorException || rethrow()
+            error("$where: ", problem.msg)
+        end
         haskey(model.equation_number, equation.name) && error("$where is declared twice")
         push!(model.equations, LinearEquation(equation.name, qualifiers, linear_terms(model, expression, where)))
         model.equation_number[equation.name] = length(model.equations)

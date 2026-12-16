@@ -125,6 +125,44 @@ function check_compiled_sources(model_dir::AbstractString, compiled)
     return true
 end
 
+"""
+    rename_folder(from, to; patience=120)
+
+Gives a folder that was just written its name.  (It is here because both who need it load this file: prepare.jl and the steps
+of the preparation, gtap_prepare_steps.jl.)  Windows renames no folder of which a program has a file open, and a virus
+scanner or a backup reads new files for a while.  Julia's `mv` then copies the folder, 15 GB for the factor of GTAP 12b, and
+stops at the removal of the first one.  Here the name is asked for again, for `patience` seconds; after that the folder
+stays as it is, and the error says where.
+"""
+function rename_folder(from::AbstractString, to::AbstractString; patience=120.0)
+    isdir(from) || error("no folder $from to rename")
+    started = time()
+    # the call behind Base.rename, which Julia 1.11 does not have in this form
+    while ccall(:jl_fs_rename, Int32, (Cstring, Cstring), from, to) < 0
+        ispath(to) && error("$to is there already: $from keeps its name")
+        time() - started < patience || error("$from is complete, but it could not be renamed to $to: another program (a ",
+            "virus scanner, a backup) has a file in it open.  Close that program and rename the folder")
+        sleep(1.0)
+    end
+    return nothing
+end
+
+"Removes a folder with all that is in it, with the patience of rename_folder; stops when a file of it stays open."
+function remove_folder(folder::AbstractString; patience=120.0)
+    started = time()
+    while ispath(folder)
+        try
+            rm(folder; recursive=true, force=true)
+        catch problem
+            problem isa Base.IOError || rethrow()
+            time() - started < patience || error("$folder is not needed and could not be removed: another program (a virus ",
+                "scanner, a backup) has a file in it open.  Close that program and delete the folder")
+            sleep(1.0)
+        end
+    end
+    return nothing
+end
+
 export compiled_model_files, compiled_sources, check_compiled_sources
 export own_condensed_files, is_own_condensation, own_condensation_current
 

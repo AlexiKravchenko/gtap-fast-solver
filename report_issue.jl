@@ -4,10 +4,12 @@
 #   julia report_issue.jl --help
 #
 # Writes issue_report.md (or --out FILE) and prints a link that opens a new issue on GitHub with the report filled
-# in.  Nothing is sent: the user reads the report, then submits it.  The report holds the versions, the machine,
+# in.  The script sends nothing, but the link carries the text of the report: opening it sends that text to GitHub,
+# before anything is submitted, so the user reads the report first.  The report holds the versions, the machine,
 # the command, the error, and the logs and settings of the run or prepared folder named; it never holds data of
-# the database (only the number of regions, sectors and endowments), and the user's home folder and name are
-# replaced by ~ and <user>.
+# the database (only the number of regions, sectors and endowments): the base-year values that the launcher's
+# diagnosis quotes to the user are withheld (withhold_values), and the user's home folder and name are replaced
+# by ~ and <user>.
 
 include(joinpath(@__DIR__, "launcher_common.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_har_io.jl"))
@@ -44,9 +46,40 @@ julia report_issue.jl [--command TEXT] [--error-file FILE | --error TEXT] [--run
   --title TEXT        the title of the issue (default: the first line of the error)
   --out FILE          where to write the report (default issue_report.md beside this file)
 
-Writes the report and prints a link to a new GitHub issue with it filled in.  Nothing is sent.  Read the report
-before submitting it; it holds no data of the database.
+Writes the report and prints a link to a new GitHub issue with it filled in.  The script sends nothing, but the
+link carries the report: opening it sends its text to GitHub, and submitting the issue makes it public.  So read
+the report first.  It holds no data of the database: amounts of money and the base-year figures that a diagnosis
+quoted are replaced by [withheld].
 """
+
+# An amount of money, as the launcher's diagnosis writes those it takes from the base data ("US\$ 6.819 m",
+# "US\$ 2.9 bn") or as a log may ("USD 12.5 million").
+const MONEY = r"(US\$|USD|\$)\s*[-+−]?\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?(?:\s*(?:million|billion|thousand|bn|m|k)\b)?"i
+const NUMBER = r"(?<![A-Za-z_\d.])[-+−]?\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?"
+const WITHHELD = "[withheld]"
+
+"""
+The values of the database out of a text.  The diagnosis of a failed run quotes base-year values to the user,
+who holds the licence: the base value of a cell, and a region's investment, depreciation, saving and consumption,
+in words and as a table.  A report is public.  Every amount of money is replaced by a mark, and so is every
+number of the rows under the diagnosis' line "... base data in US\$ million:", up to the next empty line.
+"""
+function withhold_values(text::AbstractString)
+    lines = split(String(text), '\n')
+    table = false
+    for (index, line) in pairs(lines)
+        if occursin(r"base data in US\$"i, line)
+            table = true
+        elseif table && isempty(strip(line))
+            table = false
+        elseif table
+            lines[index] = replace(line, NUMBER => WITHHELD)
+        else
+            lines[index] = replace(line, MONEY => SubstitutionString("\\1 " * WITHHELD))
+        end
+    end
+    return join(lines, '\n')
+end
 
 function redact(text::AbstractString)
     out = String(text)
@@ -71,8 +104,9 @@ block(text, kind="text") = "```$kind\n" * rstrip(text) * "\n```\n"
 
 function git_state()
     try
-        commit = strip(read(Cmd(`git rev-parse --short HEAD`; dir=HERE), String))
-        changed = strip(read(Cmd(`git status --short`; dir=HERE), String))
+        # (a copy downloaded as a ZIP file is no git checkout: git's own complaint about that is not shown)
+        commit = strip(read(pipeline(Cmd(`git rev-parse --short HEAD`; dir=HERE); stderr=devnull), String))
+        changed = strip(read(pipeline(Cmd(`git status --short`; dir=HERE); stderr=devnull), String))
         return isempty(changed) ? commit : "$commit, with local changes:\n" * changed
     catch
         return "(not a git checkout, or git not found)"
@@ -107,6 +141,8 @@ function main(arguments)
     else
         one(options, "error", "")
     end
+    # before the error is cut to its last lines: the head of a table of base data must still be there to be seen
+    error_text = withhold_values(error_text)
     command = one(options, "command", "")
     run = one_path(options, "run", nothing)
     prepared = one_path(options, "prepared", nothing)
@@ -114,6 +150,9 @@ function main(arguments)
     first_line = replace(strip(first(split(strip(error_text) * "\n", '\n'))), r"^julia\s*:\s*" => "")
     title = one(options, "title", isempty(first_line) ? "Problem report" : first(first_line, 150))
     out = one_path(options, "out", joinpath(HERE, "issue_report.md"))
+    # an earlier draft is written over, another file is not
+    isfile(out) && !occursin("*Drafted by `report_issue.jl`.", read(out, String)) &&
+        error("$out is there and is not a report of this command: name another file with --out")
 
     io = IOBuffer()
     println(io, "## What happened\n\n<!-- In a sentence or two: what you ran, what you expected, what happened instead. -->\n")
@@ -152,21 +191,22 @@ function main(arguments)
     if prepared !== nothing
         println(io, "\n## Prepared folder\n")
         isdir(prepared) || println(io, "(no folder at $prepared)")
-        for name in ("factor_check.toml", "assemble.log", "factor.log")
+        for name in ("factor_check.toml", "factor_double_check.toml", "assemble.log", "factor.log", "factor_double.log")
             path = joinpath(prepared, name)
             isfile(path) || continue
             println(io, "\n$name (end):\n")
             print(io, block(tail(path, 40)))
         end
     end
-    println(io, "\n---\n*Drafted by `report_issue.jl`. It holds no data of the GTAP Data Base; home folder and user",
-        " name replaced. Please do not attach `basedata.har`, `sets.har` or `default.prm` of a licensed database.*")
-    report = redact(String(take!(io)))
+    println(io, "\n---\n*Drafted by `report_issue.jl`. It holds no data of the GTAP Data Base: amounts of money and ",
+        "base-year figures quoted by a diagnosis are withheld; home folder and user name replaced. Please do not ",
+        "attach `basedata.har`, `sets.har` or `default.prm` of a licensed database.*")
+    report = withhold_values(redact(String(take!(io))))
     # the part of the report that a link can carry: up to the settings, without the logs
     cut = something(findfirst("\n## Run folder", report), findfirst("\n## Prepared folder", report),
         (lastindex(report) + 1):lastindex(report))
     short = report[1:prevind(report, first(cut))]
-    title = redact(title)
+    title = withhold_values(redact(title))
     write(out, report)
 
     query(text) = join(string(c) in ("-", "_", ".", "~") || isletter(c) && isascii(c) || isdigit(c) ? string(c) :
@@ -181,11 +221,14 @@ function main(arguments)
         keep = div(keep * 3, 4)
         link = make_link(first(short, keep) * "\n...\n" * note)
     end
-    println("Wrote the report to $out ($(length(report)) characters). Read it before submitting.")
-    whole || println("The link carries the report without its logs: add them from the file (paste, or drag the file in).")
-    println("To submit it, open this link in a browser (signed in to GitHub):")
+    println("Wrote the report to $out ($(length(report)) characters). Nothing has been sent.")
+    println("Read it first: the link below carries the report", whole ? "" : " without its logs",
+        ", so opening it sends its text to GitHub, and submitting the issue makes it public.")
+    whole || println("Add the logs from the file once the issue is open (paste, or drag the file in).")
+    println("The issue with the report filled in (open it in a browser signed in to GitHub):")
     println(link)
-    println("Or, with the GitHub CLI: gh issue create --repo AlexiKravchenko/gtap-fast-solver --title \"$title\" --body-file \"$out\"")
+    println("Or open an empty one, $REPOSITORY/issues/new, and paste what you want to send.")
+    println("Or, with the GitHub CLI, which submits at once: gh issue create --repo AlexiKravchenko/gtap-fast-solver --title \"$title\" --body-file \"$out\"")
     return 0
 end
 

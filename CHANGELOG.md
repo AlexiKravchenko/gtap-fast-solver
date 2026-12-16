@@ -9,6 +9,92 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 2.0.0 — 16 December 2026
+
+Three things: a small aggregation is prepared and run in seconds, a model of your own is solved as its
+text says, and `--welfare on` splits the equivalent variation of every region into its sources. On the full
+GTAP 12b Data Base the results are those of 1.8.1, and the EU–Thailand case takes 90 to 91 seconds at
+`accurate` and 68 at `fast` from the command to its end, about 4 per cent less than 1.8.1 when the two are
+timed in turn.
+
+**Why the first number changes.** Where the solver did not understand something it went on; now it stops
+and says why. Calls that went through before may not now: see "What may stop now" below.
+
+**Small aggregations** (a `basedata.har` under 1 MB)
+
+From the command to its end, on the benchmark laptop:
+
+| Database (unknowns) | Preparation, 1.8.1 | now | First run, 1.8.1 | now | A later run, 1.8.1 | now |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 × 3 example (716) | about 90 s | 4 s | about 70 s | 4 s | about 8 s | 4 s |
+| GTAP 12b at 10 × 10 (5,287) | 98 s | 4 s | 68 s | 4 s | 9 to 10 s | 4 s |
+
+A further scenario of the same call takes 0.04 to 0.2 seconds.
+- **The code of the model is compiled once, with the solver**, not for every database. A changed model's is
+  compiled by its first preparation (under two minutes) and kept.
+- **The work suits the size**: one process for the preparation; the stages of a sweep one after another
+  below 50,000 unknowns; PARDISO on one thread, and one tolerance for every sweep, below 10,000; the tables
+  of a run written every two seconds and at its end, not after every pass.
+- **The launchers are compiled** (folder `launcher`), for every size of database: 0.6 seconds instead of 3.4
+  until the solver starts.
+- **The factor is sturdier**: the limit for pivots is that of single precision. A linear solve takes 2 or 3
+  iterations instead of 2 to 13.
+- **Databases that could not be prepared now are**: one in which a region does not export a commodity (the
+  zero divided by zero is guarded, and `guarded.txt` lists the cells), and one without a sluggish or without
+  a sector-specific endowment.
+
+**A model of your own**
+
+The solver had rules of the standard model in its code and used them for any other. A model file that is not
+the standard one is now taken at its word (`scripts\gtap_model_text.jl`):
+- **Units come from the declaration** (`(change)` or per cent), not from the name of a variable.
+- **Formulas and reads count in the order of the file**, wherever they stand, those behind the last equation
+  too; a formula marked `(initial)` is worked out once, from the data before the simulation.
+- **The equivalent variation and its contributions are solved by the model's own equations**, and equations
+  of your own may read them.
+- **What the solver cannot follow is refused, with its line**: an `Update` statement of your own, sets made
+  from other sets, levels equations, complementarities, mappings, and others that the guide lists.
+
+Results of a changed model can differ from those of 1.8.1 where the solver had got them wrong. Against GEMSIM
+12.2 on the 3 × 3 example, none of 1,448 results of a model with variables of every kind of unit is outside
+the yardstick, and none of 831 of a model with 25 equations and 10 formulas in forms that the standard model
+does not use.
+
+**The welfare decomposition** (`--welfare on`, off by default)
+- **What it writes**: `welfare.har`, from the summary by region to each tax on each flow (RunGTAP's welfare
+  view and ViewHAR read it); `volume.har`, the changes of volumes; and the 41 contribution variables in the
+  solution file (arrays of more than 200,000 cells are in `welfare.har` alone).
+- **How**: a contribution is a sum along the path of the shocks, so it is added up at every stage of the
+  solution, with the scaling factor of the stage. Results of a run are the same with and without it.
+- **Checks**: EV against the sum of its contributions and against `ev_alt`, and each total against its parts.
+  Where `ams` is shocked the standard model's contributions do not add up to EV, in GEMPACK either; the run
+  says so, and `model\README.md` has the remedy.
+- **By group of shocks**: `Subtotal` statements in the scenario file split every result, and the
+  decomposition with it, into what each group of shocks brought (`subtotals.csv`).
+- **Against GEMPACK** on the 3 × 3 example and on aggregations of up to 10 × 10: none of 499,604 cells of
+  the decomposition and none of 287,850 parts of groups outside the yardstick. A part can be less exact than
+  its result where a price nearly vanishes: compare with the `reference` setting there.
+- **On GTAP 12b** it adds about 10 seconds to a run, and each group of shocks about half a minute.
+
+**What may stop now**, each with its reason
+- a scenario file with a statement that the solver does not read, or with a component shocked twice;
+- a changed model with a statement that the solver cannot follow;
+- a prepared folder used with another database, and a database whose arrays are in another order than its sets
+  or that does not meet what the model file asserts;
+- a preparation, a run or a dry run that would write over files that are not its own;
+- `compare_runs.jl`, on files that are not complete and on results that are not numbers.
+
+**Corrected**
+- `ESBQ` of the database was read and not used. Results change only where it is not zero and an activity makes
+  more than one commodity; such a database has to be prepared again. Every other prepared folder stays valid.
+- A shock on a variable that only a report reads (population) left the economy solved more loosely than the
+  tolerance says, since 1.8.0.
+- A linear solve that has reached the rounding floor is taken as solved instead of stopping the run.
+- `compare_runs.jl` compares every file that two runs were asked for, reads GEMPACK's files in place of a
+  run, and has an exact tolerance (`--tolerance exact`).
+- `aggregate.jl` keeps the parameters where regions differ, or where all weights are zero.
+- `report_issue.jl` withholds base-year values.
+
 ## 1.8.1 — 14 December 2026
 
 A run on Julia 1.11 no longer takes a sixth longer than on Julia 1.13: the loop behind it is rewritten.
@@ -408,7 +494,7 @@ Added (the solver itself is that of 1.3.0; prepared folders stay valid)
 - **Reporting problems**: `report_issue.jl` drafts a GitHub issue with every detail needed (versions,
   git commit, Julia, machine, command, error, settings, size of the database, model, run configuration
   and the end of its logs; home folder and user name replaced; no data of the database) and prints a
-  link that opens the issue filled in. Nothing is sent. An issue template
+  link that opens the issue filled in. The script sends nothing. An issue template
   (`.github/ISSUE_TEMPLATE/bug_report.md`); README "Troubleshooting" asks users to report; AGENTS.md
   asks agents to offer the user a report on any failure that is not a mistake of use, and never to
   submit one without the user's yes.

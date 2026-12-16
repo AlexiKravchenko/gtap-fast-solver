@@ -7,16 +7,28 @@ Pkg.instantiate()"`. Background: [AGENTS.md](../../AGENTS.md), [ARCHITECTURE.md]
 Contents: [Run the smoke test](#run-the-smoke-test) · [Write a scenario](#write-a-scenario) ·
 [A closure with swaps](#a-closure-with-swaps) · [Make an aggregation](#make-an-aggregation) ·
 [A changed model](#a-changed-model) · [Read the results](#read-the-results) ·
-[Judge accuracy](#judge-accuracy) · [Add a launcher option](#add-a-launcher-option) ·
+[The welfare decomposition](#the-welfare-decomposition) ·
+[Results by group of shocks](#results-by-group-of-shocks) ·
+[Judge accuracy](#judge-accuracy) · [Compare with GEMPACK](#compare-with-gempack) ·
+[Add a launcher option](#add-a-launcher-option) ·
 [Change solver code safely](#change-solver-code-safely) ·
+[Change the code that writes the model's code](#change-the-code-that-writes-the-models-code) ·
 [Change the aggregation code](#change-the-aggregation-code) · [Update documents](#update-documents) ·
 [Release a version](#release-a-version) · [Diagnose a failure](#diagnose-a-failure) (and report it)
 
 ## Run the smoke test
 
-The 3×3 example (public data, `example_3x3/`) exercises preparation, run and comparison in about three
-to four minutes; AGENTS.md has the commands and the values to expect. Use a fresh `work` folder each time you
+The 3×3 example (public data, `example_3x3/`) exercises preparation, run and comparison in under a
+minute (after a change of the solver's code, three minutes more for the build of its package);
+AGENTS.md has the commands and the values to expect. Use a fresh `work` folder each time you
 need a fresh preparation: `prepare.jl` refuses to overwrite.
+
+`julia tests\regression.jl` (a quarter of an hour, the same example) is the other standing check: one
+test for each fault of handling found so far (statements of a scenario file passed over, a component
+shocked twice, another database under a prepared folder, files of an earlier run, files of the user
+taken away, parts of groups that do not add up, a comparison that passes NaN, base-year values in an
+issue report). `julia tests\regression.jl database` runs the
+tests whose name holds the word.
 
 ## Write a scenario
 
@@ -86,12 +98,17 @@ sluggish endowment's elasticity is not negative.
 1. Copy `model/gtapv7.tab` and `model/gtapv7.sti` to a folder of your own; edit `gtapv7.tab` there,
    **above** the comment `END OF GTAP model equations`. Keep the file names.
 2. Name the folder: `model = '...'` in a settings file of its own (with its own `work`), or `--model-dir`.
-3. `prepare.jl standard` again. The first call prints `model condensed: gtapv7.jct and gtapv7.jcs in ...`
-   (about two seconds); after any later edit of the model it condenses again and refuses older closures.
+3. `prepare.jl standard` again, into a folder that is not in use (`--out`, or a `work` of its own), and so
+   after every later edit of the model: a preparation does not write over a prepared folder, and a run refuses
+   one of the model as it was. The first call prints `model condensed: gtapv7.jct and gtapv7.jcs in ...` (about
+   two seconds).
+4. Run it with the change switched off: the results have to be the standard model's.
 
 What a changed model may contain, and the checks the solver makes: `model/README.md`. A step-by-step
 example with expected results: `example_3x3/changed_model/README.md`. Equations must be linear in the
-variables; new sets must have listed elements; new data must come from `basedata.har` or `default.prm`.
+variables; new sets must have listed elements; new data must come from `basedata.har` or `default.prm`. What
+the solver has of the standard model in its own code (how and from which headers the data move, the standard
+sets) is refused when the file changes it.
 
 ## Read the results
 
@@ -105,13 +122,73 @@ qxw,2,meatlstk,seasia,,,30.16,...
 
 `value` is the result (per cent, or US$ million for `ev`, `del_tbal*`, `cnt*`). Variables substituted
 out by the condensation and not recovered (for example bilateral `qxs`) are not in the file; their totals
-(`qxw`, `qiw`) and prices are. In Julia:
+(`qxw`, `qiw`) and prices are. `--welfare on` adds the substituted variables of the welfare
+decomposition, bilateral `qxs` among them, and a scenario with `Subtotal` statements writes
+`subtotals.csv` beside it (the two sections below). In Julia:
 
 ```julia
 using CSV, DataFrames      # in the package environment: julia --project=package
 r = CSV.read(raw"C:\gtap_work\runs\mine\results\julia_integrated_solution.csv", DataFrame)
 filter(row -> row.variable == "ev", r)[:, [:dim1, :value]]
 ```
+
+## The welfare decomposition
+
+```powershell
+julia run_fast.jl --name mine --scenario my_scenario.cmf --scope my_scope.cmf --welfare on
+```
+
+writes `welfare.har` (the summary by region in header `A`; open it with ViewHAR, or read it with
+`GTAPHarIO.read_har` of `scripts\gtap_har_io.jl`), `volume.har`, the 41 `cnt*` variables in the
+solution file (those of more than 200,000 cells in `welfare.har` alone), `welfare_by_region.csv` (the
+summary as a plain table, with what EV differs by from the sum of its contributions) and
+`welfare_checks.csv`.
+Before quoting a number from it:
+
+- The parts are sums along the path of the shocks: say which path a number comes from (`shock_path` in
+  the closing line). With the option it is `level` unless `--shock-path` says otherwise.
+- Read the launcher's line. A total of the file and its parts must differ by rounding (10⁻⁸ of the
+  values); EV and EV_ALT by the accuracy of the run (10⁻⁶ of EV at `accurate` in the tests); EV and the
+  sum of its seven contributions by little more than that.
+- **Where bilateral import-augmenting technical change (`ams`) is shocked the contributions miss EV**, by
+  several per cent when the shock is large: a property of the model file, which the run says in a note.
+  Tell the user, and do not spread the gap over the other columns: it belongs to `tech_C1`
+  (`model\README.md`, "The contribution of a technical change on imports").
+- A model file in which a set, a variable or a formula of the welfare section is changed: the option
+  stops, because its tables are those of the standard section. The `cnt*` variables that the condensation
+  keeps are in the solution file all the same.
+
+## Results by group of shocks
+
+Name the groups in the scenario file and run as usual:
+
+```text
+Shock tms("Food","SSA","EU") = -11.5;
+Shock txs("Food","EU","SSA") = -6.4;
+Subtotal tms = the EU's import tariffs ;
+Subtotal txs = the EU's export taxes ;
+```
+
+- A group is a list of shocked variables and a description: a whole variable (`tms`), one element
+  (`tms("Food","SSA","EU")`, elements in quotation marks) or every element of a set of the model
+  (`tms(COMM,"SSA",REG)`). A variable the scenario does not shock is refused.
+- `results\subtotals.csv` has every row of the solution file with `total` and `subtotal_1`,
+  `subtotal_2`, ... in the unit of the result (for a variable in per cent: points of its percentage
+  change); `subtotal_groups.csv` says which number is which. With `--welfare on` each group also has
+  a welfare file (`welfare_subtotal_1.har`, ...).
+- Read the launcher's line. For groups that take every shock once it gives the largest gap between
+  the parts and the results, in per cent and in US$ million (the tolerance of the linear solves: about
+  1e-5 of a point at most); groups that leave shocks out or take one twice do not add up, and the line
+  says so. `not made` means that a group's linear system could not be solved: the results of the run
+  stand, without parts. The line also counts the cases in which a quantity moves too fast within an
+  interval for its parts to be settled (`parts_not_settled` in the closing JSON line): confirm those
+  with a finer setting.
+- That the parts add up does not say how exact each is. Run the scenario at `--setting reference` as
+  well and compare ("Judge accuracy"): the parts are compared too. They need it most where a very
+  large shock makes a price or a trade flow nearly vanish.
+- The parts are sums along the path: with the statement the launcher takes the `level` path unless
+  `--shock-path` says otherwise. `--subtotals off` leaves the statements unread.
+- `example_3x3\unieussa.cmf` has two groups; the expected parts are in `example_3x3\README.md`.
 
 ## Judge accuracy
 
@@ -122,17 +199,52 @@ julia run_fast.jl --name mine_ref --setting reference --scenario my_scenario.cmf
 julia compare_runs.jl C:\gtap_work\runs\mine C:\gtap_work\runs\mine_ref
 ```
 
-Exit code 0 and `no result outside the yardstick (N compared)` = fine. Also read the run's closing JSON
-line: `"needs_refinement": true` means an interval ended above the limit (0.005) even after extra sweeps;
-do not use the results until `reference` confirms them. The behaviour-check line should show gaps of the
+Give the reference run the options of the run it judges (`--welfare on`, `--shock-path`): on another path
+of the shocks everything added up along the path differs, and the comparison says that the paths differ.
+Exit code 0 and `no result outside the yardstick (N compared)` = fine. N counts every result both runs
+were asked for: the solution, the parts of the same groups of shocks, every array of the welfare and
+volume files (what is in per cent there judged as such), the files of `--integrated-reports on`.
+Exit code 1 without a result outside means that something both were asked for could not be compared, or
+that of two runs of one model and one closure one has results that the other lacks; 2 that a file cannot
+be read, is not complete or has a result twice. The last lines say which. Also read the run's
+closing JSON line: `"needs_refinement": true` means an interval ended above the limit (0.005) even after
+extra sweeps; do not use the results until `reference` confirms them. The behaviour-check line should show gaps of the
 order of 0.0001 per cent or less and `0 above 0.01`. Comparing `accurate` with `fast` says nothing about
-whether four intervals carry a shock; only `reference` does.
+whether four intervals carry a shock (the comparison says so); only `reference` does.
 
 A run that stops (`GMRES failed`, `Non-finite ...`) or needs refinement with a residual near 1 under a very
 large shock: the launcher adds a diagnosis (`--diagnose`, on by default). It names the cells and regions, says which
 known pattern fits (investment below depreciation; saving negative and large) and writes the swap to try, also
 as `suggested_swaps` in the closing JSON line. Show the user the suggestion and its meaning (the region's real
 investment or saving is held fixed) before applying it; do not apply it unasked.
+
+## Compare with GEMPACK
+
+`compare_runs.jl` takes GEMPACK's files in place of a run: a solution that GEMPACK's SLTOHT wrote as
+a header array file (every variable, matched by name and element names), or a welfare or volume file
+against the run's `welfare.har` or `volume.har`.
+
+```powershell
+julia run_fast.jl --name mine_gempack --setting reference --welfare on --scenario my_scenario.cmf --scope my_scope.cmf
+julia compare_runs.jl C:\gtap_work\runs\mine_gempack gempack_80.sol
+julia compare_runs.jl C:\gtap_work\runs\mine_gempack gempack_80.sol --tolerance exact --settled gempack_160.sol
+julia compare_runs.jl C:\gtap_work\runs\mine_gempack\results\welfare.har gempack_80_welfare.har --tolerance exact --settled gempack_160_welfare.har
+```
+
+- The yardstick asks whether two results tell the same story; `--tolerance exact` whether they are
+  the same number: outside when they differ by more than 0.00001 + 0.0001 × |second value| (name
+  GEMPACK's file second). Both counts are printed; the option says which decides the exit code.
+- GEMPACK's own results move by more than the exact tolerance with its number of steps
+  (single-precision arithmetic). `--settled` names a second GEMPACK run, with twice the steps: the
+  results in which GEMPACK's two runs differ are counted apart and do not decide. An unshocked tax rate
+  drifts in GEMPACK as the steps grow, and the contribution of that cell with it; a tax wedge that is
+  rounding dust of the database is resolved by neither program beyond a few per cent.
+- For a scenario with `Subtotal` statements, have SLTOHT write the cumulative results alone. With "all the
+  totals solutions" every array has a further dimension, and the two have no result in common. The
+  parts of groups are compared between two runs of the solver, not with GEMPACK's subtotals.
+- Run the solver on GEMPACK's path (`--shock-path level`; `--welfare on` and a scenario with groups
+  take it by themselves) and at `--setting reference`, and GEMPACK with many steps (Gragg 80 120
+  160 and 160 240 320): its 2 4 6 run is further from its fine run than the solver is.
 
 ## Add a launcher option
 
@@ -153,15 +265,65 @@ investment or saving is held fixed) before applying it; do not apply it unasked.
    file in the identity list; prefer a new file or a file outside the list.
 2. Make the change. Keep the style of the scripts: comments say why, in plain sentences; mark lines
    added to an identity file only by the established device, and only if values and order are unchanged.
-3. Smoke test. The first run after the change rebuilds the package (`solver package ready ...`, about a
-   minute) — expected.
+3. Smoke test. The first call after the change rebuilds the package (`solver package ready ...`, about
+   three minutes) — expected.
 4. Accuracy: accurate vs reference on the 3×3 (716 results none outside). If the change could affect the
    matrix or the method, also an existing run before vs after: `compare_runs.jl old new` should show
    differences at the level of the solves' tolerance (≈1e-6 per cent), not more — unless the change is
    meant to alter results, in which case say so and by how much.
 5. Performance claims: time the same run before and after on the same machine, alone, and report both.
 6. If a function that runs in every solve changed its signature: `--collect-statements` at `accurate` and
-   at `fast` (AGENTS.md).
+   at `fast` (AGENTS.md). An inner function added to `main` of the run script, or taken out of it, gives
+   every later one another number, and the lines of the list that name those no longer apply: the log of
+   the build counts them as `skipped` (none as the list stands), and a plain run compiles 150 methods
+   instead of 80. Lines that only a run of the full database collects need not be made again: rename
+   them by the place of each function in the source.
+7. If the function runs in every linear solve: look at the variables that Julia keeps in a box
+   (assigned more than once and read by an inner function). A loop over an array taken from such a
+   variable runs a hundred times slower than it should, and nothing says so:
+
+   ```powershell
+   julia --project=package tests\boxed_variables.jl
+   ```
+
+   It should name `extraction_vectors` and `extraction_best_inner` only (ARCHITECTURE.md, "A variable
+   assigned twice and read by an inner function").
+
+## Change the code that writes the model's code
+
+The generators (`gtap_tab_formula_codegen.jl`, `gtap_axt_native.jl`, `gtap_axs_native.jl`) and
+`gtap_generated_code.jl`; ARCHITECTURE.md, "The code of the model", says what must hold. Three checks,
+each with a small database of the standard model (the 3×3 example and one aggregation of another
+size are enough):
+
+1. **Databases share their generic code.** Prepare each database into a fresh folder with a list of
+   the pieces of code asked for, and compare the lists:
+
+   ```powershell
+   $env:GTAP_GENERATED_CODE_LIST = "$PWD\.work\list_3x3.txt"
+   julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml
+   ```
+
+   The first column of every line is a hash; the files of two databases must hold the same hashes
+   in the same order, and the log of the preparation (`assemble.log`) must say
+   `40 compiled with the solver, 0 from kept packages, 0 compiled in this process`. A piece that is
+   compiled in the process has a shape that the package does not hold: something in the code now
+   depends on the database or on the process (a loop given to the threads, a part cut by size, a
+   tuple whose length is that of a set).
+2. **Code as written keeps its hashes.** Every piece kept by an earlier run of a large database is
+   hashed again; none may differ, or every user of the full database compiles the model again
+   (pieces kept by a version before 1.0.1 do differ: the form of the code changed then):
+
+   ```powershell
+   julia --project=package tests\kept_code_hashes.jl D:\gtap_work\kept_code
+   ```
+
+3. **The same matrix.** The files of `prepared\standard\matrix\` (all but `metadata.jls`, which
+   holds paths) are the same, byte for byte, as those of a preparation with the code before the
+   change, and as those of a preparation with `GTAP_SMALL_DATABASE=no` (code as written).
+
+Then the smoke test. A function that Julia takes minutes to compile is a sign of a piece of code
+that grew: the generators cut long lists into parts for that reason (`block_parts`).
 
 ## Change the aggregation code
 
@@ -203,15 +365,33 @@ not know and you find the cause, add it to `known_errors` in that file with the 
 | Symptom | Cause and fix |
 |---|---|
 | `Native matrix cache identity differs from the compiled model inputs or code` | The prepared folder was made with another model, `sets.har`, Julia minor version or identity code. Prepare again in a new folder. |
+| `The prepared folder ... was made from another database` | `basedata.har`, `default.prm` or `sets.har` is not the file the folder was prepared with (compared by SHA-256; for a folder of before version 2.0.0 by its matrix). Prepare this database into a new folder, or name the database the folder belongs to. |
+| `... has files of another preparation in it` | The identifier in `matrix\artifact.complete` is not the one of the matrix: files of two prepared folders were mixed, or one was edited. Prepare again into a new folder. |
+| `the solver does not read this Shock statement` (or `Swap`, `Subtotal`), `... shock the same component`, `... stands inside the statement that begins on line ...`, `GEMPACK's ashock statement` | The statement is not `Shock variable("element", ...) = number ;`, a component has two shocks, or the statement before it lacks its semicolon. The message has the line; write one statement for each component, with a number. |
+| `the solver does not know this statement` | A word that GEMPACK does not have (`Shok`), a shortened one for a statement that the solver acts on (`Exog`), or text that is not behind an exclamation mark. Correct the line the message gives. |
+| `the solver carries no coefficients forward but those of the standard model` | A model of the user's own with an `Update` statement. Make the coefficient by a `Formula` of data that move (`model\README.md`, "What a changed model may contain"); never drop the statement to get past the message, the coefficient would keep its first value. |
+| `the solver does not know this statement: is its keyword misspelt?`, with a line of `gtapv7.tab` | A statement of the user's model whose first word is no keyword of TABLO (`Equaton E_X ...`). TABLO would stop there too. |
+| `the solver takes ... from where the standard model has it`, `... works out the set ... as the standard model defines it`, `... is declared over ...` | The user's model changes something that the solver has in its own code (ARCHITECTURE.md, "A model of the user's own"). Put other values under the standard header of the database; a new set with listed elements takes the place of a changed one. |
+| `cannot work out the elements of a set that is read from a file or made from other sets` | A set of the user's model without listed elements, used by a statement that the solver reads. List them: `Set NAME (one, two);`. |
+| `... gets other values further down`, `... has no values yet where this formula uses it`, `write Formula (initial)` | The order of the formulas. All values of a coefficient come before its first use in a formula, and a formula that starts from the coefficient's own value is `(initial)`. |
+| `the array ... does not have the elements of the set ... as sets.har has them` | The files of the database have their regions or sectors in different orders, or are not of one database. Nothing can be prepared from them: write them in one order (aggregate again). |
+| `does not meet what the model file asserts` | A parameter outside what the model allows (a negative elasticity). Correct it in `default.prm`; GEMPACK stops there too. |
+| `... has ... in it, which a preparation would write to` | `prepare.jl` writes into no folder that has one of its names and not its mark. Name another folder; what a version before 2.0.0 left when it was stopped is deleted by hand. |
+| `those of the earlier run of this name are kept in ...\replaced_run` | The new run was refused or stopped. The earlier results are there, whole; the next run that ends removes them. |
+| `... is complete, but it could not be renamed to ...` | The factor is made and checked, and another program (a virus scanner, a backup) has kept a file of it open for two minutes. Close it and rename the folder: the factor need not be made again. |
+| `the Exogenous list of ... is not the closure of ...` | The scenario carries a closure of its own (a whole GEMPACK command file). Leave the list out and write what differs from `model\standard.cmf` as `Swap` statements, in the scope file too. |
+| `a run named ... is in ..., and a dry run would replace ...`, `... was not written by this solver and has ... in it` | A run takes the place of an earlier run of its name and of nothing else, and a dry run of none. Give the dry run, or the run, another `--name`. |
+| `line ... of ... has a character outside ASCII` | A curly apostrophe or an accent in the scenario file, often in the description of a `Subtotal`. The command file of a run is plain text: write it without. |
 | `... already holds a prepared matrix; choose another folder` | `prepare.jl` never overwrites. Use another `--out` or `work`, or delete the old folder. |
 | `free commit ... is below ... GB: stopping Julia` | The memory guard (Windows). Close programs, run one solve at a time, `--heap-hint 10G`, or `--guard-gb 1.5`. |
 | `Native baseline endogenous closure differs from the prepared artifact` | The scenario's `Swap` lines differ from the scope the closure was prepared with, or `--closure` is missing or wrong. |
 | `the scenario shocks a variable outside the scope file` | Add the element to the scope file and prepare again. |
 | `needs refinement` in the closing line | The shock is too big for four intervals: compare with `--setting reference`. |
-| `The manifest ... was resolved with a different julia version` at instantiate | Expected on Julia newer than 1.11; not an error. |
-| The PARDISO wrapper does not load | `packages/PardisoILP64/deps/deps.jl` must exist; then `julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"`. |
+| `The manifest ... was resolved with a different julia version` at instantiate | Expected; not an error. |
+| The PARDISO wrapper does not load | `packages/PardisoILP64/deps/deps.jl` must exist; then `julia --project=package -e "using Pkg; Pkg.build()"` (no inner quotes: PowerShell does not take `\"` as bash does). |
 | First run slow (a minute or two) | Compiling: the package after a change of `scripts/`, the generated code of a new model or database. Kept afterwards. |
 | `aggregate.jl: ... must start with a letter and have at most 12 ...` | A name in the mapping file breaks the rules (sections 1, 3, 5), or a line lost its `&`. |
+| `the coefficients of the model are not all finite` | A formula of the model file divides by a value that is zero in this database. The solver guards a commodity that a region does not export itself (`guarded` in the closing line); anything else needs a Zerodivide default in a copy of the model, or a coarser aggregation. |
 
 The run's `solve.log` shows each pass (`pass=... residual=...`) and each accepted interval; the
 preparation's `assemble.log` and `factor.log` are in the prepared folder.
@@ -224,4 +404,5 @@ julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file
 ```
 
 To capture the full error output of a command in PowerShell: `julia run_fast.jl ... 2>&1 | Tee-Object
-error.txt`. The user reviews `issue_report.md` and submits it; never submit for them without a yes.
+error.txt`. The user reads `issue_report.md` first, then opens the link (which sends its text to GitHub)
+and submits the issue; never open the link or submit for them without a yes.

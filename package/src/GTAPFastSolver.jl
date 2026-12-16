@@ -10,6 +10,9 @@ module GTAPFastSolver
 const SCRIPTS = normpath(joinpath(@__DIR__, "..", "..", "scripts"))
 
 include(joinpath(SCRIPTS, "run_gtap_gragg_condensed_batch.jl"))
+# the steps of the preparation, for a small database (prepare, below)
+include(joinpath(SCRIPTS, "gtap_model_folder.jl"))
+include(joinpath(SCRIPTS, "gtap_prepare_steps.jl"))
 
 # What the scripts set when they are loaded as files has to be set again when the package is loaded from its
 # kept code: the switches read from the environment, and the PARDISO library the solver calls.
@@ -47,6 +50,25 @@ function run_batch(args=ARGS)
     return Base.invokelatest(batch_main, args)
 end
 
+"""
+The preparation of a small database, in a process that runs the solver as this package (..\\prepare_run.jl): the
+steps and arguments of ..\\prepare_worker.jl.  The code of the standard model is compiled with the package
+(built_in.jl) and that of another model is kept, so nothing of the model is compiled or interpreted here, which
+was nearly all of the time of such a preparation.
+"""
+function prepare(args=ARGS)
+    isempty(args) && error("use: small|assemble|factor and the arguments of prepare_worker.jl")
+    step = args[1]
+    step == "small" && return prepare_small(abspath.(args[2:5])..., args[6:end]...)
+    step == "assemble" && return prepare_assemble(abspath.(args[2:5])...)
+    if step == "factor"
+        prepare_factor(abspath.(args[2:3])..., args[4:end]...)
+        return 0
+    end
+    error("use: small|assemble|factor and the arguments of prepare_worker.jl, not $step")
+end
+
+include("built_in.jl")
 include("precompile.jl")
 
 end

@@ -52,10 +52,16 @@ the folder; the solver condenses the model itself. A worked example, with the re
 
    The first call prints `model condensed: gtapv7.jct and gtapv7.jcs in C:\gtap\my_model; ... blocks of the
    matrix, 72 variables substituted` and writes these two files beside the model file (about two seconds).
-3. Prepare again. A prepared closure belongs to the model it was made with: the solver compares the files of
-   the model with those the closure was prepared for and stops if they differ. A settings file of its own for
-   the changed model (with its own `work` folder) keeps its prepared folders and runs apart from those of the
-   standard model.
+   The solver also writes and compiles Julia code for the model. The code of the standard model comes compiled
+   with the solver; that of a model of your own is compiled where it is first met, and kept: by the first
+   preparation of a small database (a `basedata.har` under 1 MB; under two minutes, once for all the small
+   databases of that model), by the first run of a large one (about a minute for each database).
+3. Prepare again, **into a new folder, after every change of the model**: give `--out` a name that is not in
+   use, or delete the folder of the model as it was. A prepared closure belongs to the model it was made with.
+   A preparation does not write into a folder that has one, and a run compares the files of the model with
+   those the closure was prepared for and stops if they differ. A settings file of its own for the changed
+   model (with its own `work` folder) keeps its prepared folders and runs apart from those of the standard
+   model.
 
 If the folder has a `standard.cmf` of its own, that is the base command file; otherwise the one of this folder
 is used, which fits as long as the changed model keeps the variables of the standard closure. A change that is
@@ -98,9 +104,7 @@ The solver reads either pair. For the standard model the two pairs give it the s
 this folder (TABLO of Release 12.1.004) and the pair `pgs` of TABLO 12.2.001 hold the same 39 sets,
 594 coefficients, 268 variables, 218 equations, 618 formulas, 375 blocks of the condensed matrix,
 72 backsolves and 495 constant factors. With TABLO's files, compile again after every
-change of `gtapv7.tab` or `gtapv7.sti`. One caution on this route: the solver takes the formulas of TABLO's
-table file from number 310 on as those TABLO generated, which is right when the model file has the 309
-formulas of the standard model or more; a model file with fewer formulas should be run without TABLO's files.
+change of `gtapv7.tab` or `gtapv7.sti`.
 
 ### What the solver checks
 
@@ -108,6 +112,8 @@ Each check stops with a message that says what to do. `prepare.jl` and `run_fast
 before anything else:
 
 - The folder holds `gtapv7.tab` and `gtapv7.sti`.
+- The model file has nothing that the solver cannot follow (next section). Each statement that the
+  standard model does not have is looked at, and the message gives its line.
 - Without files of TABLO: the model can be condensed. An equation that is not linear in the variables (two
   variables multiplied, a variable divided by, a constant standing alone), a name in an equation that the
   model file does not declare, a substitution of a variable that the model does not have or that stands
@@ -117,36 +123,101 @@ before anything else:
   (TABLO keeps a copy of both in the compiled table file; the solver compares it with the two files, line by
   line and without regard to spacing).
 
-The preparation then checks the model itself (the message is in `assemble.log` of the prepared folder):
+The preparation then checks the model together with the database (the message is in `assemble.log` of the
+prepared folder):
 
-- Every variable and equation ranges over sets whose elements the solver can work out, and the statements of
-  the change stand where the solver evaluates them (next section).
+- Every variable and equation ranges over sets whose elements the solver can work out, and every index of a
+  coefficient or a variable runs over the set it is declared for (`SHR(r,c)` for `SHR(c,r)` is refused).
+- The arrays of the database have the elements of the sets in the order of `sets.har`. Numbers are taken by
+  their places, so with another order they would go to the wrong region or commodity.
+- What the model file asserts holds (`Assertion` statements: elasticities of the right sign, one type of
+  mobility for each endowment, and any of your own). GEMPACK stops there too. An assertion that the solver
+  cannot look at is named in the log.
 
 ### What a changed model may contain
 
 - New coefficients, parameters, formulas, variables and equations over the sets of the model, and changes to
   the existing ones, **above the comment `END OF GTAP model equations`** (line 4379 of `gtapv7.tab`). The
-  solver evaluates the formulas of the model file up to its last equation; the reports that follow that
-  comment (welfare summary, volumes, data checks) are GEMPACK's and not evaluated by the solver, so an
-  equation put after them makes the preparation stop with a message that says to move it. Give a coefficient
-  its values (`Read` or `Formula`) before the equations that use it, as TABLO asks: a coefficient that an
-  equation uses and that gets its values only after the last equation is refused.
-- New sets whose elements are listed in the model file, as `ENDWC # capital endowment # (capital)` is. The
-  solver gives elements to the sets read from the database (`REG`, `COMM`, `MARG`, `ACTS`, `ENDW`), to those
-  the standard model works out from them (`NMRG`, `ENDWM`, `ENDWS`, `ENDWMS`, `ENDWF`, `DEMD`, `UACT`,
-  `UCOM`) and to sets with listed elements. A new set read from a file, or worked out from data or from other
-  sets, is not supported: a model with a variable or an equation over such a set is refused at preparation.
+  reports that follow that comment (welfare summary, volumes, data checks) are GEMPACK's to write, and the
+  solver does not work them out: an equation behind them is refused, with its line. (The welfare summary and
+  the volumes of the standard model the solver writes itself, with `--welfare on`.)
+- **Formulas and reads count as in GEMPACK**: the equations have the values that the coefficients have after all
+  `Read` and `Formula` statements of the file, wherever these stand. A `Read` replaces what a formula before it
+  gave, so a default goes in front of a `Read (ifheaderexists)`. What the solver does not follow it refuses: a
+  formula that uses a coefficient before it has all its values, and one that changes a coefficient from its own
+  value without being `(initial)`, which would change it again at every point of the path.
+- New sets whose elements are listed in the model file, as `ENDWC # capital endowment # (capital)` is, each
+  by itself (no range, `a1-a9`). The solver gives elements to the sets of the standard model and to sets with
+  listed elements. A new set read from a file, or worked out from data or from other sets, is refused where a
+  variable, an equation, a coefficient or a formula uses it.
+- Units: a variable is a change, in its own unit, when it is declared `(change)` or `(linear,change)`, and a
+  percentage change otherwise. Its results, its shocks and the parts of groups of shocks follow the
+  declaration; its name does not matter.
 - Data: the solver reads coefficients from the files `GTAPDATA` and `GTAPPARM` of the model, that is,
   `basedata.har` and `default.prm` of the database folder. A new coefficient read from data needs its header
-  in one of these two files; a read from another file is not supported.
+  in one of these two files; a read from another file is refused. A second coefficient read from a header of
+  the standard model has the values before the simulation (TABLO does not take this: there, use a
+  `Formula (initial)`).
+- **What the solver has in its own code has to stay as the standard model has it.** It carries the data of that
+  model forward by its `Update` statements, which are written into the code, and works out the sets of the
+  standard model itself. So these are refused, with the line, where a model changes them: an `Update` statement;
+  the header from which a coefficient with an `Update` statement is read (put other values under that header
+  of the database); the sets over which such a coefficient, or a variable of an `Update` statement, is
+  declared, and its unit; and the definitions of `REG`, `COMM`, `MARG`, `ACTS`, `ENDW`, `ENDWT`, `NMRG`,
+  `ENDWM`, `ENDWS`, `ENDWMS`, `ENDWF` and `DEMD`.
+- **No `Update` statements of your own.** A new coefficient with one (a price level, a tax in money terms,
+  emissions) would keep its first value during the simulation, so such a model is refused. Where the
+  coefficient can be made of data that do move, a `Formula` does it, with a value kept from before the
+  simulation:
+
+  ```text
+  Coefficient (all,r,REG) BASEINC(r) # income before the simulation #;
+  Formula (initial)(all,r,REG) BASEINC(r) = INCOME(r);
+  Coefficient (all,r,REG) INCINDEX(r) # index of income, 1 before the simulation #;
+  Formula (all,r,REG) INCINDEX(r) = INCOME(r) / BASEINC(r);
+  ```
+
+- A formula marked `(initial)` is worked out once, from the data before the simulation; any other at every
+  point of the path. A formula for a coefficient that the solver carries forward (`VDPP`, `SAVE`, ...) is
+  refused: change the value in the database.
+- Linear variables and equations only: `(levels)` is refused, and so are a `Formula & Equation` in one
+  statement, a `Complementarity`, a qualifier set for all statements that follow (`(default=change)`), a
+  statement whose first word is no keyword (`Equaton`), a name declared twice, an `(integer)` coefficient, a
+  default for `(nonzero_by_zero)`, a `Mapping` that the equations need, and strong comments (`![[! ... !]]!`).
+- Reports of your own after the last equation (files, reads, formulas, writes): the solver passes them over. A
+  formula there for a coefficient that the equations use is none of them and counts.
+- The equivalent variation and its contributions (section 11 of `gtapv7.tab`, from the variable `uelasev` to
+  the welfare summary) are solved by the equations of your file, and equations of your own may read them.
+  `--welfare on` writes its tables as the standard model adds the contributions up. It works as long as the
+  section keeps its sets, variables, coefficients and formulas; an equation of it may be another one (next
+  section). Statements of your own may stand among them, where the place for them is.
 - The solver reads what the standard GTAP model, version 7, uses of the TABLO language. A change that brings in
   other constructs may not be read; the preparation then stops with an error.
 - For the condensation by the solver: one declaration for each `Variable`, `Coefficient`, `Equation` and `Set`
-  keyword, as in the standard file; equations linear in the variables, without a constant; in equations,
-  `IF[condition, ...]` and `IF[index in SET, ...]` as the standard model uses them (a condition on an index of
-  an equation, `(all,i,SET: condition)`, and "or" in a condition are not provided for); a substituted variable
-  stands in its equation outside sums, with the indices of the equation as its arguments (its own coefficient
-  may be any expression: the equation is divided by it).
+  keyword, as in the standard file; equations linear in the variables, without a constant; a substituted
+  variable stands in its equation outside sums, with the indices of the equation as its arguments (its own
+  coefficient may be any expression: the equation is divided by it). Conditions in equations are
+  `IF[condition, ...]` on the values of coefficients, `IF[index in SET, ...]` and
+  `IF[index = "element", ...]`, one in another if need be. Not provided for are a condition on an index of an
+  equation, `(all,i,SET: condition)`, "or", two indices compared, and an element that no set of the model file
+  lists, such as a region: there a coefficient that a `Formula` makes 1 or 0 does the same.
+
+### The contribution of a technical change on imports
+
+The standard model scales the contribution of a bilateral import-augmenting technical change (`ams`) to
+the equivalent variation by the factor of the exporting region, and the same term of `EV_ALT` by that of the
+importing one. Where `ams` is shocked the seven contributions therefore miss EV; GEMPACK's welfare file has
+the same gap, and a run with `--welfare on` says how large it is. The model that comes with the solver is
+left as GTAP publishes it. To have the contributions add up, change one word in a copy, in the equation
+`E_CNTtech_ams`:
+
+```text
+CNTtech_ams(c,s,d) = [0.01 * EVSCALFACT(d)] * VMSB(c,s,d) * ams(c,s,d);
+```
+
+(`EVSCALFACT(s)` in the standard model.) With a change of 20 per cent in the productivity of manufactures
+that the EU imports from the rest of the world, on the 3×3 example, the contributions then come to
+US$ 88,060.7 million where EV is 88,060.9, instead of 84,084.8. No other result changes.
 
 What has been tried and what has not:
 
@@ -166,13 +237,48 @@ What has been tried and what has not:
   80/120/160 steps) agree on all 719 results under each of the two closures (largest gaps 0.00002 percentage
   points and US$ 0.005 million), and under the standard closure the changed model gives the results of the
   standard model.
-- Tried: each check of the previous section, with a model file changed but not compiled
+- Tried: each check of the section before the last, with a model file changed but not compiled
   again, a folder with both pairs, a folder without compiled files, a new set worked out from other sets, an
-  equation added at the end of the model file, and a formula put after the last equation.
+  equation added at the end of the model file, and everything that the last section says is refused.
+- Tried: 25 equations and 10 formulas in forms that the standard model does not use (conditions, sums in sums
+  and in a denominator, an equation solved for its left side, a variable on both sides, a coefficient given
+  its values in pieces, indices in another order), on the 3×3 example: GEMSIM 12.2 (Gragg, 80/160/240 steps in
+  4 subintervals) has the same results in all 831 cells.
+- Tried: a formula behind the last equation for an elasticity that the equations use, and a default in front of
+  the `Read` that replaces it: the results of GEMSIM 12.2 (Gragg, 20/40/60 steps in 4 subintervals) in all 716
+  and 725 cells.
 - Tried: a copy of this folder named with `--model-dir` gives the same command files as the
   model that comes with the solver.
+- Tried: a model with variables of every kind of unit, a base-year value, and equations that read the
+  equivalent variation and its contributions, on the 3×3 example with tariffs of 100 and 150 per cent:
+  GEMSIM 12.2 (Gragg, 20/40/60 steps in 8 subintervals) has the same results in all 1,448 cells.
 - Not tried: the closure of the worked example with its swap on the full GTAP Data Base, and changes that
   bring in constructs of the TABLO language that the standard model does not use.
+
+### A database in which a region does not export a commodity
+
+The standard model divides by the value of the exports of every commodity from every region (the ratio
+`PW_PM`, which weighs domestic sales in the world summaries of output). The GTAP Data Base has exports of
+every pair; a database that keeps the zeros of its sources may not, and GEMPACK stops on it at that
+division. The solver runs such a database on the model as it is, and guards the pairs itself:
+
+- `PW_PM(c,r)` is 1 for a commodity `c` that region `r` does not export (the value a modeller would give
+  as the Zerodivide default of that formula);
+- the three export summaries of the pair, `vxwfob(c,r)`, `pxw(c,r)` and `qxw(c,r)`, do not change. Their
+  equations have no coefficient left for such a pair (0 = 0), and the solver holds the variable an
+  equation is named after unchanged wherever the equation has none.
+
+Nothing else of the model is touched, and a database with exports of every pair is solved as before. The
+preparation says what it guarded and lists the cells in `guarded.txt` of the prepared folder; every run
+repeats the first line and has it in its closing line (`guarded`). The guard gives what GEMPACK gives
+with the two changes written into the model file (`Zerodivide default 1.0;` around the formula of
+`PW_PM`, and `VXW(c,r) + IF[VXW(c,r) eq 0, 1.0]` for `VXW` on the left-hand side of `E_vxwfob`,
+`E_pxw` and `E_qxw`): on a 12 × 12 database with nine such pairs, no result outside the yardstick
+against GEMSIM on that changed model.
+
+Any other formula of the model file that divides by zero on a database still stops the preparation,
+with the coefficients and cells named: give that formula a Zerodivide default in a copy of the model,
+or aggregate until the value is not zero.
 
 ## Why the model files are here
 

@@ -9,7 +9,7 @@ are the same for the full database.
 |---|---|
 | `elastic_capital.tab` | The lines added to `gtapv7.tab`, above the comment `END OF GTAP model equations`: a parameter `ETAK` (the elasticity, 1.0 in every region), a variable `qeshift` and an equation `E_qeshift`: `qe(e,r) = ETAK(r) * pefactreal(e,r) + qeshift(e,r)` for capital. |
 | `scope_elastic_capital.cmf` | The standard closure of `..\scope_3x3.cmf` with the change switched on (`Swap qe(ENDWC,REG) = qeshift(ENDWC,REG);`) and the same shock lines. |
-| `tmsfse_elastic_capital.cmf` | The experiment of `..\tmsfse.cmf` (EU tariff on SSA food cut by 10 per cent) with the same swap. |
+| `tmsfse_elastic_capital.cmf` | The experiment of `..\tmsfse.cmf` (the power of the EU's tariff on food from SSA cut by 10 per cent) with the same swap. |
 
 ## What you need
 
@@ -18,7 +18,7 @@ compiled with TABLO can be used too, see "With TABLO" at the end.)
 
 ## Steps
 
-From the package folder (here `C:\gtap-fast-solver`), after route A (the demo) of the installation guide. This is route C of that guide.
+From the package folder (here `C:\gtap-fast-solver`). This is route C of the installation guide.
 
 **1. A model folder of your own**, with the model file and the condensation file of `model\`:
 
@@ -27,11 +27,10 @@ New-Item -ItemType Directory C:\gtap\my_model
 Copy-Item model\gtapv7.tab, model\gtapv7.sti C:\gtap\my_model
 ```
 
-**2. Change the model.** New statements go **above the comment `END OF GTAP model equations`** (line
-4379 of `gtapv7.tab`): the solver evaluates the formulas of the model file up to its last equation, and
-the reports that follow that comment (welfare summary, volumes, data checks) are not for it. With your
-own change, edit `gtapv7.tab` in any text editor. Here, the lines of `elastic_capital.tab` go just above
-that comment — in a text editor, or with these three lines:
+**2. Change the model.** New statements go **above the comment `END OF GTAP model equations`** (line 4379 of
+`gtapv7.tab`): the reports that follow it (welfare summary, volumes, data checks) are GEMPACK's to write, and
+the solver does not work them out. With your own change, edit `gtapv7.tab` in any text editor. Here, the lines
+of `elastic_capital.tab` go just above that comment — in a text editor, or with these three lines:
 
 ```powershell
 $tab = Get-Content C:\gtap\my_model\gtapv7.tab
@@ -51,8 +50,17 @@ model    = 'C:\gtap\my_model'
 ```
 
 **4. Prepare, and run under the standard closure.** Under the standard closure the change is switched off,
-so the run must give the results of route A of the installation guide — the check that the changed model was
-read as it should be:
+so the run must give the results of the standard model — the check that the changed model was read as it should
+be. That check needs the same run of the standard model. If you have not made it
+([the example](../README.md), or route A of the guide), make it first:
+
+```powershell
+Set-Content paths_3x3.toml "database = 'example_3x3'", "work = 'C:\gtap33_work'"
+julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml
+julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml
+```
+
+Then the changed model, and the comparison of the two:
 
 ```powershell
 julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_my_model.toml
@@ -60,14 +68,15 @@ julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope exampl
 julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_my_model\runs\tmsfse
 ```
 
-The first command begins with `model condensed: gtapv7.jct and gtapv7.jcs in C:\gtap\my_model; 873 blocks of
-the matrix, 72 variables substituted`: the solver has condensed the changed model and written the result
-beside the model file (about two seconds). Expect `no result outside the yardstick (716 compared)` and
+The preparation of the changed model begins with `model condensed: gtapv7.jct and gtapv7.jcs in
+C:\gtap\my_model; 873 blocks of the matrix, 72 variables substituted`: the solver has condensed it and
+written the result beside the model file (about two seconds). Expect `no result outside the yardstick (716 compared)` and
 `variables in one run only: 0 in the first, 1 in the second` (the new variable `qeshift`).
 
-After any later change of `gtapv7.tab` or `gtapv7.sti` the solver condenses the model again by itself at the
-next call (`model condensed again`); run `prepare.jl` again then, since a prepared closure belongs to the model
-it was made with.
+After any later change of `gtapv7.tab` or `gtapv7.sti`, prepare into a new folder: a prepared closure belongs to
+the model it was made with, a run refuses it for another one, and `prepare.jl` writes over nothing. Give the
+settings file another `work` folder (`work = 'C:\gtap33_my_model_2'`) and repeat the two commands. (The solver
+condenses the model again by itself.)
 
 **5. Switch the change on**: prepare the closure with the swap once, then run the scenario that repeats it:
 

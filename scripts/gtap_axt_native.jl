@@ -6,7 +6,9 @@ using ..GTAPAXTCompiler
 using ..GTAPHARState
 using ..GTAPTabCompiler
 using ..GTAPTabFormulaCodegen
+using ..GTAPModelText
 using ..GTAPGeneratedCode: generated_function  # (change 10)
+using ..GTAPGeneratedCode: generic, block_parts
 
 const AR = GTAPAXTReader
 const AC = GTAPAXTCompiler
@@ -50,6 +52,15 @@ end
 
 # (change 10) read when a formula pass is compiled, not when this file is loaded: as a package the file is
 # loaded once, when its compiled form is built
+# (generic form, gtap_generated_code.jl) Generic code is the same for every database of a model, and is compiled
+# with the solver package, in a process with one thread, for runs with four or eight.  So how it is laid out
+# follows neither the number of threads of the process that writes it nor the sizes of the sets: no loop of a
+# formula or of a backsolve is given to the threads (a loop is, as written, when its work passes a limit: the
+# same model then has one code for a 7 x 6 database and another for 10 x 10), and the blocks of the matrix go
+# into parts of a fixed number of blocks, which the refresh still runs side by side
+# (compile_axt_submatrix_pass).  Generic code is for small databases, whose refresh takes milliseconds.
+layout_threads() = generic() ? 1 : Threads.nthreads()
+
 function default_generated_formulas_per_partition()
     value = parse(Int, get(ENV, "GTAP_NATIVE_FORMULAS_PER_PARTITION", "32"))
     value > 0 || error("GTAP_NATIVE_FORMULAS_PER_PARTITION must be positive")
@@ -149,6 +160,9 @@ mutable struct AXTNativeState
     coefficients::Vector{Vector{Float64}}
     source_coefficient_numbers::Vector{Int32}
     scalar_source_coefficient_numbers::Vector{Int32}
+    # (read last) the values of a coefficient of the standard model whose Read stands behind the formula that gives its
+    # default, and those that were read: every refresh works the formula out, and puts them back
+    read_last::Vector{Tuple{Vector{Float64},Vector{Float64}}}
 end
 
 struct _AXTIndexBinding
@@ -170,6 +184,26 @@ function _read_string_sets(path, wanted)
     return output
 end
 
+"""
+Stops when an array of the database has its elements in another order than the sets of the model, or other ones: its
+numbers are taken by their places, and would go to the wrong elements without a word (GEMPACK stops on it too).  `axes`:
+the sets it is read for; `elements`: theirs, by name.  An array without labels has nothing to compare.
+"""
+function _check_labels(path, header, field, axes, elements)
+    length(axes) == length(field.labels) || return nothing
+    for (axis, labels) in zip(axes, field.labels)
+        wanted = get(elements, lowercase(axis), nothing)
+        (wanted === nothing || labels == wanted || labels == string.(eachindex(labels))) && continue
+        place = something(findfirst(index -> index > length(wanted) || labels[index] != wanted[index], eachindex(labels)),
+            length(labels) + 1)
+        error("in $path the array $(uppercase(header)) does not have the elements of the set $(uppercase(axis)) as sets.har ",
+            "has them: place $place is ", place > length(labels) ? "missing" : labels[place], place > length(wanted) ?
+            ", and the set has $(length(wanted))" : " and not $(wanted[place])", ".  Its numbers would go to the wrong ",
+            "elements: write the sets and the arrays of the database in one order")
+    end
+    return nothing
+end
+
 function gtap_runtime_sets(axt::AXTProgram, sets_path, parameter_path)
     named = _read_string_sets(sets_path, ("REG", "COMM", "MARG", "ACTS", "ENDW"))
     for (name, elements) in zip(axt.set_names, axt.set_elements)
@@ -189,6 +223,12 @@ function gtap_runtime_sets(axt::AXTProgram, sets_path, parameter_path)
         "GTAP endowment flags do not match ENDW",
     )
     size(mobility, 2) >= 3 || error("GTAP endowment flags require three mobility types")
+    _check_labels(parameter_path, "eflg", mobility_field, ["endw", "endwt"], named)
+    for (endowment, flags) in zip(named["endw"], eachrow(mobility))
+        count(!iszero, flags) == 1 || error("in $parameter_path the array EFLG gives the endowment $endowment ",
+            count(!iszero, flags), " types of mobility: it has to have one, by a number other than 0 under mobile, ",
+            "sluggish or fixed")
+    end
     named["endwm"] = [
         named["endw"][index] for index in eachindex(named["endw"])
         if !iszero(mobility[index, 1])
@@ -250,29 +290,41 @@ function _resolve_layouts(layouts, sets)
     return output
 end
 
-function _load_tab_context(tab_path, basedata_path, parameter_path, sets)
+# (read last) What the standard model file reads if the data file has it (`ifheaderexists`), and what it reads behind the
+# formula that gives its default: for both, ESUBQ alone (tests\regression.jl compares this with the file).  For a model of
+# the user's own the two are looked up in its text.
+const STANDARD_OPTIONAL_READS = Set(["esubq"])
+const STANDARD_READ_LAST = ("esubq",)
+
+"""
+The model file and the values that its Read statements take from the database, by coefficient.  `elements`: the elements
+of the sets by name, which the arrays have to have in the same order.  Of a model of the user's own (`own_text`) the
+program has the formulas that are to be worked out (GTAPModelText.program_in_force).
+"""
+function _load_tab_context(tab_path, basedata_path, parameter_path, elements, own_text)
     program = TC.parse_tab_program_file(tab_path)
-    data_reads = [read_spec for read_spec in program.reads if read_spec.file_name == "gtapdata"]
-    parameter_reads = [
-        read_spec for read_spec in program.reads if read_spec.file_name == "gtapparm"
-    ]
-    data = HS.load_har_template(
-        basedata_path,
-        Set(read_spec.header for read_spec in data_reads);
-        writable=false,
-    )
-    parameters = HS.load_har_template(
-        parameter_path,
-        Set(read_spec.header for read_spec in parameter_reads);
-        writable=false,
-    )
+    optional = own_text ? GTAPModelText.optional_reads(tab_path) : STANDARD_OPTIONAL_READS
+    axes = Dict(item.name => [qualifier.set_name for qualifier in item.qualifiers] for item in program.coefficients)
     inputs = Dict{String,Any}()
-    for read_spec in data_reads
-        inputs[read_spec.name] = data.fields[read_spec.header].values
+    for (file_name, path) in (("gtapdata", basedata_path), ("gtapparm", parameter_path))
+        reads = [read_spec for read_spec in program.reads if read_spec.file_name == file_name]
+        fields = HS.load_har_template(path, Set(read_spec.header for read_spec in reads); require_all=false,
+            writable=false).fields
+        taken = Set{String}()
+        for read_spec in reads
+            field = get(fields, read_spec.header, nothing)
+            if field === nothing
+                read_spec.name in optional && continue
+                error("Missing HAR fields: $(read_spec.header) (the model reads $(uppercase(read_spec.name)) from it, in $path)")
+            end
+            _check_labels(path, read_spec.header, field, get(axes, read_spec.name, String[]), elements)
+            # two coefficients read from one header have values of their own each: what is done to one of them, by a
+            # formula or by the simulation, is not done to the other
+            inputs[read_spec.name] = read_spec.header in taken ? copy(field.values) : field.values
+            push!(taken, read_spec.header)
+        end
     end
-    for read_spec in parameter_reads
-        inputs[read_spec.name] = parameters.fields[read_spec.header].values
-    end
+    own_text && (program = GTAPModelText.program_in_force(program, tab_path, keys(inputs)))
     return program, inputs
 end
 
@@ -491,7 +543,7 @@ _expression_work(expression::AXTSum, state) =
     length(state.sets[expression.set_number]) * _expression_work(expression.body, state)
 
 function _parallel_formula_loop(formula, state; minimum_work=100_000.0)
-    Threads.nthreads() > 1 || return nothing
+    layout_threads() > 1 || return nothing
     isempty(formula.loops) && return nothing
     references = _coefficient_references!(Set{Int32}(), formula.expression)
     formula.target.number in references && return nothing
@@ -505,7 +557,7 @@ function _parallel_formula_loop(formula, state; minimum_work=100_000.0)
     )
     loop_work * _expression_work(formula.expression, state) >= minimum_work || return nothing
     return findlast(
-        loop -> length(state.sets[loop.set_number]) >= Threads.nthreads(),
+        loop -> length(state.sets[loop.set_number]) >= layout_threads(),
         formula.loops,
     )
 end
@@ -725,10 +777,30 @@ function _compile_formula(formula, state)
     return statement, parallel_position !== nothing
 end
 
+"""
+The number of the first formula of a compiled model that the condensation made.  Before it stand the formulas of the model
+file and those that TABLO makes of its assertions, sets and mappings, 309 for the standard model; the solver's own
+condensation leaves 309 places empty.  Those it made are for coefficients that it named itself, C00286 (TABLO) or jc00001,
+and that the model file does not have (`declared`).
+"""
+function first_generated_formula(axt::AXTProgram, declared)
+    function made(recipe)
+        place = something(findfirst(==("O:="), recipe.tokens), 0)
+        target = findlast(token -> occursin(r"^C\d+$", token), @view recipe.tokens[1:place])
+        target === nothing && return false
+        name = lowercase(axt.coefficients[parse(Int, recipe.tokens[target][2:end])].name)
+        return occursin(r"^j?c\d{5}$", name) && !(name in declared)
+    end
+    first_made = something(findfirst(made, axt.formulas), length(axt.formulas) + 1)
+    all(made, @view axt.formulas[first_made:end]) || error("the compiled model has formulas of the model file among those ",
+        "that the condensation made")
+    return first_made
+end
+
 function compile_generated_formula_pass(
     axt::AXTProgram,
     sets;
-    first_formula=310,
+    first_formula,
     formulas_per_partition=default_generated_formulas_per_partition(),
 )
     formulas_per_partition > 0 || error("Formula partition size must be positive")
@@ -772,6 +844,10 @@ function compile_generated_formula_pass(
         threaded_formula_count,
     )
 end
+
+"The formulas that the condensation made: the last ones of the compiled model, as many as their pass has."
+generated_formulas(state::AXTNativeState) = AC.parse_generated_formulas(state.axt;
+    first_formula=length(state.axt.formulas) - state.generated_formula_pass.formula_count + 1)
 
 function evaluate_generated_formulas!(pass::CompiledAXTFormulaPass, coefficients, skip=nothing)
     # (change 9c) `skip`: one flag per formula, true to leave it out
@@ -829,7 +905,7 @@ function _selected_backsolves(axt, requested_names)
 end
 
 function _parallel_backsolve_loop(backsolve, state; minimum_work=100_000.0)
-    Threads.nthreads() > 1 || return nothing
+    layout_threads() > 1 || return nothing
     isempty(backsolve.loops) && return nothing
     references = _variable_references!(Set{Int32}(), backsolve.expression)
     backsolve.target.number in references && return nothing
@@ -843,7 +919,7 @@ function _parallel_backsolve_loop(backsolve, state; minimum_work=100_000.0)
     )
     loop_work * _expression_work(backsolve.expression, state) >= minimum_work || return nothing
     return findlast(
-        loop -> length(state.sets[loop.set_number]) >= Threads.nthreads(),
+        loop -> length(state.sets[loop.set_number]) >= layout_threads(),
         backsolve.loops,
     )
 end
@@ -1071,8 +1147,12 @@ function _layout_offsets(layouts, retained_numbers)
     offsets = zeros(Int64, length(layouts))
     next_offset = Int64(1)
     for number in retained_numbers
+        # A variable or an equation over a set that is empty in this database has no component and takes no
+        # room: a database without a sluggish endowment has no E_qes2, one without a sector-specific
+        # endowment no E_qes3.  (Until version 2.0.0 the solver stopped here with "Unresolved AXT layout
+        # E_qes2".  A set whose elements cannot be worked out at all is refused in gtap_runtime_sets.)
         count = layouts[number].component_count
-        count > 0 || error("Unresolved AXT layout $(layouts[number].name)")
+        count >= 0 || error("Unresolved AXT layout $(layouts[number].name)")
         offsets[number] = next_offset
         next_offset += count
     end
@@ -1162,7 +1242,10 @@ function compile_axt_submatrix_pass(state::AXTNativeState, sti)
     # (change 7) more partitions than threads balance the threads when many blocks are skipped
     partitions_per_thread = parse(Int, get(ENV, "GTAP_NATIVE_SUBMATRIX_PARTITIONS_PER_THREAD", "1"))
     partitions_per_thread >= 1 || error("GTAP_NATIVE_SUBMATRIX_PARTITIONS_PER_THREAD must be positive")
-    ranges = _balanced_contiguous_ranges(symbolic_counts, Threads.nthreads() * partitions_per_thread)
+    # (generic form) parts of a fixed number of blocks, whatever the sizes of the sets: the same parts for
+    # every database of the model.  The values come out in the order of the blocks either way.
+    ranges = generic() ? block_parts(length(blocks)) :
+        _balanced_contiguous_ranges(symbolic_counts, Threads.nthreads() * partitions_per_thread)
     partition_runs = Function[]
     partition_symbolic_counts = Int64[]
     for range in ranges
@@ -1306,27 +1389,66 @@ function _tab_names!(found::Set{String}, expression)
     return found
 end
 
+# (model text) A formula marked (initial) gives a coefficient its value before the simulation; from there the
+# coefficient stays as it is or moves by an Update statement.  Of the standard model every formula is worked out again
+# at each refresh, the initial ones too, and what that gets wrong is put right by rules of its own
+# (correct_auxiliary_welfare_derivative!, gtap_nonlinear_state.jl).  For a model of the user's own
+# (gtap_model_text.jl) they are worked out here, once, and left out of the refresh.
+function _without_initial_formulas(context)
+    program = context.program
+    every_time = [formula for formula in program.formulas if !GTAPModelText.is_initial(formula)]
+    return TC.TabEvaluationContext(
+        TC.TabProgram(program.coefficients, program.variables, every_time, program.equations, program.reads),
+        context.sets, context.values, context.bindings)
+end
+
 """
-(11 December 2026) The formulas of the model file are evaluated up to its last equation (`through`).  A coefficient
-that an equation uses and that gets its values only from a formula after that point would stay at zero; TABLO
-merely warns about such an order.  Refused here, with the coefficient named.
+The initial formulas of the model file, one by one in its order, from the data as they were read.  One that reads
+coefficients which other formulas make needs those first: the formulas of a refresh are gone through before it, and again
+when they depend on an initial value that has come in since.
 """
-function _check_tab_formula_order(program, through)
-    used = Set{String}()
-    foreach(equation -> _tab_names!(used, equation.expression), program.equations)
-    assigned = Set{String}(lowercase(read.name) for read in program.reads)
-    for formula in program.formulas
-        formula.source_index <= through && push!(assigned, lowercase(formula.target.name))
+function _work_out_initial_formulas!(state, through)
+    context = state.tab_context
+    formulas = [formula for formula in context.program.formulas if formula.source_index <= through]
+    names(formula) = foldl((found, qualifier) -> qualifier.condition === nothing ? found :
+        _tab_names!(found, qualifier.condition), formula.qualifiers; init=_tab_names!(Set{String}(), formula.expression))
+    made_of = Dict{String,Set{String}}()               # of each coefficient that a refresh makes, what it is made of
+    for formula in formulas
+        GTAPModelText.is_initial(formula) ||
+            union!(get!(() -> Set{String}(), made_of, lowercase(formula.target.name)), names(formula))
     end
-    for formula in program.formulas
-        formula.source_index > through || continue
-        target = lowercase(formula.target.name)
-        target in used && !(target in assigned) && error("the coefficient $target of gtapv7.tab gets its values ",
-            "only from a formula after the last equation of the model, and an equation uses it.  The solver ",
-            "evaluates the formulas up to the last equation: put the formula before the equations that use ",
-            "$target and compile the model again (model\\README.md, what a changed model may contain).")
+    function depends(name, changed, seen=Set{String}())
+        name in seen && return false
+        push!(seen, name)
+        return any(other -> other in changed || depends(other, changed, seen), get(() -> Set{String}(), made_of, name))
+    end
+    gone_through, changed = false, Set{String}()
+    for formula in formulas
+        GTAPModelText.is_initial(formula) || continue
+        made = filter(name -> haskey(made_of, name), names(formula))
+        if !isempty(made) && (!gone_through || any(name -> depends(name, changed), made))
+            FC.evaluate_compiled_tab_formulas!(state.source_formula_pass, context)
+            _guard_zero_by_zero!(state)
+            gone_through = true
+            empty!(changed)
+        end
+        TC._tab_each_qualifier!(formula.qualifiers, context) do
+            value = TC._tab_eval(formula.expression, context, formula.zero_divide_default)
+            TC._tab_assign!(formula.target, value, context, formula.zero_divide_default)
+        end
+        push!(changed, lowercase(formula.target.name))
     end
     return nothing
+end
+
+"""
+The coefficients of the model file that have values: those that were read and those that a formula gives them to.  What the
+reports behind the last equation work out is not among them.
+"""
+function coefficients_with_values(state::AXTNativeState)
+    program, through = state.tab_context.program, state.source_formula_pass.through_source_index
+    return union(Set{String}(read.name for read in program.reads if read.file_name in ("gtapdata", "gtapparm")),
+        (formula.target.name for formula in program.formulas if formula.source_index <= through))
 end
 
 function prepare_axt_native_state(
@@ -1337,6 +1459,7 @@ function prepare_axt_native_state(
     parameter_path,
     ;
     timings=nothing,
+    own_text::Bool=false,
 )
     started = time_ns()
     axt = AR.read_axt(axt_path)
@@ -1347,30 +1470,36 @@ function prepare_axt_native_state(
         Dict{String,Int64}(element => index for (index, element) in pairs(elements))
         for elements in sets
     ]
-    tab_program, inputs = _load_tab_context(tab_path, basedata_path, parameter_path, sets)
-    tab_inputs_done = time_ns()
     named_sets = Dict(
         lowercase(name) => elements for (name, elements) in zip(axt.set_names, sets)
         if !isempty(elements)
     )
+    tab_program, inputs = _load_tab_context(tab_path, basedata_path, parameter_path, named_sets, own_text)
+    tab_inputs_done = time_ns()
+    own_text && GTAPModelText.check_indices(tab_path, tab_program, named_sets)
     tab_context = TC.initialize_tab_context(tab_program, named_sets; inputs=inputs)
     tab_context_done = time_ns()
-    through = maximum(equation.source_index for equation in tab_program.equations)
-    _check_tab_formula_order(tab_program, through)
+    # the formulas up to the last equation; of a model of the user's own all that are left of them, wherever they stand
+    through = own_text ? typemax(Int64) : maximum(equation.source_index for equation in tab_program.equations)
+    read_last = Tuple{Vector{Float64},Vector{Float64}}[]
+    own_text || for name in STANDARD_READ_LAST
+        haskey(inputs, name) || continue
+        values = tab_context.values[name].values
+        push!(read_last, (values, copy(values)))
+    end
     source_formula_pass = try
         FC.compile_tab_formula_pass(
-            tab_context;
+            own_text ? _without_initial_formulas(tab_context) : tab_context;
             through_source_index=through,
         )
     catch problem
-        # (11 December 2026) the formulas of the reports at the end of the standard model (welfare summary,
-        # volumes, data checks) cannot be evaluated here; they come into the pass when an equation is put after
-        # them
-        occursin("Unknown compiled TAB array", sprint(showerror, problem)) || rethrow()
-        error(sprint(showerror, problem), ".  The solver evaluates the formulas of gtapv7.tab up to the last ",
-            "equation of the model, and cannot evaluate those of the reports that follow the comment \"END OF ",
-            "GTAP model equations\" in the standard model.  Put new statements before that comment and compile ",
-            "the model again (model\\README.md, what a changed model may contain).")
+        # the formulas of the reports at the end of the standard model (welfare summary, volumes, data checks) cannot be
+        # worked out here; they come into the pass when an equation is put after them
+        occursin("Unknown compiled TAB", sprint(showerror, problem)) || rethrow()
+        error(sprint(showerror, problem), ".  The solver works out the formulas of gtapv7.tab up to the last ",
+            "equation of the model, and cannot do so for those of the reports that follow the comment \"END OF ",
+            "GTAP model equations\" in the standard model, nor for a function other than LOGE.  Put new statements before ",
+            "that comment (model\\README.md, what a changed model may contain).")
     end
     source_compile_done = time_ns()
     coefficient_layouts = _resolve_layouts(axt.coefficients, sets)
@@ -1382,7 +1511,8 @@ function prepare_axt_native_state(
         tab_context,
     )
     layouts_done = time_ns()
-    generated_formula_pass = compile_generated_formula_pass(axt, sets)
+    generated_formula_pass = compile_generated_formula_pass(axt, sets;
+        first_formula=first_generated_formula(axt, Set(item.name for item in tab_program.coefficients)))
     generated_compile_done = time_ns()
     state = AXTNativeState(
         axt,
@@ -1397,7 +1527,9 @@ function prepare_axt_native_state(
         coefficients,
         source_numbers,
         scalar_numbers,
+        read_last,
     )
+    own_text && _work_out_initial_formulas!(state, through)
     refresh_axt_coefficients!(state)
     refresh_done = time_ns()
     if timings !== nothing
@@ -1482,8 +1614,7 @@ end
 # writes it is surely zero, it is not a coefficient of the model file, and it is zero in every element now.
 function _analyse_zero_formulas!(record::_ZeroFormulaRecord, state::AXTNativeState)
     record.analysed = true
-    formulas = AC.parse_generated_formulas(state.axt)
-    length(formulas) == length(record.skip) || return record
+    formulas = generated_formulas(state)
     coefficients = state.coefficients
     written = Set{Int32}(formula.target.number for formula in formulas)
     sources = Set{Int32}(state.source_coefficient_numbers)
@@ -1540,9 +1671,116 @@ function _evaluate_generated_formulas_skipping_zeros!(state::AXTNativeState)
     return coefficients
 end
 
+# (guard) A formula of the model file that divides zero by zero where no Zerodivide default is in force.  The
+# generated code gives NaN there and goes on; GEMPACK stops.  For the coefficients named here the solver puts the
+# value a modeller would write as the default, and works out again, cell by cell, what the model file computes
+# from them.  The case: PW_PM(c,r), the ratio of the FOB to the basic value of the exports of commodity c from
+# region r, in a database where some pairs export nothing; it weighs domestic sales in the world summaries of
+# output (VOW), and 1 is the ratio of a pair whose two values are equal.  A coefficient that is not named here
+# and comes out not finite stops the preparation, as before.
+const ZERO_BY_ZERO_VALUES = Dict{String,Float64}("pw_pm" => 1.0)
+
+mutable struct _ZeroByZeroGuard
+    targets::Vector{Tuple{String,Float64,Vector{Float64}}}    # coefficient, its value where 0/0, its array
+    dependents::Vector{Any}       # formulas of the model file that read them, directly or not, in file order
+    cells::Vector{Tuple{String,Vector{Int}}}                  # what the last refresh gave the value to
+end
+
+const _ZERO_BY_ZERO_GUARDS = WeakKeyDict{Any,_ZeroByZeroGuard}()
+const _ZERO_BY_ZERO_LOCK = ReentrantLock()
+
+function _zero_by_zero_guard(state::AXTNativeState)
+    return lock(_ZERO_BY_ZERO_LOCK) do
+        get!(_ZERO_BY_ZERO_GUARDS, state) do
+            context = state.tab_context
+            through = state.source_formula_pass.through_source_index
+            formulas = [formula for formula in context.program.formulas if formula.source_index <= through]
+            target_of(formula) = lowercase(formula.target.name)
+            targets = Tuple{String,Float64,Vector{Float64}}[]
+            for name in sort!(collect(keys(ZERO_BY_ZERO_VALUES)))
+                array = get(context.values, name, nothing)
+                array isa TC.TabArray || continue
+                own = [formula for formula in formulas if target_of(formula) == name]
+                # one formula, a quotient, no default in force: a model file that guards it itself needs nothing
+                length(own) == 1 && only(own).zero_divide_default === nothing &&
+                    only(own).expression isa TC.TabBinary && only(own).expression.operator == :/ || continue
+                push!(targets, (name, ZERO_BY_ZERO_VALUES[name], array.values))
+            end
+            affected = Set{String}(first.(targets))
+            dependents = Any[]
+            for formula in formulas
+                target_of(formula) in first.(targets) && continue
+                isempty(intersect(_tab_names!(Set{String}(), formula.expression), affected)) && continue
+                push!(affected, target_of(formula))
+                push!(dependents, formula)
+            end
+            _ZeroByZeroGuard(targets, dependents, Tuple{String,Vector{Int}}[])
+        end
+    end
+end
+
+# A formula of the model file again, for the cells of its coefficient that are not a number.
+function _formula_where_not_a_number!(formula, context)
+    target = formula.target
+    if target isa TC.TabIdentifier
+        value = context.values[target.name]
+        value isa Float64 && isnan(value) && (context.values[target.name] =
+            Float64(TC._tab_eval(formula.expression, context, formula.zero_divide_default)))
+        return nothing
+    end
+    array = context.values[target.name]
+    array isa TC.TabArray && any(isnan, array.values) || return nothing
+    TC._tab_each_qualifier!(formula.qualifiers, context) do
+        component = TC._tab_array_component(array, TC._tab_call_labels(target, context, nothing))
+        isnan(array.values[component]) && (array.values[component] =
+            Float64(TC._tab_eval(formula.expression, context, formula.zero_divide_default)))
+    end
+    return nothing
+end
+
+function _guard_zero_by_zero!(state::AXTNativeState)
+    guard = _zero_by_zero_guard(state)
+    isempty(guard.targets) && return nothing
+    empty!(guard.cells)
+    for (name, value, array) in guard.targets
+        any(isnan, array) || continue
+        cells = findall(isnan, array)
+        array[cells] .= value
+        push!(guard.cells, (name, cells))
+    end
+    isempty(guard.cells) && return nothing
+    foreach(formula -> _formula_where_not_a_number!(formula, state.tab_context), guard.dependents)
+    return nothing
+end
+
+"""
+What the guard of formulas that divide zero by zero did at the last refresh: for each coefficient its name, the
+value it was given and the cells, as `PW_PM(oil,ind)`.  Empty for a database that needs none.
+"""
+function zero_by_zero_cells(state::AXTNativeState)
+    guard = _zero_by_zero_guard(state)
+    found = NamedTuple[]
+    for (name, cells) in guard.cells
+        array = state.tab_context.values[name]
+        labels = String[]
+        for index in cells
+            parts, rest = String[], index - 1
+            for (axis, size) in zip(array.axes, array.dimensions)
+                push!(parts, state.tab_context.sets[axis][rest % size + 1])
+                rest ÷= size
+            end
+            push!(labels, uppercase(name) * "(" * join(parts, ",") * ")")
+        end
+        push!(found, (name=uppercase(name), value=ZERO_BY_ZERO_VALUES[name], cells=labels))
+    end
+    return found
+end
+
 function refresh_axt_coefficients!(state::AXTNativeState; timings=nothing)
     started = time_ns()
     FC.evaluate_compiled_tab_formulas!(state.source_formula_pass, state.tab_context)
+    foreach(((values, read),) -> copyto!(values, read), state.read_last)
+    _guard_zero_by_zero!(state)
     source_done = time_ns()
     for number in state.scalar_source_coefficient_numbers
         name = lowercase(state.coefficient_layouts[number].name)

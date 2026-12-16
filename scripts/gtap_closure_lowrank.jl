@@ -3,6 +3,7 @@ module GTAPClosureLowRank
 using LinearAlgebra
 using Serialization
 using SparseArrays
+using ..GTAPPardisoGMRES: equation_weights, weighted_norm
 
 const CLOSURE_LOW_RANK_CACHE_VERSION = 1
 
@@ -161,17 +162,25 @@ function finalize_low_rank_preconditioner(
         NaN,
     )
     workspace = ClosureLowRankWorkspace(provisional)
-    validation_rhs = [sin(0.001 * index) + cos(0.0007 * index) for index in 1:rows]
-    validation_solution = similar(validation_rhs)
-    apply_closure_preconditioner!(
-        validation_solution,
-        provisional,
-        validation_rhs,
-        solve_standard!,
-        workspace,
-    )
-    residual = target_matrix * validation_solution - validation_rhs
-    relative_residual = norm(residual) / max(norm(validation_rhs), eps(Float64))
+    # A system solved by the corrected factor.  Each equation counts by its own size, as in the linear solves: the rows
+    # of the matrix differ by nine orders of magnitude and more, and in a plain norm what rounding leaves in the largest
+    # of them failed a good correction (3x3 example, a factor in double precision: 3.5e-3, by size 2.6e-4).  Where one
+    # application leaves more than the limit, a second takes up what it left: a correction that is right brings that
+    # down, one that is wrong does not (2.7 in the example).  Without a limit (a factor in single precision) the number is
+    # only recorded, in the plain norm.
+    weights = validation_tolerance < floatmax(Float64) ? equation_weights(target_matrix) : ones(Float64, rows)
+    validation_rhs = [(sin(0.001 * index) + cos(0.0007 * index)) / weights[index] for index in 1:rows]
+    validation_norm = weighted_norm(validation_rhs, weights)
+    validation_solution, application = zeros(Float64, rows), zeros(Float64, rows)
+    residual = copy(validation_rhs)
+    relative_residual = Inf
+    for _ in 1:2
+        apply_closure_preconditioner!(application, provisional, residual, solve_standard!, workspace)
+        validation_solution .+= application
+        residual .= validation_rhs .- target_matrix * validation_solution
+        relative_residual = weighted_norm(residual, weights) / validation_norm
+        relative_residual <= validation_tolerance && break
+    end
     relative_residual <= validation_tolerance || error(
         "Closure low-rank validation residual $relative_residual exceeds $validation_tolerance " *
         "(Schur condition $schur_condition)",
@@ -302,15 +311,11 @@ function load_low_rank_preconditioner_cache(
     cache_path = abspath(path)
     isfile(cache_path) || error("Closure low-rank cache does not exist: $cache_path")
     payload = deserialize(cache_path)
-    payload.format_version == CLOSURE_LOW_RANK_CACHE_VERSION || error(
-        "Unsupported closure low-rank cache version $(payload.format_version)",
-    )
-    payload.target_artifact_id == string(target_artifact_id) || error(
-        "Closure low-rank cache target artifact does not match the current artifact",
-    )
-    payload.standard_artifact_id == string(standard_artifact_id) || error(
-        "Closure low-rank cache standard artifact does not match the current preconditioner",
-    )
+    # a correction that was stored for another matrix (the closure was prepared again since, from another database or by
+    # another version) is of no use here, and the caller works out a new one
+    payload.format_version == CLOSURE_LOW_RANK_CACHE_VERSION &&
+        payload.target_artifact_id == string(target_artifact_id) &&
+        payload.standard_artifact_id == string(standard_artifact_id) || return nothing
     payload.rows == size(target_matrix, 1) || error(
         "Closure low-rank cache row count does not match the target matrix",
     )

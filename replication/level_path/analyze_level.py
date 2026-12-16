@@ -5,12 +5,15 @@ on the level path.
     python analyze_level.py <level_run_results_folder> [<geometric_run_results_folder>]
 
 Yardstick: outside when |a-b| > max(floor, 0.02*max(|a|,|b|)); floor 0.01 for percentage changes
-(pmw, pm_cr), 1.0 for US$ million (cnt*)."""
+(pmw, pm_cr), 1.0 for US$ million (cnt*).
+
+Reads the 58 cells from ..\\tables\\exp_stress_cells_outside.csv and writes level_path_58_cells.csv beside this
+script."""
 import csv, sys
 from pathlib import Path
 
-ARCHIVE = Path(r"G:\My Drive\_RAK_\analytics\CGE\results_archive\2026_12_03_002_controlled_benchmark_stress_test")
-OUT = Path(r"G:\My Drive\_RAK_\analytics\_results\2026_12_08_006_level_path_rerun")
+HERE = Path(__file__).resolve().parent
+CELLS = HERE.parent / "tables" / "exp_stress_cells_outside.csv"
 COMPARISON = "eu_tha_k200: solver, reference against GEMPACK, Gragg 8-16-24, 4 subintervals"
 
 
@@ -31,7 +34,7 @@ def outside(a, b, floor):
 def main():
     level = load_solution(sys.argv[1])
     geometric = load_solution(sys.argv[2]) if len(sys.argv) > 2 else None
-    cells = [row for row in csv.DictReader(open(ARCHIVE / "outputs" / "stress_cells_outside.csv", newline=""))
+    cells = [row for row in csv.DictReader(open(CELLS, newline=""))
              if row["comparison"] == COMPARISON]
     assert len(cells) == 58, len(cells)
     rows = [["variable", "element", "solver_geometric_archived", "solver_geometric_rerun", "solver_level",
@@ -54,7 +57,7 @@ def main():
         rows.append([key[0], key[1], f"{archived:.6f}", "" if rerun is None else f"{rerun:.6f}", f"{now:.6f}",
                      f"{gempack:.6f}", f"{abs(archived - gempack):.5f}", f"{abs(now - gempack):.5f}",
                      "yes", "yes" if out_after else "no"])
-    with open(OUT / "level_path_58_cells.csv", "w", newline="") as stream:
+    with open(HERE / "level_path_58_cells.csv", "w", newline="") as stream:
         csv.writer(stream).writerows(rows)
     print(f"58 cells; on the level path {resolved} inside the yardstick against GEMPACK, {len(still_out)} still outside")
     if geometric:

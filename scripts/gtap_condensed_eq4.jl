@@ -367,55 +367,23 @@ function read_compact_eq4(path::AbstractString; wanted=EQ4_REQUIRED_HEADERS)
     return records
 end
 
-function parse_cmf_exogenous(path::AbstractString)
-    text = join((first(split(line, '!'; limit=2)) for line in eachline(path)), '\n')
-    matched = match(r"(?is)\bExogenous\b(.*?);", text)
-    matched === nothing && error("No Exogenous block found in $path")
-    names = split(replace(matched.captures[1], ',' => ' '))
-    return Set(lowercase.(strip.(names)))
-end
+# (command files, read strictly) The readers of a command file hand over to gtap_command_file.jl, which reads a
+# statement or refuses it, with its line.  Read by a pattern that was looked for in the text, a Shock statement
+# of another form ("Shock tms = uniform -10 ;", one without its equals sign or its semicolon) was passed over
+# without a word and the run went on without the shock; and a component shocked twice had its two shocks added
+# up on the right-hand side of the linear system (shock_rhs) while the update of the data took the second.  Of
+# several Exogenous lists, which GEMPACK takes together, only the first was read.
+include(joinpath(@__DIR__, "gtap_command_file.jl"))
 
-function parse_cmf_swaps(path::AbstractString)
-    text = join((first(split(line, '!'; limit=2)) for line in eachline(path)), '\n')
-    side_pattern = raw"([A-Za-z][A-Za-z0-9_]*)(?:\s*\((.*?)\))?"
-    pattern = Regex("(?is)\\bSwap\\s+" * side_pattern * "\\s*=\\s*" * side_pattern * "\\s*;")
-    swaps = NamedTuple[]
-    for matched in eachmatch(pattern, text)
-        selectors(value) = value === nothing ? String[] : strip.(split(String(value), ','))
-        push!(swaps, (
-            left=(
-                variable=lowercase(String(matched.captures[1])),
-                selectors=selectors(matched.captures[2]),
-            ),
-            right=(
-                variable=lowercase(String(matched.captures[3])),
-                selectors=selectors(matched.captures[4]),
-            ),
-        ))
-    end
-    return swaps
-end
+parse_cmf_exogenous(path::AbstractString) = GTAPCommandFile.exogenous_names(path)
 
-function parse_cmf_shocks(path::AbstractString)
-    text = join((first(split(line, '!'; limit=2)) for line in eachline(path)), '\n')
-    shocks = NamedTuple[]
-    pattern = r"(?is)\bShock\s+([A-Za-z][A-Za-z0-9_]*)\s*(?:\((.*?)\))?\s*=\s*([-+0-9.eEdD]+)\s*;"
-    for matched in eachmatch(pattern, text)
-        labels = String[]
-        if matched.captures[2] !== nothing
-            for raw_label in split(matched.captures[2], ',')
-                push!(labels, strip(strip(raw_label), ['\'', '"']))
-            end
-        end
-        raw_value = replace(matched.captures[3], 'd' => 'e', 'D' => 'E')
-        push!(shocks, (
-            variable=lowercase(matched.captures[1]),
-            labels=labels,
-            value=parse(Float64, raw_value),
-        ))
-    end
-    return shocks
-end
+parse_cmf_swaps(path::AbstractString) =
+    NamedTuple[(left=swap.left, right=swap.right) for swap in GTAPCommandFile.swap_statements(path)]
+
+# `repeats=true` for a scope file, whose Shock statements only name components: one named twice counts once
+parse_cmf_shocks(path::AbstractString; repeats::Bool=false) =
+    NamedTuple[(variable=shock.variable, labels=shock.labels, value=shock.value)
+               for shock in GTAPCommandFile.shock_statements(path; repeats=repeats)]
 
 function eq4_set_elements(records::AbstractDict)
     names = String.(records["STNM"])

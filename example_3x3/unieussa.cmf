@@ -8,3 +8,7 @@ Shock tms("Svces","SSA","EU") = -0.0236812755;
 Shock txs("Food","EU","SSA") = -6.4243069;
 Shock txs("Mnfcs","EU","SSA") = -2.8485389;
 Shock txs("Svces","EU","SSA") = -1.3570884;
+! The results by group of shocks (GEMPACK's subtotals): what the tariffs and what the export taxes bring.
+! A run writes them to subtotals.csv; with --welfare on also a welfare file for each group.
+Subtotal tms = the EU's import tariffs on goods from SSA ;
+Subtotal txs = the EU's export taxes and subsidies on goods to SSA ;

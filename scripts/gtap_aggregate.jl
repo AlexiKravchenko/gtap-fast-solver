@@ -9,9 +9,13 @@ module GTAPAggregate
 # - elasticities and the CDE parameters are averages weighted by the flows they apply to;
 #   an elasticity that is the same in every region of the source database (as GTAP's are) is
 #   averaged with world weights, as GTAPAgg does, and stays the same in every region; one that differs
-#   between regions is averaged region by region;
+#   between regions is averaged region by region.  Where all weights are zero (a commodity that a region does not
+#   import, say) it is the simple average of what is merged: GTAPAgg writes 0 there, and the parameter is lost;
 # - the mobility of an aggregated endowment is that of the largest of its parts (by world value),
-#   and its transformation elasticity is the one the mapping file gives, or else an average.
+#   and its transformation elasticity is the one the mapping file gives, for every region, or else the average of
+#   its parts in each region, weighted by their supply.
+#
+# A mapping that keeps every element as it is leaves the flows and the parameters of the database as they are.
 #
 # The mapping is a GTAPAgg aggregation file (.agg): six sections, each opened and closed by a line
 # that starts with "=", for new sectors, sector mapping, new regions, region mapping, new endowments
@@ -107,9 +111,13 @@ function read_agg_file(path::AbstractString)
         name = String(fields[1])
         valid_name(name) || error("$path: endowment name \"$name\" must start with a letter and have at most 12 letters, digits or underscores")
         push!(endowment_names, name)
-        if length(fields) >= 3
-            value = tryparse(Float64, replace(fields[3], r"[dD]" => "e"))
-            value === nothing || (etrae[name] = value)
+        # an elasticity, or nothing or dashes for the average of the database's: anything else is a slip of the pen,
+        # and averaging it away would change the model without a word
+        given = length(fields) >= 3 ? fields[3] : ""
+        if any(!=('-'), given)
+            value = tryparse(Float64, replace(given, r"[dD]" => "e"))
+            value !== nothing && isfinite(value) || error("$path: the transformation elasticity of endowment \"$name\" is \"$given\", which is not a number (write --- to average those of the database)")
+            etrae[name] = value
         end
     end
     isempty(endowment_names) && error("$path: no new endowments listed")
@@ -169,11 +177,13 @@ end
 
 aggregate_sum(values::AbstractArray{<:Any,0}, maps, sizes) = fill(Float64(values[]), ())
 
-# weighted average with weights of the same shape; 0 where all weights are 0, as GTAPAgg does
+# Weighted average of what is merged, with weights of the same shape: the simple average where all weights are zero, and
+# the value itself, to the last digit, where nothing is merged.
 function weighted(values, weights, maps, sizes)
     numerator = aggregate_sum(Float64.(values) .* Float64.(weights), maps, sizes)
     denominator = aggregate_sum(Float64.(weights), maps, sizes)
-    return [d == 0 ? 0.0 : n / d for (n, d) in zip(numerator, denominator)]
+    total, members = aggregate_sum(Float64.(values), maps, sizes), aggregate_sum(ones(size(values)), maps, sizes)
+    return [m == 1 ? t : d == 0 ? t / m : n / d for (n, d, t, m) in zip(numerator, denominator, total, members)]
 end
 
 # For a (sector, region) parameter: world weights when the parameter is the same in every region,
@@ -342,7 +352,13 @@ function aggregate_database(source::AbstractString, m::AggMapping, out::Abstract
         elseif a.kind != :real || isempty(a.sets) || all(!haskey(targets, uppercase(s)) for s in a.sets)
             push!(new_parm, a)
         else
-            println(log, "  default.prm: header $(a.header) has no aggregation rule and is left out")
+            # no rule says how to merge it; one of which nothing is merged stays as it is, under the new names
+            maps, sizes, labels = maps_for(a)
+            if all(allunique, maps)
+                push!(new_parm, har_real(a.header, a.longname, a.coefficient, a.sets, labels, aggregate_sum(a.values, maps, sizes)))
+            else
+                println(log, "  default.prm: header $(a.header) has no aggregation rule and is left out")
+            end
         end
     end
 
@@ -426,7 +442,8 @@ function write_identity_agg(source::AbstractString, path::AbstractString)
         println(io, "= = = = = =")
         println(io, "! Section 2: sector mapping (code  description  & new sector)")
         println(io, "= = = = = =")
-        for (c, t) in zip(comm, lcom); println(io, rpad(c, 8), rpad(first(t, 45), 46), "&  ", c); end
+        # (a code is read up to its first blank: one is kept after a name that fills its column)
+        for (c, t) in zip(comm, lcom); println(io, rpad(c, max(8, length(c) + 1)), rpad(first(t, 45), 46), "&  ", c); end
         println(io, "= = = = = =")
         println(io, "! Section 3: new regions (name & description)")
         println(io, "= = = = = =")
@@ -434,20 +451,23 @@ function write_identity_agg(source::AbstractString, path::AbstractString)
         println(io, "= = = = = =")
         println(io, "! Section 4: region mapping (code  description  & new region)")
         println(io, "= = = = = =")
-        for (r, t) in zip(reg, lreg); println(io, rpad(r, 5), rpad(first(t, 45), 46), "&  ", r); end
+        for (r, t) in zip(reg, lreg); println(io, rpad(r, max(5, length(r) + 1)), rpad(first(t, 45), 46), "&  ", r); end
         println(io, "= = = = = =")
         println(io, "! Section 5: new endowments (name & mobility & transformation elasticity, or --- to average the database's)")
         println(io, "! The mobility written here is for information: the aggregated endowment takes that of its largest part.")
+        println(io, "! A number holds for every region; --- averages in each region what its parts have there.")
         println(io, "= = = = = =")
         for (k, e) in enumerate(endw)
             t = types[argmax(flags.values[k, :])]
-            value = t == "mobile" ? "     --- " : string(round(etre[k, 1]; digits=6))
+            # the file has one number for an endowment: where its regions have different ones, none can stand for them
+            own = etre[k, :]
+            value = t == "mobile" || any(!=(own[1]), own) ? "     --- " : string(own[1])
             println(io, rpad(e, w + 3), "& ", lpad(t, 8), " & ", value, " & ")
         end
         println(io, "= = = = = =")
         println(io, "! Section 6: endowment mapping (code  description  & new endowment)")
         println(io, "= = = = = =")
-        for (e, t) in zip(endw, lend); println(io, rpad(e, 15), rpad(first(t, 32), 33), "& ", e); end
+        for (e, t) in zip(endw, lend); println(io, rpad(e, max(15, length(e) + 1)), rpad(first(t, 32), 33), "& ", e); end
         println(io, "= = = = = =")
     end
     return path

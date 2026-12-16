@@ -5,7 +5,8 @@ A fast solver, written in Julia, for the standard GTAP model (version 7) on full
 On the full GTAP 12b Data Base (163 regions, 65 sectors) a scenario solves in **about a minute and
 a half**, after a one-time preparation of about nine minutes. GEMPACK with Gragg's method takes 17 to
 73 minutes for the same cases on the same machine, depending on its setting. All 643,184 results
-compared per case agree with a finer reference solution, within the yardstick defined under
+compared per case (the 558,424 unknowns of the model and the 84,760 demands for an endowment by a
+sector) agree with a finer reference solution, within the yardstick defined under
 [Check a run](#check-a-run).
 
 The solver follows the path from the old equilibrium to the new one by Gauss–Legendre collocation of
@@ -21,13 +22,13 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 1.8.1.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 2.0.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
-- **Julia 1.11 or newer** (from [julialang.org](https://julialang.org/downloads); the current stable
-  release is fine). It is tested on Julia 1.11, 1.12 and 1.13; a run of the full database takes about
-  2 seconds longer on 1.12 and about 6 on 1.11 than on 1.13, where the times of this page were taken.
+- **Julia, the current stable release** (from [julialang.org](https://julialang.org/downloads)). The
+  solver is developed and tested on Julia 1.13, where the times of this page were taken. Julia 1.11
+  and 1.12 ran its earlier versions and are no longer tested.
   Julia fetches the solver's packages itself, in pinned versions, Intel's Math Kernel Library with
   PARDISO among them; nothing else is installed. (For those who know GTAP's usual tools: GEMPACK and
   GTAPAgg are not needed for any step.)
@@ -42,14 +43,17 @@ what has been added since is summarised [below](#since-the-working-paper).
 | Database | Unknowns | Memory of a run | Disk, work folder | Preparation, once | A run |
 |---|---:|---:|---:|---:|---:|
 | Full GTAP 12b, 163 regions × 65 sectors | 558,424 | about 50 GB (a 64 GB machine) | 25 GB | about 9 minutes | about 1.5 minutes |
-| GTAP 12b aggregated to 10 × 10 | 5,287 | under 4 GB | 22 MB | 1.5 minutes | 11 seconds |
-| The 3 × 3 example | 716 | under 4 GB | 3 MB | 1.5 minutes | 8 seconds |
+| GTAP 12b aggregated to 10 × 10 | 5,287 | under 1 GB | 22 MB | 4 seconds | 4 seconds |
+| The 3 × 3 example | 716 | under 1 GB | 3 MB | 4 seconds | 4 seconds |
 
 Measured on a laptop with an Intel Core Ultra 9 185H and 64 GB, from the command to its end. For the
-two small databases nearly all of the time is Julia starting and, in the preparation, compiling the
-solver on first use; their solves take about a second. The full database also runs on 32 GB, about
-three times slower ([below](#the-full-database-on-32-gb)); with less memory,
-[aggregate it](#your-own-aggregation). Run one solve at a time. The solver has also been run on 77
+two small databases nearly all of that is Julia starting and loading the solver: the solve itself
+takes 0.2 to 0.4 seconds, and a further scenario of the same call 0.04 to 0.2. A small database (a
+`basedata.har` under 1 MB) waits for no compiler: the code of the standard model is compiled with
+the solver, so its preparation and its first run take what every later run takes. The full database
+also runs on 32 GB, about three times slower
+([below](#the-full-database-on-32-gb)); with less memory, [aggregate it](#your-own-aggregation). Run
+one solve at a time. The solver has also been run on 77
 GTAPv7 examples of RunGTAP 3.75's course versions.
 
 ## Install
@@ -61,10 +65,10 @@ julia --project=package -e "using Pkg; Pkg.instantiate()"
 ```
 
 The last command downloads the pinned Julia packages. It is needed once and is the only step that
-needs the Internet. On a Julia newer than 1.11 it first warns that the manifest "was resolved with a
-different julia version": expected, not an error. The `--project=package` flag is needed only here;
-the launchers pick up that environment themselves, so from here on plain `julia run_fast.jl ...` is
-right.
+needs the Internet. Julia first warns that the manifest was "resolved with a different julia version"
+and may recommend `Pkg.resolve()`: expected, not an error, and nothing to do. The `--project=package`
+flag is needed only here; the launchers pick up that environment themselves, so from here on plain
+`julia run_fast.jl ...` is right.
 
 ## Try it without the GTAP Data Base
 
@@ -103,6 +107,13 @@ A closure other than the standard one is written with `Swap` lines, in the scope
 each scenario file. `scenarios/` has working examples; to run your own experiment, copy the pair
 closest to it and edit the shock lines.
 
+The solver reads one form of each statement: `Shock variable("element", ...) = number ;` for one
+component, `Swap a(...) = b(...) ;`, and whole variables in the `Exogenous` list. A statement of
+another form (`Shock tms = uniform -10 ;`, a shock file, `ashock`, a missing semicolon) stops the
+launcher with its line. So do a statement it does not know (`Shok`, or `Exog` for `Exogenous`), a
+component shocked twice and a scenario with an `Exogenous` list other than the base closure. GEMPACK's
+statements about its method and its files are left alone.
+
 ## Prepare the database (once)
 
 ```powershell
@@ -117,13 +128,21 @@ julia prepare.jl closure --scope scenarios\scope_eu_tha_rigid.cmf --out D:\gtap_
 ```
 
 A prepared folder belongs to its database, model, scope file, Julia minor version and copy of the
-solver: after an update of Julia (say 1.13 to 1.14), or with another download of the solver, prepare
-again. Nothing prepared is ever overwritten.
+solver: after a change of the database or the model, after an update of Julia (say 1.13 to 1.14), or
+with another download of the solver, prepare again, into a new folder (`--out`, or another `work`). A
+run checks all of these, the three files of the database by their content, and stops when one differs.
+
+A preparation writes only into a folder that has nothing under the names it uses (`matrix`, `factor*`,
+`structure.jls`, `assemble.log`, `guarded.txt`, `preparation.json`); otherwise it stops before it touches
+anything. The exception is what a preparation of the solver left when it was stopped, known by its
+`preparation.json`: that makes way.
 
 The factor can be made of the matrix by rows or by columns. By rows it is applied on all threads;
 which of the two is the better preconditioner depends on the database. The preparation makes it by
 rows and, if PARDISO had to perturb a pivot, tries the other form and keeps the better one
-(`--factor-form rows` or `columns` decides it by hand). For GTAP 12b the factor by rows is kept.
+(`--factor-form rows` or `columns` decides it by hand). For GTAP 12b the factor by rows is kept. It is made in
+single precision, which is enough as a rule; should neither form pass its check, the preparation makes it in
+double precision, if that takes less than 4 GB, and the runs take that one.
 
 **A folder prepared with a version before 1.6.0** still works, at the speed of before: its factor is
 by columns. One command tries a factor by rows and keeps it if it is the better one, as it is for
@@ -134,8 +153,15 @@ machine, 30 on a 32 GB laptop, and 15.6 GB of disk):
 julia prepare.jl factor --scope scenarios\scope_standard.cmf
 ```
 
-It is written beside the old one, in `factor_rows\`, and runs take it from then on; the folder
-`factor\` can then be deleted.
+The command says what it kept. A factor by rows that was added is in `factor_rows\`, and runs take it
+from then on. If **nothing was added**, the factor in `factor\` is the better one and the only one the
+folder has: do not delete it.
+
+**A database in which a region does not export a commodity** (the GTAP Data Base has no such pair; a
+database that keeps the zeros of its sources may) stops GEMPACK: the standard model divides by those
+exports. The solver guards such pairs itself: their ratio of world to domestic price is 1 and their
+three export summaries (`vxwfob`, `pxw`, `qxw`) do not change. The preparation and every run say so
+(`guarded` in the closing line), and `guarded.txt` in the prepared folder lists the pairs.
 
 ## Run a scenario
 
@@ -145,8 +171,13 @@ julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope
 
 Results go to `<work>\runs\<name>\results` (`julia_integrated_solution.csv` holds every variable the
 condensed model keeps), the options of the run to `configuration.json` beside them, the log to
-`solve.log`. The first run after a preparation also compiles the model's generated code, about a
-minute, and keeps it.
+`solve.log`. For a large database the first run after a preparation also compiles the code written
+for the model, about a minute, and keeps it.
+
+A run under the name of an earlier one takes its place, so give a run you want to keep a name of its
+own. The files of the earlier run wait in `<name>\replaced_run` until the new run has its results; if it
+is refused or stopped, they stay there. Only files that the solver wrote are replaced: a file of yours in
+the folder stays, and a call that would write over files of another origin stops. A dry run removes nothing.
 
 A closure with swaps names its prepared folder:
 
@@ -154,12 +185,96 @@ A closure with swaps names its prepared folder:
 julia run_fast.jl --name eu_tha_rigid --scenario scenarios\eu_tha_rigid.cmf --scope scenarios\scope_eu_tha_rigid.cmf --closure D:\gtap_work\prepared\closure_eu_tha_rigid
 ```
 
+The first run of such a closure also works out the correction of the factor for the swapped elements,
+and keeps it in `<work>\runs\corrections` for later runs: on GTAP 12b 20 seconds for the 140 elements
+of this closure, 3 to 4 for the ten of the other two in `scenarios\`.
+
 Several scenarios can share one Julia process, which saves the start-up: each after the first costs
-its solve plus a few seconds. Names and files are paired in order:
+its solve plus a few seconds on the full database, and its solve alone on a small one. Names and
+files are paired in order:
 
 ```powershell
-julia run_fast.jl --name eu_tha gbr_ind --scenario scenarios\eu_tha_standard.cmf scenarios\gbr_ind_standard.cmf --scope scenarios\scope_standard.cmf
+julia run_fast.jl --name gbr_ind aus_ind --scenario scenarios\gbr_ind_standard.cmf scenarios\aus_ind_standard.cmf --scope scenarios\scope_standard.cmf
 ```
+
+### The welfare decomposition
+
+```powershell
+julia run_fast.jl --name eu_tha_welfare --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf --welfare on
+```
+
+`--welfare on` splits the equivalent variation (EV) of every region into what brought it: allocative
+efficiency, endowments, technology, population, terms of trade, investment and saving, preferences.
+The run writes:
+
+- **`welfare.har`**: the summary by region (header `A`) and 29 tables behind it, down to each tax on
+  each flow with its volume change and its rate before and after. RunGTAP's welfare view and ViewHAR
+  read it.
+- **Every contribution variable of the model** (`cnt*`, 41 of them) in
+  `julia_integrated_solution.csv`, with the quantities they are made from (`qxs`, `qfd`, `qfe` and
+  the like). Those of more than 200,000 cells, on the full database the bilateral ones, are left to
+  `welfare.har`.
+- **`volume.har`**: the changes of volumes at initial prices.
+- **`welfare_by_region.csv`**: for every region EV, its seven contributions, their sum, and what EV
+  differs by from that sum.
+
+The launcher prints the largest of three gaps (`welfare_checks.csv` has them in detail): **EV and the
+sum of its seven contributions**; EV and `ev_alt`, the same change from another equation of the model,
+which shows how exactly the path was followed (a millionth of EV in an ordinary run); a total of the
+file and its parts, which is rounding.
+
+**With a technical change on imports (`ams`) the contributions do not add up to EV.** The model file
+scales that contribution by the factor of the exporting region, and the same term of EV by that of the
+importing one; GEMPACK's welfare file has the same gap. The run says so and by how much: US$ 3,976
+million of 88,061 for the EU, with a change of 20 per cent on the 3 × 3 example. The gap belongs to
+that contribution (column `tech_C1`). [model/README.md](model/README.md#the-contribution-of-a-technical-change-on-imports)
+has the one-word change of the model that closes it.
+
+The parts are sums along the path of the shocks, so they depend on it: with the option on, the shocks
+move in a straight line in levels (`--shock-path level`) unless you say otherwise. EV itself is the
+same on any path. The option adds about 10 seconds to a run on the full database, and a tenth of a
+second or less on a small one.
+
+It also works for [a model of your own](#using-your-own-model), whose contributions are those of its own
+equations. The tables add them up as the standard model does, so `--welfare on` stops when a set, a
+variable or a formula of the welfare section of the model file is changed.
+
+### Results by group of shocks
+
+A scenario file can name groups of its shocks with `Subtotal` statements, and every result is then also
+split into what each group brought:
+
+```text
+Shock tms("Food","SSA","EU") = -11.5;
+Shock txs("Food","EU","SSA") = -6.4;
+Subtotal tms = the EU's import tariffs ;
+Subtotal txs = the EU's export taxes ;
+```
+
+A group lists shocked variables, whole (`tms`), by element (`tms("Food","SSA","EU")`) or by set
+(`tms(COMM,"SSA",REG)`), and ends with a description. The run writes:
+
+- **`subtotals.csv`**: every row of the solution file with its result and the part of each group, in
+  the unit of the result. The parts of groups that between them take every shock once add up to the
+  result; the launcher prints the largest gap.
+- **`subtotal_groups.csv`**: the groups by number.
+- With `--welfare on`, **`welfare_subtotal_1.har`, ...**: the welfare file of each group.
+
+The results of the run itself are those of a run without the statement. Like the welfare
+decomposition, the parts are sums along the path, so such a scenario takes the `level` path unless
+`--shock-path` says otherwise; a scenario without groups that runs in the same call keeps its own. A
+group costs one more linear solve at every stage of the path: nothing to notice on a small database,
+about half a minute a group on GTAP 12b. `--subtotals off` leaves the statements unread.
+
+**A part can be less exact than the result it belongs to**, where a very large shock makes a price or
+a trade flow nearly vanish. That the parts add up does not show it; the comparison with the
+`reference` setting does, which takes in the parts of both runs (next section). The launcher says so
+by itself where a quantity moves too fast within an interval for its parts to be settled.
+
+The welfare decomposition and the groups were checked cell by cell against GEMPACK on three small
+databases: no cell is outside the yardstick of the next section. On the full database 162 of 936,421
+results of the EU–Thailand case are, against a GEMPACK solution of 35 minutes whose own results there
+still move towards the solver's as its steps are refined.
 
 ## Check a run
 
@@ -194,25 +309,68 @@ julia run_fast.jl --name eu_tha_ref --setting reference --scenario scenarios\eu_
 julia compare_runs.jl D:\gtap_work\runs\eu_tha D:\gtap_work\runs\eu_tha_ref
 ```
 
-Two runs are compared result by result. A result is **outside the yardstick** when the two values
-differ by more than a floor (0.01 for percentage changes, 1.0 for results in US$ million) *and* by
-more than 2 per cent of the larger of the two. Exit code 0 means no result is outside; `--cells` and
-`--out` write the differing results and the summary to CSV files. Comparing `accurate` with `fast`
-cannot replace this: both use the same intervals.
+Two runs are compared in every result both were asked for: the solution, the part of every group of
+shocks, and with `--welfare on` every array of the welfare and volume files. (Not the updated
+database, which a run works out along with its results.) A result is **outside the yardstick** when
+the two values differ by more than a floor *and* by more than 2 per cent of the larger of the two. The
+floor is 0.01 for what is in per cent, 1.0 for US$ million and 0.000001 for the changes in ratios
+(`del_taxrpc`, `del_tbalry` and the like); a change that a model of your own declares has a
+ten-thousandth of its largest value, 1.0 at most. Exit code 0 means no result is outside; `--cells` and
+`--out` write the differing results and the summary to CSV files.
+
+**What to expect.** None of the 558,424 results of the trade agreements in `scenarios\` is outside. A
+very large shock can leave a few: under the United States tariffs of April 2025, up to 145 per cent,
+none on the `geometric` path and 13 on the `level` path. Those results are then to be taken from the
+reference run.
+
+A comparison does not pass what it could not look at, and says what that was: a file that the run's
+own record calls for and that is missing, not complete or has a result twice, a run that did not end,
+groups of shocks that a run could not make the parts of or that take other shocks, one and the same run
+given twice. Nor does it pass two runs of one model and one closure of which one has results that the
+other lacks. It also says when one of the two needs refinement itself, and when both take the shocks in
+the same intervals, as `accurate` and `fast` do: the error that comes from the intervals does not show
+then.
+
+Give the reference run the options of the run it judges. A run with `--welfare on` or with groups is
+on the `level` path, and against a run on the other path everything added up along the path differs
+for that reason alone; the comparison says so when the two paths differ.
+
+**Against GEMPACK, cell by cell.** `compare_runs.jl` also takes GEMPACK's files in place of a run: a
+solution written out by GEMPACK's SLTOHT, or a welfare or volume file. Beside the yardstick it
+counts an **exact tolerance**: two values differ when they are more than 0.00001 + 0.0001 × |second
+value| apart: one part in ten thousand of a large value, 0.00001 for a value near zero.
+
+```powershell
+julia run_fast.jl --name eu_tha_gempack --setting reference --shock-path level --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf
+julia compare_runs.jl D:\gtap_work\runs\eu_tha_gempack gempack.sol --tolerance exact --settled gempack_finer.sol
+```
+
+The run is made for this comparison: on GEMPACK's path and at the finer setting. `--tolerance exact`
+makes that count decide the exit code. GEMPACK's own results move by more than this tolerance with
+its number of steps, so `--settled` names a second GEMPACK run, with twice the steps (not one of the
+two again): results in which GEMPACK's two runs differ are counted apart and do not decide.
+
+A result that is not a number (NaN, infinite) in either of the two is outside by both measures, and
+a comparison in which nothing could be compared, or in which GEMPACK's two runs agree nowhere, fails.
 
 Every linear solve is tested against the current matrix in double precision, with each equation
 divided by the size of its row, so that the equations of the smallest flows count like those of the
-largest; a solve that ends has met its tolerance in that measure. Each run writes its residuals
+largest. A solve that does not meet its tolerance in that measure stops the run, with one exception:
+where rounding in double precision alone leaves about as much (within ten times, and not above 10⁻⁵),
+the solution is taken, with a line in the log. The solve for a group of shocks may end at 10⁻⁶; how
+closely the parts add up shows what that leaves. Each run writes its residuals
 (`results\collocation_accuracy.csv`) and iteration counts (`nonlinear_passes.csv`). The technical
-paper documents the agreement with GEMPACK on seven cases and a stress test with tariff cuts of up
-to 95 per cent.
+paper documents the agreement with GEMPACK on seven cases and a stress test with cuts of up to 95 per
+cent in the power of a tariff.
 
 ## Settings and options
 
 | Option | Default | What it does |
 |---|---|---|
 | `--setting` | `accurate` | `accurate` = 4 intervals × 3 sweeps; `fast` = 4 × 2 with looser linear solves, about a quarter less time and slightly less exact; `reference` = 8 intervals × up to 6 sweeps, the finer run the other two are judged by. |
-| `--shock-path` | `geometric` | How a shock moves from 0 to its full size: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels, as GEMPACK does. The main results agree either way; path-dependent results (the welfare decomposition, price indexes under very large shocks) match GEMPACK's on `level`. |
+| `--shock-path` | `geometric` | How a shock moves from 0 to its full size: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels, as GEMPACK does. The main results agree either way; what is added up along the path (the welfare decomposition, results by group of shocks, price indexes under very large shocks) depends on it. `--welfare on` and a scenario with groups take `level` unless this option says otherwise. |
+| `--welfare` | `off` | `on`: what brought each region's EV: `welfare.har`, `volume.har`, every `cnt*` variable and the check of their sums ([The welfare decomposition](#the-welfare-decomposition)). |
+| `--subtotals` | `on` | Results by group of shocks for a scenario file with `Subtotal` statements ([Results by group of shocks](#results-by-group-of-shocks)); `off` leaves the statements unread. |
 | `--closure` | — | The prepared folder of a closure with swaps. |
 | `--extra-sweeps` | `3` | The most sweeps added to an interval whose residual is still above the limit; `0` adds none. |
 | `--refine-limit` | `0.005` | That limit. A run that ends an interval above it is marked `needs refinement`. |
@@ -223,7 +381,7 @@ to 95 per cent.
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
 | `--paths` | `paths.toml` | Another settings file for one call. |
 | `--model-dir` | `model/` | A model folder of your own for one call. |
-| `--dry-run` | — | Writes the command files only, runs nothing. |
+| `--dry-run` | — | Writes the command files and the settings of the run, starts nothing, and makes nothing of a model of your own. Refused under the name of a run that is there. |
 | `--version` | — | Prints the version of the solver. |
 
 `julia run_fast.jl --help` lists every option, among them four kept for measurement and for
@@ -246,9 +404,10 @@ needs runs on an ordinary laptop in seconds. `aggregate.jl` makes the aggregatio
 julia aggregate.jl --source C:\gtap\gtap12b --write-mapping my_aggregation.agg
 ```
 
-writes a mapping file that keeps every region, sector and endowment as it is. Edit it: name the new
-regions, sectors and endowments, and say on each line where each element of the database goes. Then
-aggregate, in about ten seconds:
+writes a mapping file that keeps every region, sector and endowment as it is (aggregated with it
+unchanged, the database keeps its flows and its parameters). Edit it: name the new regions, sectors
+and endowments, and say on each line where each element of the database goes. Then aggregate, in about
+ten seconds:
 
 ```powershell
 julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agg --out C:\gtap\my_aggregation
@@ -264,9 +423,9 @@ and lists the rules.
 
 ## The full database on 32 GB
 
-The full GTAP 12b database runs on a laptop with 32 GB (Intel Core i7-6700HQ, 4 cores, Windows 10,
-Julia 1.11), with the commands of this page and no option changed: about three times slower than on
-the benchmark machine, with the same results.
+The full GTAP 12b database runs on a laptop with 32 GB (Intel Core i7-6700HQ, 4 cores, Windows 10;
+measured with version 1.8.1 on Julia 1.11), with the commands of this page and no option changed:
+about three times slower than on the benchmark machine, with the same results.
 
 | | 32 GB laptop | 64 GB benchmark machine |
 |---|---:|---:|
@@ -297,12 +456,25 @@ text files:
 1. Copy `model\gtapv7.tab` and `model\gtapv7.sti` to a folder of your own and change `gtapv7.tab`
    there, above the comment `END OF GTAP model equations`.
 2. Name the folder with the `model` entry of the settings file, or with `--model-dir` for one call,
-   and prepare the database again for it.
+   and prepare the database for it, into a folder that is not in use (`--out`). Do so again, into
+   another new folder, after every change of the model.
 
 At the first call the solver condenses the model itself, leaving out and substituting variables as
-`gtapv7.sti` says, in about two seconds; it does so again after every change of either file, and
-then asks for the closures to be prepared again. A model it cannot condense (an equation that is not
-linear in the variables, for example) is refused with the equation named.
+`gtapv7.sti` says, in about two seconds, and again after every change of either file. A model it cannot
+condense (an equation that is not linear in the variables, for example) is refused with the equation named.
+
+**What the solver takes from your file** are its variables with their units (a change where you declare
+it `(change)`), its equations, its formulas and the values they give (once, from the data before the
+simulation, where marked `(initial)`), and the parameters and new coefficients it reads. An equation of
+yours may read any variable of the model, the equivalent variation and its contributions among them.
+
+**What it has of the standard model in its own code**, and does not take from your file, is how the data
+move during the simulation (the `Update` statements and the headers of the data they move) and which
+elements the sets of the standard model have. A file that changes one of these is refused, with the line,
+and so is an `Update` statement of your own: make a new coefficient that has to move, by a `Formula`, of
+coefficients that do. Other things the solver knows it cannot follow are refused in the same way; it reads
+the part of the TABLO language that the standard model uses, and does not check all that TABLO checks. So
+try a changed model first with the change switched off: the results have to be those of the standard model.
 
 [example_3x3/changed_model/README.md](example_3x3/changed_model/README.md) works a change through
 on the small example, a supply of capital that responds to its real rental rate, with the results to
@@ -311,19 +483,27 @@ checks, and how to use files compiled by TABLO instead.
 
 ## Troubleshooting
 
-**The launcher explains a failure itself.** After a run or a preparation that failed it prints a
-diagnosis: what failed, why, and what to do (also written to `results\diagnosis.txt`;
-`--diagnose off` switches it off). It knows these cases:
+**The launcher explains a failure itself.** After a run that failed it prints a diagnosis, what failed,
+why, and what to do, and writes it to `results\diagnosis.txt` (`--diagnose off` switches it off; of
+several runs in one call each has its own). After a preparation that failed it prints what it knows of
+the error, or the error as the log has it. These cases it knows:
 
 - a prepared folder that does not belong to this model, database, scope file, Julia minor version or
-  copy of the solver (`Native matrix cache ... differs`): prepare again into a new folder;
+  copy of the solver (`Native matrix cache ... differs`; `... was made from another database`): prepare again
+  into a new folder;
 - `Swap` lines that differ between the scenario and the scope file, which it names, or a scenario
   with swaps run without `--closure`;
 - a swap or a shock on a variable the condensed model does not keep, and swaps that make no closure
   the model can solve;
 - a shock outside the scope file, with the elements named;
+- a shock of -100 per cent, with the shock of the power that does remove a tariff;
 - the memory guard, with what the shocks of the scenario take;
-- a changed model with statements where the solver does not read them;
+- a changed model with statements that the solver does not follow, or where it does not read them;
+- a database whose arrays have their elements in another order than `sets.har`, or that does not meet what
+  the model file asserts (an elasticity of the wrong sign);
+- a database on which a formula of the model divides by zero, with the coefficients and cells named
+  (a commodity that a region does not export is guarded by the solver itself and does not stop it);
+- a linear solve that stalls above what rounding allows;
 - a region that cannot follow a very large shock (next paragraph).
 
 **A very large shock that one region cannot follow.** The run stops (`GMRES failed`,
@@ -333,10 +513,10 @@ region out of the mechanism at fault:
 
 ```text
 Cells that carried the largest stage residual after a sweep (limit 0.005):
-  VDIP(ele,lbn)  residual 1.0 (interval 1, sweep 1); base value US$ 6.819 m
+  VDIP(ele,lbn)  residual 1.0 (interval 1, sweep 1); base value US$ ... m
 ...
 What is known to cause this, and the swap to try:
-  lbn (investment): gross investment is US$ 450.0 m against depreciation of US$ 2.9 bn: net investment is negative, ...
+  lbn (investment): gross investment is US$ ... m against depreciation of US$ ... bn: net investment is negative, ...
       Swap cgdslack("lbn") = qinv("lbn");
 ```
 
@@ -351,9 +531,10 @@ accept.
 
 **An error the diagnosis does not know, or a result that looks wrong?** Please report it on
 [GitHub issues](https://github.com/AlexiKravchenko/gtap-fast-solver/issues). `report_issue.jl`
-drafts the report with every detail needed (versions, machine, command, error, settings, the end of
-the logs) and prints a link that opens the issue filled in. Nothing is sent until you submit it, and
-no data of the database goes into it:
+writes the report, with every detail needed (versions, machine, command, error, settings, the end of
+the logs), to `issue_report.md` and prints a link that opens the issue filled in. **Read the report
+before you open the link**: the script sends nothing, but the link carries the text, so opening it
+sends that to GitHub, and submitting the issue makes it public. No data of the database goes into it:
 
 ```powershell
 julia run_fast.jl --name mine ... 2>&1 | Tee-Object error.txt
@@ -364,10 +545,12 @@ Three things the diagnosis does not cover:
 
 - **The PARDISO wrapper does not load**: `packages/PardisoILP64/deps/deps.jl` must exist (it is in
   the repository). If Julia still cannot find MKL, run
-  `julia --project=package -e "using Pkg; Pkg.build(\"Pardiso\")"`.
-- **A slow first run**: the first run of a new model or database compiles its generated code and
-  keeps it; after an update of the solver the launcher rebuilds its package once (about two
-  minutes).
+  `julia --project=package -e "using Pkg; Pkg.build()"` and try again.
+- **A slow first call**: the first run of a large database compiles the code written for the model
+  and keeps it (about a minute), and so does the first preparation of a small database with a model
+  of your own (under two minutes); after an update of the solver the launcher builds its package once
+  (about three minutes), and the first run of a large database compiles its kept code for it again (about a
+  minute).
 - **Everything is slow, or stalls reading files**: a laptop on battery, or the package, database or
   work folder in a cloud-synced directory.
 
@@ -377,10 +560,11 @@ Three things the diagnosis does not cover:
 |---|---|
 | `run_fast.jl` | The launcher: runs one or more scenarios. |
 | `prepare.jl` | One-time preparation of a database and of closures with swaps. |
-| `compare_runs.jl` | Compares two runs result by result against the yardstick. |
+| `compare_runs.jl` | Compares two runs, or a run with GEMPACK's files, result by result. |
 | `aggregate.jl` | Aggregates a GTAP Data Base to the regions, sectors and endowments you choose. |
 | `report_issue.jl` | Drafts a problem report for GitHub issues. |
 | `launcher_common.jl`, `paths.example.toml` | Shared helpers of the launchers; the template of the settings file. |
+| `launcher/` | `run_fast.jl`, `prepare.jl` and `compare_runs.jl` as a Julia package, which Julia compiles once, so that a call does not wait for the compiler. |
 | `scripts/`, `package/` | The solver, and the same code wrapped as a Julia package so that compiled code is kept between runs. |
 | `packages/PardisoILP64/` | PARDISO wrapper (Pardiso.jl 1.1.2 for MKL with 64-bit integers). |
 | `model/` | The standard GTAP model, version 7 (`model/README.md` has the provenance). |
@@ -388,6 +572,7 @@ Three things the diagnosis does not cover:
 | `scenarios/` | Full-database scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. |
 | `aggregations/` | A worked aggregation of GTAP 12b to 10 regions × 10 sectors, with its scope and scenarios. |
 | `replication/` | The technical paper's replication set: the source tables behind its numbers and the scripts of two experiments. |
+| `tests/` | Regression tests on the small example: `julia tests\regression.jl`, about ten minutes; two checks for changes of the solver's own code. |
 | `docs/` | The installation guide (`index.html`) and, in `agents/`, guides for AI coding agents. |
 | `AGENTS.md`, `CLAUDE.md` | Where AI coding agents (Codex, Claude Code, Copilot and others) start. |
 | `VERSION`, `CHANGELOG.md`, `CITATION.cff`, `LICENSE` | The version, what each version added, how to cite, the licence. |
@@ -403,7 +588,9 @@ comparison with GEMPACK stands as measured. What has been added:
 | **Speed** | The stored factor is applied on all threads, the three evaluations of a sweep no longer wait for each other, and a linear solve reuses the search directions of earlier solves, which halves its work. |
 | **A stricter rule for the linear solves** | Residuals are measured with each equation divided by the size of its row, so the equations of the smallest flows are solved to the same tolerance as those of the largest. |
 | **Your own model without GEMPACK** | The solver condenses a changed `gtapv7.tab` itself ([Using your own model](#using-your-own-model)). |
-| **Safeguards** | More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, and a diagnosis of a failed run with the closure swap to try ([Check a run](#check-a-run), [Troubleshooting](#troubleshooting)). |
+| **Safeguards** | More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, a diagnosis of a failed run with the closure swap to try, and a guard for a database in which a region does not export a commodity ([Check a run](#check-a-run), [Troubleshooting](#troubleshooting)). |
+| **What brought a result** | `--welfare on` splits each region's EV into its sources, down to each tax on each flow ([The welfare decomposition](#the-welfare-decomposition)); `Subtotal` statements split every result by group of shocks ([Results by group of shocks](#results-by-group-of-shocks)). |
+| **Small databases** | An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database. |
 | **Smaller machines** | Aggregation of the database in Julia ([Your own aggregation](#your-own-aggregation)); the full database also runs on 32 GB. |
 | **For AI coding agents** | `AGENTS.md` and `docs/agents/`. |
 
@@ -411,8 +598,8 @@ The EU–Thailand case of the paper on GTAP 12b, from the command to its end:
 
 | | At the time of the paper | Now |
 |---|---:|---:|
-| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 88 to 90 seconds |
-| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 68 to 71 seconds |
+| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 90 to 91 seconds |
+| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 68 seconds |
 | A run at `accurate`, a 32 GB laptop (not in the paper) | 12.5 minutes | about 5 minutes |
 
 Then and now, no result is outside the yardstick against the reference setting.

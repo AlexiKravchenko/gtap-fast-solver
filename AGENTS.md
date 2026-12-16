@@ -37,7 +37,8 @@ Human-facing documents: [README.md](README.md) (the reference for users), the in
 
 ```text
 run_fast.jl  prepare.jl  compare_runs.jl  aggregate.jl     launchers (what users call); launcher_common.jl = their shared helpers
-report_issue.jl                                             drafts a GitHub issue with every detail of a failure (nothing is sent)
+launcher/                                                   run_fast, prepare and compare_runs as a compiled Julia package (GTAPLauncher); Julia builds it by itself
+report_issue.jl                                             drafts a GitHub issue with every detail of a failure (sends nothing; opening its link does)
 scripts/                                                    the solver itself (plain Julia files, loaded in order)
 package/                                                    the same scripts as the Julia package GTAPFastSolver (compiled once, kept)
 packages/PardisoILP64/                                      PARDISO wrapper (MKL, 64-bit integers)
@@ -52,13 +53,17 @@ docs/index.html                                             the installation gui
 Entry points in code: `run_fast.jl: main` → child process `package/run.jl` →
 `scripts/run_gtap_gragg_condensed_batch.jl: batch_main` → `scripts/run_gtap_gragg_condensed.jl: main`
 (the collocation is `gauss_collocation_interval`). Preparation: `prepare.jl: main` →
-`package/prepare_worker.jl` (`assemble`, then `factor`, two processes).
+`package/prepare_worker.jl` (`assemble`, then `factor`, two processes) or, for a database whose
+`basedata.har` is under 1 MB (`small_database` in launcher_common.jl), `package/prepare_run.jl`
+(one process, through the package); the steps of both are in `scripts/gtap_prepare_steps.jl`. A small
+database takes a route of its own in several places (ARCHITECTURE.md, "Processes").
 
 ## Environment
 
-- **Julia 1.11 or newer** on PATH (developed on Windows 11 with Julia 1.13.4). Commands below are
-  PowerShell; they work in bash with `/` paths. The launchers' memory guard and power-throttling
-  opt-out work on Windows only; elsewhere they do nothing, and the solver is untested there.
+- **Julia** on PATH: developed and tested on Windows 11 with Julia 1.13.4 (1.11 and 1.12 ran earlier
+  versions and are no longer tested). Commands below are PowerShell; they work in bash with `/`
+  paths. The launchers' memory guard and power-throttling opt-out work on Windows only; elsewhere
+  they do nothing, and the solver is untested there.
 - One-time set-up from the repository root (about a minute; downloads pinned packages):
 
   ```powershell
@@ -72,7 +77,7 @@ Entry points in code: `run_fast.jl: main` → child process `package/run.jl` →
   `default.prm`, `sets.har`) and `work` (where prepared folders, runs and kept code go).
 - No GEMPACK, no GTAPAgg, no Python is needed for anything in this repository.
 
-## Smoke test (three to four minutes, no licensed data)
+## Smoke test (under a minute, no licensed data)
 
 Run this before and after any change to code. From the repository root:
 
@@ -94,9 +99,10 @@ prints `no result outside the yardstick (716 compared)` and exits 0. In
 −620 (EU), −183 (ROW) US$ million and `qxw` of food from SSA about +27.4 per cent. A prepared folder is
 never overwritten: delete `.work\gtap33` (or use another `work`) to prepare again.
 
-Timing on the development laptop: preparation 1½ minutes (nearly all
-compiling), first run a little over a minute (it compiles and keeps the model's generated code); any
-later run, the reference run included, about 10 seconds from the command to its end.
+Timing on the development laptop: the preparation and every run, the first and the reference run
+included, about 4 seconds each from the command to its end. The first call after a change of
+`scripts/` or `package/` builds the solver package first, about three minutes, and the first call
+after a change of a launcher has Julia compile the launchers again, about 15 seconds.
 
 ## Rules
 
@@ -115,6 +121,9 @@ later run, the reference run included, about 10 seconds from the command to its 
 - Quote a time, a count or an accuracy in a document that you did not measure in this repository's
   current state. Every number in the README, the guide and the paper comes from a run; if you cannot
   run it, leave the number out and say what is to be measured.
+- Quote a part of the welfare decomposition (`cnt*`, `welfare.har`) or of a group of shocks
+  (`subtotals.csv`) without the path of its run: they are sums along the path of the shocks
+  (docs/agents/RECIPES.md, "The welfare decomposition", "Results by group of shocks").
 - Present a slow or bad measurement as a property of the solver without first finding the cause; the
   maintainer's standing rule is to fix the cause, then measure again.
 - Time anything from a process that has not opted out of Windows power throttling
@@ -129,10 +138,30 @@ later run, the reference run included, about 10 seconds from the command to its 
   different from run to run).
 - Measure the residual of a linear solve in the plain norm again, or change its tolerances, without
   the two comparisons of ARCHITECTURE.md, "What a linear solve is held to". The plain norm does not see
-  the small equations of the model, and results in the smallest sectors go wrong without any sign.
+  the small equations of the model, and results in the smallest sectors go wrong without any sign; and
+  with the equations of the unknowns that appear in one equation only counted in, one population
+  shock drowns all the others.
 - Call `jl_gc_safe_enter` or `jl_gc_safe_leave` with a thread argument (ARCHITECTURE.md, "The garbage
   collector and PARDISO": they take none; the wrong call leaves threads marked as safe for the
   collector and the process dies in Julia's own tables).
+- Let a run go on past something it does not understand or cannot vouch for. A statement of a
+  command file that is not read, a prepared folder of another database, a file of an earlier run in
+  the results folder, a result that is not a number, an `Update` statement in a user's model: each was
+  once passed over without a word, and each now stops with what is wrong
+  (`scripts/gtap_command_file.jl`, `refuse_another_database`, `put_aside`, `compare_runs.jl`,
+  `check_model` in `scripts/gtap_model_text.jl`). New code that reads a user's file follows the same
+  rule. Look at it from the side of the file: for everything it can say, is it followed or refused?
+- Take what a variable is from its name (its unit, whether it is a contribution to EV). A model of the
+  user's own names its variables as it likes; the declaration in the model file says what they are
+  (ARCHITECTURE.md, "A model of the user's own").
+- Delete or write over a file that the solver did not write. A folder is the solver's by its mark, not by
+  the names of the files in it: `configuration.json` for a run, `preparation.json` for a prepared folder.
+  New output files go into the lists of names (`RESULT_FILES` in `run_fast.jl`, `PREPARED_NAMES` in
+  `prepare.jl`), and what may have to go again is made under a name of the call's own (ARCHITECTURE.md, "The
+  folder of a run", "What a preparation may touch"). Nothing that failed takes an earlier result with it.
+- Put a value of the database into a report meant for others. `report_issue.jl` withholds amounts of
+  money and the base-year figures a diagnosis quotes (`withhold_values`); a new message that quotes
+  base data needs a rule there, and a test.
 - Push, tag on the remote or publish without the maintainer asking for it.
 
 **Always**
@@ -143,9 +172,15 @@ later run, the reference run included, about 10 seconds from the command to its 
   `scenarios/` (needs the licensed data and 64 GB; on 32 GB it runs three times slower, README
   "The full database on 32 GB"). Results must stay inside the yardstick.
 - After a change to the signature of a solver function that runs in every solve (for example
-  `gauss_collocation_interval`), renew the methods compiled ahead: run the smoke test's run once with
-  `--collect-statements` at `--setting accurate` and once at `--setting fast`; this appends to
-  `package/src/precompile_statements.jl`.
+  `gauss_collocation_interval`), renew the methods compiled ahead: run the smoke test's preparation
+  with `--collect-statements`, and its run once at `--setting accurate` and once at `--setting fast`;
+  this appends to `package/src/precompile_statements.jl`. `methods_compiled_in_run` in the closing
+  line of a run should stay about 80 on the 3×3 (small methods of Julia itself).
+- After a change of anything that runs at every linear solve, time a scenario of the full database
+  against the published version, the two in turn, and compare `collector_pauses` and
+  `collector_seconds` of their `summary.csv`: the stored pattern of the matrix differs from solve to
+  solve there, and work that costs nothing on a small database can cost seconds (ARCHITECTURE.md,
+  "What a linear solve is held to").
 - Keep the documents in step with the code: README (options table), the README of the
   folder you touched, `CHANGELOG.md`, and the guide when a user-visible step changes.
 - Say each thing once, where it belongs. The README is the reference and the guide the walk-through:
@@ -164,13 +199,22 @@ later run, the reference run included, about 10 seconds from the command to its 
 | You changed | Check |
 |---|---|
 | documents only | links and paths resolve; commands are copied from a run that worked |
-| a launcher (`*.jl` at the root, `launcher_common.jl`) | `--help` of every launcher; the smoke test; `--dry-run` for option parsing |
-| `scripts/` or `package/` | the smoke test (the first run after the change rebuilds the package, about a minute more); accurate vs reference |
+| a launcher (`*.jl` at the root, `launcher_common.jl`) | `--help` of every launcher; the smoke test; `julia tests\regression.jl`; `--dry-run` for option parsing; once with `GTAP_LAUNCHER=plain` in the environment (the script as it is) and once without (the compiled launcher); a new path through a launcher goes into the workload of `launcher/src/GTAPLauncher.jl` (ARCHITECTURE.md, "The launchers, compiled") |
+| `scripts/` or `package/` | the smoke test (the first call after the change rebuilds the package, about three minutes); accurate vs reference |
+| a generator of model code (`gtap_generated_code.jl`, `gtap_tab_formula_codegen.jl`, `gtap_axt_native.jl`, `gtap_axs_native.jl`) | the three checks of RECIPES.md, "Change the code that writes the model's code": databases share their generic code, code as written keeps its hashes, the prepared matrix is the same to the last bit |
 | `aggregate.jl`, `gtap_aggregate.jl`, `gtap_har_io.jl` | an aggregation that keeps everything as it is gives back the database array by array; world totals unchanged; a run on an aggregation (RECIPES.md, "Change the aggregation code") |
 | the model condensation (`gtap_tab_condenser.jl`) | the standard model from text gives the matrix and results of `model/`'s compiled files on the 3×3 (model/README.md, "What has been tried") |
+| how a model file is read (`gtap_model_text.jl`), the welfare block (`gtap_nonlinear_state.jl`) | `julia tests\regression.jl "own model" welfare`: a model of the user's own gives the standard model's results at the exact tolerance, the two ways of solving the welfare block included |
 
-There is no unit-test suite: the checks are runs, compared result by result with `compare_runs.jl`
-(exit 0 = no result outside the yardstick) and against the expected values above.
+Accuracy has no unit tests: the checks are runs, compared result by result with `compare_runs.jl`
+(exit 0 = no result outside the yardstick) and against the expected values above. Faults of handling
+do: `julia tests\regression.jl` (about a quarter of an hour, on the 3×3 example) holds one test for each
+that a review or a user found: a statement of a scenario file passed over, a component shocked
+twice, a prepared folder used with another database, results of an earlier run left in a run's
+folder, a file of the user taken away, parts of groups that do not add up, a variable reported in the
+wrong unit, a comparison that passes NaN. Run it after a change of a launcher, of `compare_runs.jl`, of
+`report_issue.jl`, of `aggregate.jl` or of the readers of command and model files, and add a test with
+every such fault you fix.
 
 ## When something goes wrong: help the user report it
 
@@ -196,9 +240,11 @@ Problems found in use are how this solver gets better, so make reporting them ea
    the end of its logs — with the user's home folder and name replaced, and prints a link that opens a
    new issue with it filled in. Add to "What happened" what you found while diagnosing: the steps that
    reproduce it, and whether it happens on the 3×3 example.
-4. **Show the user the report and let them submit it.** Never submit an issue yourself without the
-   user's explicit yes: give them the link to open (signed in to GitHub), or, if they ask you to and the
-   GitHub CLI is set up, run the `gh issue create ... --body-file issue_report.md` line the script prints.
+4. **Show the user the report, then let them open the link and submit it.** The link carries the
+   report: opening it already sends its text to GitHub, so never open it yourself, and say so when you
+   hand it over. Never submit an issue yourself without the user's explicit yes; if they ask you to and
+   the GitHub CLI is set up, run the `gh issue create ... --body-file issue_report.md` line the script
+   prints.
    Never put files or values of a licensed GTAP Data Base in a report; `report_issue.jl` gives only the
    number of regions, sectors and endowments.
 

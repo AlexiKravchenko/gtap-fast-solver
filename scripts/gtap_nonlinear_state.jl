@@ -211,7 +211,8 @@ function set_solution_rate_array!(system, solution, name, values)
     for component in 1:variable.component_count
         global_column = variable.global_offset + component - 1
         endogenous_column = system.global_to_endogenous[global_column]
-        endogenous_column > 0 || error("Corrected welfare variable $name is not endogenous")
+        endogenous_column > 0 || error("The variable $name is exogenous in this closure.  The solver works the welfare " *
+            "block of the standard model out after each linear solve and needs its variables endogenous: swap another one")
         solution[endogenous_column] = flat_values[component]
     end
     return solution
@@ -497,7 +498,32 @@ function correct_auxiliary_welfare_derivative!(
         maximum_ev_alt_rate_correction=maximum(abs.(ev_alt .- reset_ev_alt)),
         minimum_evscalfact=minimum(evscalfact),
         maximum_evscalfact=maximum(evscalfact),
+        # the factor itself, by region: the welfare decomposition scales its recovered contributions with it
+        evscalfact=evscalfact,
     )
+end
+
+"""
+    carry_auxiliary_welfare!(state, rates, derivative)
+
+(own text, gtap_model_text.jl) The derivatives of the welfare block for a model of the user's own.  Its coefficients are in
+the matrix as the run has carried them, so the solution has the rates of that block as the equations of the model make them
+and nothing is corrected; they move as the Update statements of the model say.  `rates`: those of the variables, by name
+(WELFARE_RATE_NAMES, gtap_native_condensed.jl).  Returns what correct_auxiliary_welfare_derivative! does, without a scaling
+factor: the contributions are scaled already.
+"""
+function carry_auxiliary_welfare!(state, rates, derivative)
+    require_auxiliary_welfare_state(state)
+    rate(name) = vec(rates[name])
+    for (key, name) in ((AUX_UTILPRIV, "up"), (AUX_UTILGOV, "ug"), (AUX_INCOMEEV, "yev"), (AUX_UTILPRIVEV, "upev"),
+            (AUX_UTILGOVEV, "ugev"), (AUX_VPPEV, "qpev"), (AUX_PRIVEXPEV, "ypev"), (AUX_GOVEXPEV, "ygev"),
+            (AUX_SAVEEV, "ysaveev"), (AUX_UTILELASEV, "uelasev"))
+        derivative[key] = state[key] .* rate(name) ./ 100.0
+    end
+    derivative[AUX_UTILSAVE] = state[AUX_UTILSAVE] .* (rate("qsave") .- rate("pop")) ./ 100.0
+    derivative[AUX_UTILSAVEEV] = state[AUX_UTILSAVEEV] .* (rate("qsaveev") .- rate("pop")) ./ 100.0
+    return (maximum_ev_rate_correction=0.0, maximum_ev_alt_rate_correction=0.0, minimum_evscalfact=NaN,
+        maximum_evscalfact=NaN, evscalfact=nothing)
 end
 
 function rate_derivative(levels, rates)
@@ -896,7 +922,7 @@ end
 export DATA_HEADERS, StateContext
 export AUXILIARY_WELFARE_STATE_VERSION, AUXILIARY_WELFARE_KEYS
 export add_scaled_state, state_axpy, state_derivative, state_difference
-export correct_auxiliary_welfare_derivative!, initialize_auxiliary_welfare_state!
+export correct_auxiliary_welfare_derivative!, carry_auxiliary_welfare!, initialize_auxiliary_welfare_state!
 export require_auxiliary_welfare_state
 export state_values, write_har_state
 

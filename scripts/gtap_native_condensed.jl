@@ -7,6 +7,7 @@ using ..GTAPAXSNative
 using ..GTAPAXTNative
 using ..GTAPCondensedEQ4
 using ..GTAPTabCompiler
+using ..GTAPModelText
 
 const XN = GTAPAXSNative
 const AN = GTAPAXTNative
@@ -42,6 +43,108 @@ mutable struct NativeCondensedProvider
     exogenous_cache::Union{Nothing,NativeExogenousMatrixCache}
     data_token::UInt
     last_timings::Dict{Symbol,Float64}
+    guard::Any                      # (guard) nothing, or the EquationGuard of the database
+    changes::Set{String}            # (model text) the variables declared as changes; the others are percentages
+    own_text::Bool                  # (model text) a model of the user's own, solved as its text says
+    # (own text) the first values of the coefficients of the welfare block that a run carries, by the name of its state
+    first_values::Dict{String,Vector{Float64}}
+end
+
+# (guard) Equations that have no coefficient in a database: every term of such an equation is a flow that the
+# database does not have (the three export summaries of a commodity that a region does not export: E_vxwfob,
+# E_pxw, E_qxw), so it says 0 = 0 and its row of the matrix is empty.  The variable the equation is named after
+# is then held unchanged: a one goes where its own coefficient stands, at every refresh, before the zeros of
+# the matrix are dropped.  Found by the preparation (equations_without_coefficients), kept with the structure
+# of the prepared folder, and never looked for in a run: a database that has none pays nothing.
+mutable struct EquationGuard
+    rows::Vector{Int}               # rows of the condensed system
+    columns::Vector{Int}            # for each, the column of its variable among all retained variables
+    labels::Vector{String}          # for each, the cell as pxw(oil,ind)
+    positions::Vector{Int}          # where the ones go in the values of ...
+    selected::Any                   # ... this selected matrix (they are found again when it is another)
+end
+EquationGuard(rows, columns, labels) = EquationGuard(rows, columns, labels, Int[], nothing)
+
+function _guard_positions(guard::EquationGuard, cache)
+    selected = cache.selected
+    matrix = selected.matrix
+    positions = Int[]
+    for (row, global_column, label) in zip(guard.rows, guard.columns, guard.labels)
+        column = Int(selected.column_mapping[global_column])
+        0 < column <= cache.endogenous_count || error(
+            "the equation of $label has no coefficient in this database, and $label is not endogenous under " *
+            "this closure: the solver can only hold it unchanged where it is an unknown",
+        )
+        found = 0
+        for position in matrix.colptr[column]:(matrix.colptr[column + 1] - 1)
+            matrix.rowval[position] == row && (found = Int(position); break)
+        end
+        found > 0 || error("the equation of $label has no coefficient in this database and no place for its own")
+        push!(positions, found)
+    end
+    return positions
+end
+
+# The ones of the guard, into the values of the selected matrix that has just been refreshed.
+function _apply_equation_guard!(provider, cache)
+    guard = provider.guard
+    guard === nothing && return nothing
+    if guard.selected !== cache.selected
+        guard.positions = _guard_positions(guard, cache)
+        guard.selected = cache.selected
+    end
+    values = cache.selected.matrix.nzval
+    for position in guard.positions
+        values[position] = 1.0
+    end
+    return nothing
+end
+
+"""
+The equations of the condensed system that have no coefficient for this database and closure (an empty row of
+the matrix, and no term in a shocked variable either), each with the variable it is named after: E_pxw(c,r)
+with pxw(c,r).  Returns nothing when there is none, the guard otherwise; stops when such an equation cannot be
+matched with a variable of the same name over the same sets.
+"""
+function equations_without_coefficients(provider::NativeCondensedProvider, system)
+    filled = falses(size(system.matrix, 1))
+    for row in rowvals(system.matrix)
+        filled[row] = true
+    end
+    all(filled) && return nothing
+    for row in rowvals(system.exogenous_matrix)
+        filled[row] = true
+    end
+    empty = findall(!, filled)
+    isempty(empty) && return nothing
+    state, pass = provider.state, provider.static_pass
+    equations = sort!([Int(number) for number in pass.retained_equation_numbers];
+        by=number -> pass.equation_offsets[number])
+    firsts = [pass.equation_offsets[number] for number in equations]
+    variable_number = Dict(lowercase(layout.name) => number for (number, layout) in pairs(state.variable_layouts))
+    rows, columns, labels = Int[], Int[], String[]
+    for row in empty
+        equation = state.equation_layouts[equations[searchsortedlast(firsts, row)]]
+        component = row - pass.equation_offsets[equations[searchsortedlast(firsts, row)]] + 1
+        parts, rest = String[], component - 1
+        for (set_number, size) in zip(equation.set_numbers, equation.dimensions)
+            push!(parts, state.sets[set_number][rest % size + 1])
+            rest ÷= size
+        end
+        cell = isempty(parts) ? "" : "(" * join(parts, ",") * ")"
+        name = lowercase(equation.name)
+        number = startswith(name, "e_") ? get(variable_number, name[3:end], 0) : 0
+        number > 0 && state.variable_layouts[number].set_numbers == equation.set_numbers &&
+            pass.variable_offsets[number] > 0 || error(
+            "the equation $(equation.name)$cell has no coefficient in this database, and the solver cannot " *
+            "tell which variable to hold unchanged in its place: it does so for an equation E_x over the " *
+            "sets of a variable x that the condensation keeps",
+        )
+        push!(rows, row)
+        push!(columns, Int(pass.variable_offsets[number]) + component - 1)
+        push!(labels, name[3:end] * cell)
+    end
+    return EquationGuard(rows, columns, labels)
 end
 
 const NONLINEAR_STATE_RATE_NAMES = (
@@ -61,6 +164,22 @@ const NONLINEAR_STATE_RATE_NAMES = (
     "afcom", "afsec", "afreg", "afall", "afa", "qfa", "pfa",
     "afecom", "afesec", "afereg", "afeall", "afe", "qva", "pva",
 )
+
+# (own text, gtap_model_text.jl) The coefficients of the welfare block that start from an initial formula and move by an
+# Update statement.  A run carries them in its state, under these names with `aux_` before them (gtap_nonlinear_state.jl).
+# For the standard model they stay out of the matrix, and the rates they enter are corrected after the solve; for a
+# model of the user's own they go into it at every refresh, so that whatever reads them is right.
+const WELFARE_COEFFICIENTS = (
+    "utilpriv", "utilgov", "utilsave", "incomeev", "utilprivev", "utilgovev", "utilsaveev",
+    "vppev", "privexpev", "govexpev", "saveev", "utilelasev",
+)
+# the variables that move them, by the Update statements of the model
+const WELFARE_RATE_NAMES = ("up", "ug", "qsave", "pop", "yev", "upev", "ugev", "qsaveev", "qpev", "ypev", "ygev", "ysaveev",
+    "uelasev")
+
+"The variables whose rates a run takes from every solution: those that move its state."
+rate_names(own_text::Bool) = own_text ? Tuple(union(NONLINEAR_STATE_RATE_NAMES, WELFARE_RATE_NAMES)) :
+    NONLINEAR_STATE_RATE_NAMES
 
 const NATIVE_MATRIX_CACHE_CODE_FILES = (
     "gtap_axt_reader.jl",
@@ -131,6 +250,54 @@ function _native_matrix_cache_identity(axt_path, axs_path, tab_path, sti_path, s
     return bytes2hex(sha256(codeunits(join(manifest, '\n'))))
 end
 
+"""
+    refuse_another_matrix(folder, prepared, own)
+
+(database of a prepared folder, gtap_database_identity.jl) Stops when the matrix of a prepared folder is not the one that the
+run has worked out from its own database at the initial data.  For a folder whose identifier does not cover all files of
+the database.  The two may be of closures that differ by swaps: compared are the columns that both have.  Two entries
+are the same when they differ by less than a millionth of the largest entry of their row (rounding is far below that).
+"""
+function refuse_another_matrix(folder, prepared, own)
+    size(prepared.matrix) == size(own.matrix) &&
+        length(prepared.global_to_endogenous) == length(own.global_to_endogenous) ||
+        error("The prepared folder $folder was made from another database: its matrix does not have the size of that of the ",
+            "database of this run")
+    scale = zeros(Float64, size(own.matrix, 1))
+    for (row, value) in zip(rowvals(own.matrix), nonzeros(own.matrix))
+        scale[row] = max(scale[row], abs(value))
+    end
+    columns = [(Int(one), Int(other)) for (one, other) in zip(prepared.global_to_endogenous, own.global_to_endogenous)
+               if one > 0 && other > 0]
+    differing = zeros(Int, length(columns))
+    Threads.@threads for number in eachindex(columns)
+        one, other = columns[number]
+        differing[number] = _entries_that_differ(prepared.matrix, one, own.matrix, other, scale)
+    end
+    total = sum(differing)
+    total == 0 || error("The prepared folder $folder was made from another database: $total entries of its matrix are not ",
+        "those of the database of this run.  Prepare this database into a new folder (prepare.jl) and name that folder, or ",
+        "name the database the folder belongs to")
+    return nothing
+end
+
+# How many entries of a column of one matrix and a column of another differ; an entry that one of them lacks is zero there.
+function _entries_that_differ(first_matrix, first_column, second_matrix, second_column, scale)
+    differing = 0
+    i, i_last = first_matrix.colptr[first_column], first_matrix.colptr[first_column + 1]
+    j, j_last = second_matrix.colptr[second_column], second_matrix.colptr[second_column + 1]
+    @inbounds while i < i_last || j < j_last
+        first_row = i < i_last ? Int(first_matrix.rowval[i]) : typemax(Int)
+        second_row = j < j_last ? Int(second_matrix.rowval[j]) : typemax(Int)
+        row = min(first_row, second_row)
+        gap = 0.0
+        first_row == row && (gap += Float64(first_matrix.nzval[i]); i += 1)
+        second_row == row && (gap -= Float64(second_matrix.nzval[j]); j += 1)
+        differing += !(abs(gap) <= 1.0e-6 * scale[row])
+    end
+    return differing
+end
+
 function clone_native_condensed_provider(provider::NativeCondensedProvider)
     clone = deepcopy(provider)
     clone !== provider || error("Native provider clone aliases its source")
@@ -178,6 +345,9 @@ function save_native_condensed_matrix_cache(provider::NativeCondensedProvider, p
                 column_count=provider.static_pass.column_count,
                 raw_entry_count=length(cache.selected.raw_values),
                 cache=cache,
+                # (guard) plain arrays, so that the file names no type of the solver for them
+                guard=provider.guard === nothing ? nothing :
+                    (rows=provider.guard.rows, columns=provider.guard.columns, labels=provider.guard.labels),
             ))
         end
         mv(temporary, destination; force=true)
@@ -219,6 +389,9 @@ function load_native_condensed_matrix_cache!(provider::NativeCondensedProvider, 
     provider.matrix_cache = cache
     provider.matrix_cache_source = source
     provider.exogenous_cache = nothing
+    # (guard) a structure stored before the guard existed has none
+    kept = hasproperty(payload, :guard) ? payload.guard : nothing
+    provider.guard = kept === nothing ? nothing : EquationGuard(kept.rows, kept.columns, kept.labels)
     empty!(provider.last_timings)
     return provider
 end
@@ -250,6 +423,9 @@ function prepare_native_condensed_provider(
     timings=nothing,
 )
     started = time_ns()
+    # (model text) the standard model, or one of the user's own; of the latter, what the solver cannot follow stops here
+    own_text = !GTAPModelText.is_standard(tab_path)
+    own_text && GTAPModelText.check_model(tab_path)
     state = AN.prepare_axt_native_state(
         axt_path,
         tab_path,
@@ -257,6 +433,7 @@ function prepare_native_condensed_provider(
         basedata_path,
         parameter_path,
         timings=timings,
+        own_text=own_text,
     )
     state_done = time_ns()
     sti = TC.parse_tab_sti_file(sti_path)
@@ -265,7 +442,7 @@ function prepare_native_condensed_provider(
     static_done = time_ns()
     submatrix_pass = AN.compile_axt_submatrix_pass(state, sti)
     submatrix_done = time_ns()
-    backsolve_pass = AN.compile_axt_backsolve_pass(state, NONLINEAR_STATE_RATE_NAMES)
+    backsolve_pass = AN.compile_axt_backsolve_pass(state, rate_names(own_text))
     backsolve_done = time_ns()
     static_pass.row_count == submatrix_pass.row_count || error(
         "Native AXS and AXT row counts differ",
@@ -276,10 +453,19 @@ function prepare_native_condensed_provider(
     variables = _condensed_variables(state, static_pass)
     sum(variable.component_count for variable in variables) == static_pass.column_count ||
         error("Native retained-variable metadata has the wrong component count")
+    # the coefficients that the data of the run go into: those with an Update statement, which in the standard model are
+    # all that are read from the database
+    moving = own_text ? GTAPModelText.updated_coefficients(tab_path) : nothing
     data_reads = [
         read_spec for read_spec in state.tab_context.program.reads
-        if read_spec.file_name == "gtapdata"
+        if read_spec.file_name == "gtapdata" && (moving === nothing || read_spec.name in moving)
     ]
+    first_values = Dict{String,Vector{Float64}}()
+    if own_text
+        for name in WELFARE_COEFFICIENTS
+            first_values["aux_" * name] = copy(_values_of(state, name))
+        end
+    end
     metadata_done = time_ns()
     matrix_cache_identity = _native_matrix_cache_identity(
         axt_path,
@@ -314,14 +500,34 @@ function prepare_native_condensed_provider(
         nothing,
         zero(UInt),
         Dict{Symbol,Float64}(),
+        nothing,
+        GTAPModelText.change_variables(state.tab_context.program),
+        own_text,
+        first_values,
     )
+end
+
+"The values of a coefficient of the model file as an array (a coefficient without a set: one value)."
+function _values_of(state, name)
+    value = get(state.tab_context.values, name, nothing)
+    value isa TC.TabArray || error("The model file does not have the coefficient $(uppercase(name)) over the sets of the " *
+        "standard model, which the solver carries through a run")
+    return value.values
+end
+
+"(own text) The first values of what a run carries of the welfare block, as the model file works them out."
+function first_welfare_values!(data, provider::NativeCondensedProvider)
+    foreach(((key, values),) -> data[key] = copy(values), provider.first_values)
+    return data
 end
 
 function sync_native_data!(provider::NativeCondensedProvider, data; timings=nothing)
     started = time_ns()
     for read_spec in provider.data_reads
         source = get(data, read_spec.header, nothing)
-        source === nothing && continue
+        source === nothing && read_spec.name == "vernum" && continue        # the version of the database: nothing moves it
+        source === nothing && error("The run does not carry $(uppercase(read_spec.name)), which the model file reads from " *
+            "the header $(uppercase(read_spec.header)) and moves by an Update statement")
         target = get(provider.state.tab_context.values, read_spec.name, nothing)
         if target isa TC.TabArray
             length(target.values) == length(source) || error(
@@ -335,6 +541,12 @@ function sync_native_data!(provider::NativeCondensedProvider, data; timings=noth
             provider.state.tab_context.values[read_spec.name] = Float64(only(source))
         else
             error("Native state target $(read_spec.name) is unavailable")
+        end
+    end
+    if provider.own_text
+        for name in WELFARE_COEFFICIENTS
+            source = get(data, "aux_" * name, nothing)
+            source === nothing || copyto!(_values_of(provider.state, name), source)
         end
     end
     copied = time_ns()
@@ -853,6 +1065,7 @@ function evaluate_native_condensed_system(
             provider.state;
             timings=timings,
         )
+        _apply_equation_guard!(provider, provider.matrix_cache)
         matrix, exogenous_matrix = _refresh_split_matrix!(provider.matrix_cache)
     elseif endogenous_cache_hit
         _refresh_selected_cache!(
@@ -862,6 +1075,7 @@ function evaluate_native_condensed_system(
             provider.state;
             timings=timings,
         )
+        _apply_equation_guard!(provider, provider.matrix_cache)
         matrix, _ = _refresh_split_matrix!(provider.matrix_cache)
         exogenous_matrix, exogenous_cache_hit, exogenous_timings =
             _refresh_exogenous_cache!(provider, selection)
@@ -900,6 +1114,7 @@ function evaluate_native_condensed_system(
             provider.state;
             timings=warmup_timings,
         )
+        _apply_equation_guard!(provider, provider.matrix_cache)
         matrix, exogenous_matrix = _refresh_split_matrix!(provider.matrix_cache)
         timings[:value_emitter_warmup] = (time_ns() - warmup_started) / 1e9
         for (name, seconds) in warmup_timings
@@ -966,8 +1181,8 @@ function _retained_rates!(values, solution, to_endogenous, offset)
 end
 
 # The shocked exogenous components of the retained variables.  `ranges`: (first column, components, variable
-# number) of each retained variable wanted, in the order of the columns.  A component shocked twice gets the later
-# shock, as it did when the shocks were kept in a dictionary.
+# number) of each retained variable wanted, in the order of the columns.  A component is shocked once: the
+# reader of the command file refuses a second shock of it (gtap_command_file.jl).
 function _shocked_rates!(rates, applied_shocks, ranges, to_endogenous, to_exogenous)
     isempty(ranges) && return rates
     firsts = [range[1] for range in ranges]
@@ -1064,7 +1279,7 @@ function release_native_condensed_system!(provider::NativeCondensedProvider, sys
 end
 
 backsolve_coefficient_numbers(provider::NativeCondensedProvider) =
-    AN.axt_backsolve_coefficient_numbers(provider.state, NONLINEAR_STATE_RATE_NAMES)
+    AN.axt_backsolve_coefficient_numbers(provider.state, rate_names(provider.own_text))
 
 # Copy the coefficient arrays the backsolve reads into `buffer` (allocated on first use).  Every other entry is
 # one shared array of NaN, so that a read outside the copied set cannot go unnoticed.
@@ -1109,12 +1324,14 @@ function check_backsolve_snapshot(provider::NativeCondensedProvider, system, num
 end
 
 export NativeCondensedMatrixCache, NativeExogenousMatrixCache, NativeCondensedProvider
+export EquationGuard, equations_without_coefficients
 export release_native_condensed_system!, backsolve_coefficient_numbers
 export snapshot_backsolve_coefficients!, check_backsolve_snapshot
 export evaluate_native_condensed_system, evaluate_native_variable_rates
 export detach_native_condensed_system
 export clone_native_condensed_provider, ensure_native_data!, prepare_native_condensed_provider
-export sync_native_data!
+export sync_native_data!, first_welfare_values!
 export load_native_condensed_matrix_cache!, save_native_condensed_matrix_cache
+export refuse_another_matrix
 
 end

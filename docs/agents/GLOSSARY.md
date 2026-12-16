@@ -36,17 +36,22 @@ code and the documents. See [AGENTS.md](../../AGENTS.md) for orientation.
 
 | Term | Meaning |
 |---|---|
-| **Variable** | An unknown of the model in percentage change (`qo` output, `pm` market price, `qxw` exports, `ev` equivalent variation in US$ million). |
+| **Variable** | An unknown of the model: a percentage change (`qo` output, `pm` market price, `qxw` exports) or, when the model file declares it `(change)`, a change in its own unit (`ev` equivalent variation in US$ million, `del_tbalry` a ratio). |
 | **Closure** | Which variables are exogenous (set from outside) and which endogenous (solved). The standard closure is in `model/standard.cmf` and `scenarios/scope_standard.cmf`. |
 | **Swap** | `Swap a = b;`: make `a` endogenous and `b` exogenous; a closure with swaps (for example rigid wages). |
-| **Shock** | `Shock v(elements) = x;`: a given percentage change of an exogenous variable. |
+| **Shock** | `Shock v(elements) = x;`: a given change of an exogenous variable, in per cent unless the variable is declared `(change)`. |
+| **Power of a tax** | One plus its rate. A cut of 10 per cent in the power of a tariff of 13.0 per cent takes the rate to 1.7, not to 11.7. |
 | **`tms`, `tm`, `txs`** | Powers of taxes: `tms(c,s,d)` the power of the import tariff on `c` from `s` into `d` (1 + rate); `txs` export taxes by destination. A shock of −10 to `tms` lowers the power by 10 per cent. |
 | **Power of a tariff** | 1 + the ad valorem rate. Removing a tariff is a shock of `100 * (VCIF/VMSB − 1)`. |
 | **Command file (.cmf)** | Text with the closure, swaps and shocks, in GEMPACK's command-file language (a subset). |
 | **Scope file** | The closure plus every element any scenario may shock; the matrix is prepared for it. |
 | **Scenario file** | The shocks (and swaps) of one experiment; padded with zero shocks to its scope. |
 | **EV** | Equivalent variation: the welfare change, US$ million, by region (`ev`). |
-| **Welfare decomposition** | `cnt*` variables: contributions to EV (allocative efficiency, terms of trade, ...), integrated along the path. |
+| **Welfare decomposition** | `cnt*` variables: contributions to EV (allocative efficiency, terms of trade, ...), added up along the path, so they depend on the path of the shocks. A run writes the 13 regional parts; `--welfare on` writes all 41 and `welfare.har`. |
+| **`welfare.har`** | The decomposition in 30 arrays, from the summary by region (`A`) to each tax on each flow: the welfare file of the GTAP model (WELVIEW), which RunGTAP and ViewHAR read. Written by `--welfare on`. |
+| **EV_ALT** | EV from one equation of the model with every term of the decomposition in it (`ev_alt`); its gap to `ev` measures how finely the path was followed. Not the sum of the contributions in the welfare file: where `ams` is shocked that sum misses both. |
+| **Group of shocks, subtotal** | `Subtotal tms txs = description ;` in a scenario file: every result is also split into the part each group of shocks brought (`subtotals.csv`; with `--welfare on` a welfare file for each group). Sums along the path, like the welfare decomposition. |
+| **EVSCALFACT** | The scaling factor of the contributions: one at the base, moving with the EV block along the path. |
 
 ## The solver
 
@@ -66,6 +71,8 @@ code and the documents. See [AGENTS.md](../../AGENTS.md) for orientation.
 | **Stage residual** | How far the stage equations of an interval are from holding; above `--refine-limit` (0.005) after the sweeps → `needs refinement`. |
 | **Setting** | `accurate` (default), `fast`, `reference` (the finer run others are judged by). |
 | **Yardstick** | The test of `compare_runs.jl`: two values differ when the gap exceeds a floor (0.01 for percentages, 1.0 for US$ million) *and* 2 per cent of the larger. |
+| **Exact tolerance** | The second test of `compare_runs.jl` (`--tolerance exact`): two values differ when the gap exceeds 0.00001 + 0.0001 × |second value|. For comparisons with GEMPACK cell by cell, with a second GEMPACK run named by `--settled`: GEMPACK's own results move by more than this with its number of steps. |
+| **Guard (of missing flows)** | What the solver does by itself for a database in which a region does not export a commodity: the ratio `PW_PM` of the pair is 1, and its export summaries (`vxwfob`, `pxw`, `qxw`), whose equations have no coefficient left, do not change. Said by the preparation and every run (`guarded`). |
 | **Behaviour check** | After a run, the CES demand equations in levels evaluated at the end state; largest gap printed. A warning light, not a proof. |
 | **Kept code** | Generated model code compiled once into `GTAPKept_<id>` packages in `<work>\kept_code` and loaded by later runs. |
 | **Identity (of a prepared folder)** | The hash of model, sets, Julia minor version and solver code a prepared folder belongs to (ARCHITECTURE.md). |

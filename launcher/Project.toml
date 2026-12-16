@@ -1,0 +1,7 @@
+name = "GTAPLauncher"
+uuid = "2b01fda0-ab18-4007-afb7-9ab51bc9cf95"
+version = "0.1.0"
+
+[deps]
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"

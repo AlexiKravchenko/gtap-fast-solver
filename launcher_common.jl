@@ -3,9 +3,29 @@
 # Only Julia's standard library is used, so the launchers start in a second and need no package.
 
 using TOML
+using SHA
 
-# The Julia that runs the launcher also runs the solver: same version, same compiled code.
-const JULIA = joinpath(Sys.BINDIR, Base.julia_exename())
+# The Julia that runs the launcher also runs the solver: same version, same compiled code.  (Asked for at each
+# call: in the compiled launcher a constant would be the Julia that built it.)
+julia_program() = joinpath(Sys.BINDIR, Base.julia_exename())
+
+# A small database.  Nearly all of the time of its preparation and of its first run was the compiler, for code
+# that takes a fraction of a second to run (83 of the 106 seconds of the preparation of 7 regions x 6 sectors):
+# the code the solver writes for the model was compiled anew for every database.  For such a database both
+# launchers ask for that code in its generic form (scripts\gtap_generated_code.jl), which is the same for every
+# database of a model: compiled with the solver package for the standard model, compiled once and kept for any
+# other.  So
+#   prepare.jl  runs the preparation through the package (package\prepare_run.jl), matrix and factor in one
+#               process, and compiles nothing of the model;
+#   run_fast.jl has no first run that compiles: the first run of a database takes what the later ones take.
+# The limit is the size of basedata.har (34 KB for 7 x 6, 135 KB for 10 x 10, 427 KB for 16 x 24, 51 MB for
+# GTAP 12b in full).  Nothing between 427 KB and the full database has been measured: the limit of 1 MB is a
+# cautious guess at where a database stops being small.  Generic code has no loop that is given to the threads,
+# which is what a large database needs.
+const SMALL_DATABASE_BYTES = 1_000_000
+# GTAP_SMALL_DATABASE=no in the environment: every database is treated as a large one (for comparisons).
+small_database(db) = get(ENV, "GTAP_SMALL_DATABASE", "") != "no" &&
+    (file = joinpath(db, "basedata.har"); isfile(file) && filesize(file) < SMALL_DATABASE_BYTES)
 
 # ---------------------------------------------------------------------------------------------------------------
 # Where this installation keeps its files
@@ -26,11 +46,18 @@ include(joinpath(@__DIR__, "scripts", "gtap_model_folder.jl"))
 # file (scripts\gtap_tab_condenser.jl; Julia's standard library only, like the rest of the launchers).
 include(joinpath(@__DIR__, "scripts", "gtap_tab_compiler.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_tab_condenser.jl"))
+# What a model of the user's own may have that the solver cannot follow: said before anything is made of it.
+include(joinpath(@__DIR__, "scripts", "gtap_model_text.jl"))
+# Which database a prepared folder was made from.
+include(joinpath(@__DIR__, "scripts", "gtap_database_identity.jl"))
 # The check of a finished run against the demand equations of the model in levels.
 include(joinpath(@__DIR__, "scripts", "gtap_har_state.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_behaviour_check.jl"))
 # What a stopped or unsettled run points to, and the swap to try (run_fast.jl --diagnose, on by default).
 include(joinpath(@__DIR__, "scripts", "gtap_failure_diagnosis.jl"))
+# The statements of a scenario or scope file, read strictly; the solver reads them with the same functions, so
+# what it would refuse stops a launcher before a process is started.
+include(joinpath(@__DIR__, "scripts", "gtap_command_file.jl"))
 
 """
 The usual compiler settings for the modules of scripts\\ that are loaded above, from the call on.
@@ -44,6 +71,8 @@ right before such work; what a module compiles afterwards is optimised as usual.
 that `Base.Experimental.@compiler_options` writes; its own arguments cannot name the usual value of the first.
 """
 function restore_module_options!()
+    # in the compiled launcher (launcher\) the modules are compiled in full already
+    @isdefined(COMPILED_LAUNCHER) && return nothing
     for name in names(Main; all=true)
         isdefined(Main, name) || continue
         value = getfield(Main, name)
@@ -64,7 +93,7 @@ each version added and when; every run and every prepared closure records the ve
 """
 function solver_version(here::AbstractString)
     path = joinpath(here, "VERSION")
-    return isfile(path) ? String(strip(first(eachline(path)))) : "unknown"
+    return isfile(path) ? String(strip(readline(path))) : "unknown"
 end
 const MODEL_SOURCES = ["gtapv7.tab", "gtapv7.sti"]
 
@@ -78,6 +107,23 @@ is_builtin_model(model_dir::AbstractString, here::AbstractString) =
 "Which model a call uses, for its record: \"built-in\" (the one that comes with the solver) or \"own folder\"."
 model_label(model_dir::AbstractString, here::AbstractString) =
     is_builtin_model(model_dir, here) ? "built-in" : "own folder"
+
+"""
+The digest of the model a run solves: its model file and its condensation file (`model`: model_files).  Two runs with the
+same one solved the same equations.
+"""
+model_digest(model) = bytes2hex(sha256(vcat(read(model.tab), read(model.sti))))
+
+"""
+The digest of the closure of a run: the exogenous variables of the base command file and the swaps of the scenario, in
+their order, written one way.
+"""
+function closure_digest(base_cmf::AbstractString, scenario::AbstractString)
+    side(part) = part.variable * "(" * replace(lowercase(join(part.selectors, ",")), '\'' => '"') * ")"
+    swaps = [join(sort([side(swap.left), side(swap.right)]), "=") for path in (base_cmf, scenario)
+        for swap in GTAPCommandFile.swap_statements(path)]
+    return bytes2hex(sha256(join(vcat(sort!(collect(GTAPCommandFile.exogenous_names(base_cmf))), swaps), '\n')))
+end
 
 """
 The base command file that goes with a model folder: its own `standard.cmf` if it has one, otherwise that of the
@@ -96,9 +142,9 @@ file and the condensed model made from them - the two files TABLO compiled (`gta
 now if need be (`gtapv7.jct`, `gtapv7.jcs`).  Stops with an error that says what a model folder holds if a file
 is missing, and with one that says to compile again if files of TABLO were not made from the model file and
 condensation file beside them (a copy of both is kept in the table file; lines are compared without regard to
-spacing).
+spacing).  `condense=false`: stop where the solver would have to make its own pair, and write nothing.
 """
-function model_files(model_dir::AbstractString, here::AbstractString)
+function model_files(model_dir::AbstractString, here::AbstractString; condense::Bool=true)
     absent = [name for name in MODEL_SOURCES if !isfile(joinpath(model_dir, name))]
     if !isempty(absent)
         is_builtin_model(model_dir, here) && error("the model that comes with the solver is incomplete: ",
@@ -109,11 +155,12 @@ function model_files(model_dir::AbstractString, here::AbstractString)
             "model\\README.md.  Without --model-dir, and without the entry model in paths.toml, the solver uses ",
             "the standard GTAP model that comes with it.")
     end
+    is_builtin_model(model_dir, here) || GTAPModelText.check_model(joinpath(model_dir, "gtapv7.tab"))
     compiled = GTAPModelFolder.compiled_model_files(model_dir)
     if compiled === nothing || GTAPModelFolder.is_own_condensation(compiled)
         # the solver's own pair: own_condensation has just set it beside the model file and the condensation file
         # (and made it again if they had changed), so the comparison is not made a second time
-        compiled = own_condensation(model_dir)
+        compiled = own_condensation(model_dir; condense=condense)
     else
         GTAPModelFolder.check_compiled_sources(model_dir, compiled)
     end
@@ -127,10 +174,13 @@ of TABLO (`gtapv7.jct`, `gtapv7.jcs`), made now if it is not there, or if the mo
 file has changed since it was made.  Closures prepared with the pair of before are then no longer those of the
 model: the solver refuses them, and they are prepared again.
 """
-function own_condensation(model_dir::AbstractString)
+function own_condensation(model_dir::AbstractString; condense::Bool=true)
     own = GTAPModelFolder.own_condensed_files(model_dir)
     GTAPModelFolder.own_condensation_current(model_dir, GTAPTabCondenser.CONDENSATION_VERSION) && return own
     again = isfile(own.table)
+    condense || error("the model in $model_dir is ", again ?
+        "no longer the one that was condensed there (gtapv7.tab or gtapv7.sti has changed)" : "not condensed yet",
+        ": prepare it first (julia prepare.jl standard --scope FILE --model-dir FOLDER)")
     restore_module_options!()               # the condensation computes: usual compiler settings from here on
     started = time()
     made = try
@@ -262,6 +312,54 @@ function factor_folder(standard::AbstractString, precision::AbstractString; form
     return joinpath(standard, base)
 end
 
+"""
+The precision of the factor that a run takes when the call names none: single, or double where the folder has a factor in
+that precision only.  (The preparation makes that one alone when no factor in single precision passes its check.)
+"""
+function prepared_precision(standard::AbstractString)
+    has(precision) = isfile(joinpath(factor_folder(standard, precision), "checkpoint.complete"))
+    return has("double") && !has("single") ? "double" : "single"
+end
+
+"""
+Unknowns of the prepared matrix, from the check file the preparation wrote beside its factor (`<name>_check.toml`);
+nothing when the folder has no such file.
+"""
+function prepared_unknowns(standard::AbstractString, name::AbstractString)
+    check = joinpath(standard, name * "_check.toml")
+    isfile(check) || return nothing
+    unknowns = get(TOML.parsefile(check), "unknowns", nothing)
+    return unknowns === nothing ? nothing : Int(unknowns)
+end
+
+# A small system.  The run of the full database has its three stages of a sweep work side by side, each in a task
+# of its own, and hands their applications of the factor to one more task that serves them in turn: the factor
+# then works while the matrix of the next stage is refreshed.  On a small system all of that is waiting: an
+# application of the factor takes a fraction of a millisecond, the hand-over from task to task several times
+# that.  Below SMALL_SYSTEM_UNKNOWNS one task takes the stages one after another and applies the factor itself:
+# the linear solves of a 7 x 6 database (2,518 unknowns) take 0.03 to 0.07 seconds of a run instead of 0.10 to
+# 0.25, those of a 16 x 24 aggregation (21,553) 0.6 to 1.5 instead of 2.6 to 6.8.  Below ONE_THREAD_UNKNOWNS
+# PARDISO applies the factor on one thread (2,518 unknowns: 0.03 to 0.07 seconds become 0.01 to 0.03; 21,553
+# unknowns are faster on eight).  The limit of the first is that of the kept directions (run script).
+#
+# Below ONE_THREAD_UNKNOWNS the linear solves of the first sweep are also held to the tolerance of the later
+# ones (one_tolerance).  The looser first sweep saves applications of the factor, which cost nothing there, and
+# what it leaves in the unknowns taken from their own equations (a contribution that is a sum of large terms)
+# can hold the sweeps of an interval one longer: a capital shock on 2,518 unknowns took 39 linear solves instead
+# of 30.  On 21,553 unknowns the tighter first sweep costs a twelfth more applications and saves no sweep.
+const SMALL_SYSTEM_UNKNOWNS = 50_000
+const ONE_THREAD_UNKNOWNS = 10_000
+"""
+Whether a run of this prepared folder takes its stages one after another, with how many PARDISO threads, and
+whether every sweep has the tolerance of the last.
+"""
+function stages_in_turn(standard::AbstractString, name::AbstractString)
+    unknowns = prepared_unknowns(standard, name)
+    small = unknowns !== nothing && unknowns < SMALL_SYSTEM_UNKNOWNS && get(ENV, "GTAP_SMALL_DATABASE", "") != "no"
+    smallest = small && unknowns < ONE_THREAD_UNKNOWNS
+    return (in_turn=small, threads=smallest ? "1" : "8", one_tolerance=smallest)
+end
+
 # ---------------------------------------------------------------------------------------------------------------
 # The machine
 # ---------------------------------------------------------------------------------------------------------------
@@ -304,9 +402,13 @@ mutable struct Guard
     active::Bool
 end
 
+# The guard that was started last: a call that stops with an error leaves it running, which the build of the compiled
+# launcher would wait for (launcher\src\GTAPLauncher.jl).
+const LAST_GUARD = Ref{Union{Nothing,Guard}}(nothing)
+
 "Background task: reports falling free commit and stops the running child if it falls below the limit."
 function start_guard(limit::Real)
-    guard = Guard(limit, 1.0e9, nothing, false, true)
+    guard = LAST_GUARD[] = Guard(limit, 1.0e9, nothing, false, true)
     @async while guard.active
         free = free_commit_gb()
         if free < guard.lowest - 2.0
@@ -330,11 +432,17 @@ end
 # Child processes
 # ---------------------------------------------------------------------------------------------------------------
 
+# While Julia builds the compiled launcher (launcher\src\GTAPLauncher.jl) it goes through the calls a user makes,
+# so that their methods are compiled; no process is started then: this function stands in for each child, leaves
+# the files that child would leave and gives its exit code.  Nothing in a call of a user.
+const CHILD_STAND_IN = Ref{Any}(nothing)
+
 """
 Run a command with its output (standard output and errors together) appended to the open log, opted out of power
 throttling and watched by the guard.  Returns the exit code; a failing child does not stop the launcher.
 """
 function run_child(parts::Vector{String}, log::IO; guard=nothing, environment=nothing)
+    CHILD_STAND_IN[] === nothing || return CHILD_STAND_IN[](parts)
     flush(log)
     command = Cmd(parts)
     environment === nothing || (command = addenv(command, environment...))
@@ -350,6 +458,7 @@ end
 
 "Run a command and return (exit code, its output as text)."
 function run_captured(parts::Vector{String}; guard=nothing)
+    CHILD_STAND_IN[] === nothing || return CHILD_STAND_IN[](parts), ""
     buffer = IOBuffer()
     process = run(pipeline(ignorestatus(Cmd(parts)); stdout=buffer, stderr=buffer); wait=false)
     lift_power_throttling(getpid(process))
@@ -504,6 +613,16 @@ end
 "Text of a file with every line ending read as a line feed."
 read_lines_text(path) = replace(read(path, String), "\r\n" => "\n", "\r" => "\n")
 
+"""
+What the preparation guarded by itself in the database of a prepared folder (the first line of its guarded.txt:
+a region that does not export a commodity, and the like), or nothing.
+"""
+function guarded_note(folder)
+    file = joinpath(folder, "guarded.txt")
+    isfile(file) || return nothing
+    return String(strip(first(split(read_lines_text(file), '\n'))))
+end
+
 "Write text with the line endings of the system (CR LF on Windows), plain ASCII only."
 function write_ascii(path, text; append=false)
     isascii(text) || error("text for $path has characters outside ASCII")
@@ -513,6 +632,158 @@ function write_ascii(path, text; append=false)
 end
 
 seconds_since(started) = round(time() - started; digits=1)
+
+"""
+Gives a file another name on the same disk, or stops.  (Julia's mv copies a file that cannot be renamed, since a program has
+it open, say, and then stops at the removal of the first one.)
+"""
+function move_file(from::AbstractString, to::AbstractString)
+    ispath(to) && error("$to is there already")
+    ccall(:jl_fs_rename, Int32, (Cstring, Cstring), from, to) < 0 && error("$from could not be moved")
+    return nothing
+end
+
+"What a folder holds (without the file that Windows keeps the look of a folder in)."
+contents(folder) = isdir(folder) ? filter(name -> lowercase(name) != "desktop.ini", readdir(folder)) : String[]
+
+# ---------------------------------------------------------------------------------------------------------------
+# The solver as a package, and the code kept between runs
+# ---------------------------------------------------------------------------------------------------------------
+
+const GENERATED = r"\bG_[0-9a-f]{32}\.|GTAPKept_"
+const KEPT_LOADED = r"^generated code: kept package (\S+) loaded"m
+"The file of the methods compiled ahead with the solver package."
+statements_file(here) = joinpath(here, "package", "src", "precompile_statements.jl")
+# the mark of a structure.jls written by the solver running as its package (scripts\gtap_prepare_steps.jl)
+const WRITTEN_THROUGH = "structure_written_through_package.txt"
+
+"Everything the compiled form of the solver is built from."
+function source_files(here)
+    package = joinpath(here, "package")
+    scripts = joinpath(here, "scripts")
+    sources = joinpath(package, "src")
+    wrapper = joinpath(here, "packages", "PardisoILP64", "src")
+    return vcat([joinpath(scripts, name) for name in sort(filter(endswith(".jl"), readdir(scripts)))],
+        [joinpath(sources, name) for name in sort(filter(endswith(".jl"), readdir(sources)))],
+        [joinpath(wrapper, name) for name in sort(filter(endswith(".jl"), readdir(wrapper)))],
+        [joinpath(package, "Project.toml"), joinpath(package, "Manifest.toml")],
+        # the model and the example database whose code is compiled with the package (package\src\built_in.jl)
+        [joinpath(here, "model", name) for name in sort(filter(name -> !endswith(name, ".md") && !endswith(name, ".cmf"),
+            readdir(joinpath(here, "model"))))],
+        [joinpath(here, "example_3x3", name) for name in ("sets.har", "basedata.har", "default.prm", "scope_3x3.cmf")])
+end
+
+"Hash of everything the compiled form of the solver is built from."
+function source_stamp(here)
+    context = SHA.SHA256_CTX()
+    for path in source_files(here)
+        SHA.update!(context, Vector{UInt8}(basename(path)))
+        SHA.update!(context, read(path))
+    end
+    return bytes2hex(SHA.digest!(context))
+end
+
+"Time of the last change and size of every file of source_files: what is looked at before anything is hashed."
+function source_glance(here)
+    return [(entry = stat(path); string(entry.mtime, " ", entry.size, " ", path)) for path in source_files(here)]
+end
+
+"""
+The note of the state of the solver's code from which its compiled package was last built: beside Julia's own
+compiled files of the package, in the user's Julia folder, one for each copy of the solver and Julia version.
+(It was kept with the kept code of a work folder: every new work folder then had the package looked at again,
+two seconds of its first call.)
+"""
+function built_record(here)
+    folder = joinpath(first(DEPOT_PATH), "compiled", "v$(VERSION.major).$(VERSION.minor)", "GTAPFastSolver")
+    return joinpath(folder, "built_from_" * string(hash(lowercase(abspath(here))); base=16) * ".txt")
+end
+
+"""
+The solver as a package: its environment (made once) and its compiled form (built after a change of the scripts).
+Julia would build the compiled form by itself at the next start; it is built here, ahead of the run, so that the
+time of the run is the time of the run.  Returns the seconds of the build, nothing if there was nothing to build.
+"""
+function prepare_package(here, project, kept_code, log, guard)
+    package = joinpath(here, "package")
+    if !isfile(joinpath(package, "Manifest.toml"))
+        status = run_child([julia_program(), "--startup-file=no", joinpath(package, "make_environment.jl"), project], log;
+            guard=guard)
+        status == 0 || error("the environment of the solver package could not be written (see the log)")
+    end
+    isfile(statements_file(here)) || write(statements_file(here), "")
+    mkpath(kept_code)
+    # The note holds the hash of the files the package was built from and, below it, their times and sizes at
+    # that moment.  Files that look as they did are not read again (three megabytes to hash at every call
+    # otherwise); files that look different are hashed, and the package is built only if the hash differs.
+    # (while the compiled launcher is built, its workload passes here with a stand-in for the build: the note it
+    # then writes goes to its own scratch folder, not beside Julia's compiled files, where it would say that
+    # the solver package had been built)
+    record = CHILD_STAND_IN[] === nothing ? built_record(here) : joinpath(kept_code, "solver_built.txt")
+    glance = source_glance(here)
+    noted = isfile(record) ? split(read_lines_text(record), '\n'; keepempty=false) : SubString{String}[]
+    length(noted) == length(glance) + 1 && noted[2:end] == glance && return nothing
+    stamp = source_stamp(here)
+    function note()
+        try
+            mkpath(dirname(record))
+            write(record, join(vcat(stamp, glance), '\n'), '\n')
+        catch
+            # a Julia folder that cannot be written: the package is looked at again at the next call
+        end
+    end
+    if !isempty(noted) && noted[1] == stamp
+        note()
+        return nothing
+    end
+    started = time()
+    println("building the solver package: a few minutes, once after an installation or an update of the solver")
+    flush(stdout)
+    status = run_child([julia_program(), "--threads=4", "--startup-file=no", "--project=$package", "-e",
+            "using GTAPFastSolver; println(\"solver package ready; compile lines replayed, skipped: \", " *
+            "GTAPFastSolver.PRECOMPILE_REPLAY, \"; standard model: \", GTAPFastSolver.BUILT_IN_STANDARD_MODEL)"], log;
+        guard=guard)
+    status == 0 || error("the solver package could not be built (see the log)")
+    note()
+    return seconds_since(started)
+end
+
+function compile_lines(trace)
+    isfile(trace) || return String[]
+    return [String(line) for line in split(read_lines_text(trace), '\n')
+            if startswith(line, "precompile(Tuple{") && endswith(line, "})")]
+end
+
+"Add the methods this run compiled (other than for generated model code) to the list replayed at the build."
+function collect_statements(here, trace)
+    statements = statements_file(here)
+    known = isfile(statements) ? Set(split(read_lines_text(statements), '\n')) : Set{String}()
+    fresh = [line for line in unique(compile_lines(trace))
+             if !occursin(GENERATED, line) && !occursin("Main.", line) && !(line in known)]
+    isempty(fresh) || open(io -> write(io, join(fresh .* "\n")), statements, "a")
+    return length(fresh)
+end
+
+"Compile and keep the model code this run generated, if it left any (package\\keep.jl)."
+function keep_code(here, kept_code, trace, log, guard, refresh=String[])
+    package = joinpath(here, "package")
+    pending = joinpath(kept_code, "pending")
+    waiting = isdir(pending) && any(endswith(".jls"), readdir(pending))
+    further = any(occursin("GTAPKept_", line) for line in compile_lines(trace))
+    (waiting || further || !isempty(refresh)) || return nothing, String[]
+    started = time()
+    command = [julia_program(), "--threads=4", "--startup-file=no", "--project=$package", joinpath(package, "keep.jl"),
+        kept_code]
+    isempty(refresh) || push!(command, "--refresh=" * join(refresh, ","))
+    push!(command, trace)
+    status, output = run_captured(command; guard=guard)
+    write(log, output)
+    flush(log)
+    lines = [String(line) for line in split(replace(output, "\r\n" => "\n"), '\n') if startswith(line, "kept code:")]
+    status == 0 ||
+        push!(lines, "kept code: the keep step failed (exit $status); the run itself is not affected")
+    return seconds_since(started), lines
+end
 
 "True when `file` is the script Julia was started with (and not a file that another script included)."
 function started_as_script(file)
