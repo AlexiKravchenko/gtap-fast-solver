@@ -118,10 +118,11 @@ function is_check_file(path)
 end
 
 # What a preparation writes into its folder: the matrix and its pattern, the factors with their logs and check files, and
-# what it says of itself (tests\regression.jl looks for a name that is missing here).
-const PREPARED_NAMES = r"""^(preparation\.json | assemble\.log | structure\.jls(\.tmp\.\d+)? | guarded\.txt |
+# what it says of itself (tests\regression.jl looks for a name that is missing here).  In any case of the letters: to
+# Windows ASSEMBLE.LOG is the file assemble.log.
+const PREPARED_NAMES = r"""^(preparation\.json(\.new(_\d+)?)? | assemble\.log | structure\.jls(\.tmp\.\d+)? | guarded\.txt |
     structure_written_through_package\.txt | matrix |
-    factor(_double)?(_rows)?(_trial)?(_by_rows)?(_\d+)?(\.log | _check\.toml)?)$"""x
+    factor(_double)?(_rows)?(_trial)?(_by_rows)?(_\d+)?(\.log | _check\.toml)?)$"""xi
 # the mark of a folder that a preparation writes: what is prepared, and whether it is finished
 const PREPARATION_MARK = "preparation.json"
 
@@ -159,8 +160,9 @@ end
 "Writes the mark of the folder, whole or not at all."
 function mark_folder(out, entries)
     file = joinpath(out, PREPARATION_MARK)
-    write(file * ".new", json(JsonObject(entries); indent=2) * "\n")
-    mv(file * ".new", file; force=true)
+    fresh = joinpath(out, free_name(out, PREPARATION_MARK * ".new", ("",)))
+    write(fresh, json(JsonObject(entries); indent=2) * "\n")
+    mv(fresh, file; force=true)
     return nothing
 end
 
@@ -181,11 +183,11 @@ function take_folder(out)
     process !== nothing && process != getpid() && still_running(process) && error("a preparation is being made in $out, by ",
         "process $process: wait for it to end, or name another folder with --out")
     folders = filter(name -> isdir(joinpath(out, name)), there)
-    foreach(name -> refuse_files_of_others(joinpath(out, name), name == "matrix" ? MATRIX_FILES : FACTOR_FILES), folders)
+    foreach(name -> refuse_files_of_others(joinpath(out, name), lowercase(name) == "matrix" ? MATRIX_FILES : FACTOR_FILES), folders)
     foreach(name -> clear_unfinished(joinpath(out, name)), folders)
     tag = marked(out, "tag")
     isempty(tag) || foreach(GTAPModelFolder.remove_folder, being_made(out, tag))
-    foreach(name -> name == PREPARATION_MARK || rm(joinpath(out, name)), setdiff(there, folders))
+    foreach(name -> lowercase(name) == PREPARATION_MARK || rm(joinpath(out, name)), setdiff(there, folders))
     return nothing
 end
 

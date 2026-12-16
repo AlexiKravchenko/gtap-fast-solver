@@ -273,11 +273,13 @@ anything (0.15 seconds for GTAP 12b); the solver does so again when it loads the
 closure and of the standard closure (`refuse_prepared_for_another`), and holds the two places of the
 identifier against each other. "... was made from another database" is the message of both.
 
-A folder prepared before version 2.0.0 has the digest of `basedata.har` alone for its identifier. There the
-solver compares the matrix itself with the one it has just worked out from the files of the run
+The identifier says of which database a folder was made, not that its files are still those that were made. So
+the solver also holds the guard of `structure.jls` against the matrix that it has just worked out from the files
+of the run (`refuse_another_guard`: no equation held back has a coefficient, and none without one is left), and
+compares the prepared matrix with that matrix
 (`refuse_another_matrix`: every column that the two closures share; two entries differ when the gap is more than
-a millionth of the largest entry of the row). That finds another `default.prm`, and a folder that was
-prepared by a version which did not use `ESBQ` from a database that has one. A stored correction for a
+a millionth of the largest entry of the row). That finds a file of another folder, stands in for the digests that a
+folder of before version 2.0.0 lacks (it has that of `basedata.har` alone), and finds a folder that was prepared by a version which did not use `ESBQ` from a database that has one. A stored correction for a
 closure with swaps that is of another matrix is made again (`load_low_rank_preconditioner_cache` returns
 `nothing`).
 
@@ -288,9 +290,11 @@ Consequences for a change of code:
   (users must prepare again, about 9 minutes and 19 GB per full database). Put new code in a new file
   instead where you can (this is why `gtap_model_folder.jl` exists).
 - In `gtap_tab_formula_codegen.jl` and `gtap_axs_native.jl`, lines that end with the comment
-  `# (change 10)` or `# (change 11)` are left out of the digest (and `generated_function(` is read as
-  `Core.eval(`). This let two performance changes keep existing folders valid. Use the same device only
-  for changes that provably compute the same values in the same order.
+  `# (change 10)`, `# (change 11)` or `# (change 12)` are left out of the digest (and `generated_function(` is
+  read as `Core.eval(`). This let two performance changes keep existing folders valid, and a correction that
+  changes no formula of the standard model (change 12: two indices over different sets). Use the same device
+  only for changes that provably compute the same values in the same order for the standard model; of another
+  model, the comparison of the matrices finds a folder whose values would differ.
 - `gtap_axt_native.jl`, `gtap_condensed_eq4.jl` and `gtap_native_condensed.jl` enter with **pinned**
   digests (`NATIVE_MATRIX_CACHE_V3_*_CODE_HASH`): editing them does not change the identity. If your edit
   changes the assembled matrix, prepared folders made before it are silently reused with the old matrix.

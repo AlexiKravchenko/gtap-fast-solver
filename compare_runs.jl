@@ -208,6 +208,17 @@ function record_of(path, side)
     length(lines) == 2 && length(lines[1]) == length(lines[2]) ||
         error("the summary.csv of $side is not complete ($folder)")
     record = Dict{String,String}(zip(lines[1], lines[2]))
+    # what every version writes there and the comparison goes by; without it a file that is missing would not be missed
+    version = tryparse(VersionNumber, something(configured(path, "solver_version"), ""))
+    wanted = vcat(["integrator", "shock_path", "rows", "continuation_complete"],
+        version === nothing || version < v"2.0.0" ? String[] : ["welfare_decomposition", "subtotal_groups", "solution_rows"])
+    whole(name) = !isempty(get(record, name, "")) && (!(name in ("rows", "subtotal_groups", "solution_rows")) ||
+        tryparse(Int, record[name]) !== nothing) && (!(name in ("continuation_complete", "welfare_decomposition")) ||
+        record[name] in ("true", "false"))
+    gone = filter(!whole, wanted)
+    isempty(gone) || error("the summary.csv of $side is not as a run writes it: it does not say ", join(gone, ", "), " ($folder)")
+    configured(path, "welfare-decomposition") == "true" && !has_welfare(record) &&
+        error("$side was made with --welfare on, and its summary.csv says that it has no welfare decomposition ($folder)")
     get(record, "continuation_complete", "true") == "false" && error("$side stopped before the end of the path: its " *
         "solution is not that of the whole shock ($folder)")
     return record

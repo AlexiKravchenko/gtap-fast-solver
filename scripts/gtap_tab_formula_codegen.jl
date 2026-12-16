@@ -41,6 +41,18 @@ function _compile_index(expr, target_set, environment, context)
     error("Unsupported TAB array index expression $(typeof(expr))")
 end
 
+# Two indices are the same when they stand for the same element; their places say so only within one set.  # (change 12)
+function _compile_index_comparison(operator, left, right, context)  # (change 12)
+    source_elements, target_elements = context.sets[left.set_name], context.sets[right.set_name]  # (change 12)
+    place = left.expression  # (change 12)
+    if source_elements != target_elements  # (change 12)
+        positions = Dict(label => index for (index, label) in pairs(target_elements))  # (change 12)
+        mapping = Int64[get(positions, label, 0) for label in source_elements]  # (change 12)
+        place = :($(_tuple_expression(mapping))[$place])  # (change 12)
+    end  # (change 12)
+    return operator == :eq ? :($place == $(right.expression)) : :($place != $(right.expression))  # (change 12)
+end  # (change 12)
+  # (change 12)
 function _compile_string_comparison(operator, left, right, environment, context)
     if left isa TabIdentifier && right isa TabString
         binding = get(environment, left.name, nothing)
@@ -53,6 +65,9 @@ function _compile_string_comparison(operator, left, right, environment, context)
     elseif left isa TabString && right isa TabString
         equal = left.value == right.value
         return operator == :eq ? equal : !equal
+    elseif left isa TabIdentifier && right isa TabIdentifier &&  # (change 12)
+            haskey(environment, left.name) && haskey(environment, right.name)  # (change 12)
+        return _compile_index_comparison(operator, environment[left.name], environment[right.name], context)  # (change 12)
     end
     return nothing
 end

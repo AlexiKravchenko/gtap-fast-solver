@@ -9,6 +9,28 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 2.0.1 — 17 December 2026
+
+Corrections of cases in which something went wrong without a word. The results of the standard model on a folder
+as it was prepared are those of 2.0.0.
+
+**Corrected**
+- **A formula of a model of your own that compares two indices over different sets** (`sum{m,MARG, IF[c = m, 1, 0]}`)
+  compared their places, each in its own set, and not their elements. The standard model has no such formula, and one
+  marked `(initial)` was right. **Run such a model again**, after a new preparation.
+- **A prepared folder with a file of another prepared folder in it** could give infinite results with exit code 0. The
+  solver now compares the matrix of every folder, and the equations that the folder holds back, with what it works out
+  from the database of the run, and stops.
+- **`aggregate.jl` took arrays by place whatever their labels**: a database with the regions of an array in another order
+  than `sets.har` came out with regions exchanged. It stops now, as the preparation did already.
+- `compare_runs.jl` took any table of two lines for the `summary.csv` of a run, and then did not miss a welfare file that
+  was gone.
+- `prepare.jl` wrote over a file `ASSEMBLE.LOG` and the like, which to Windows are its own names, and over
+  `preparation.json.new`. It stops before it touches anything.
+
+**Also refused now**: a result that is not a finite number (the run then has no results, and those of an earlier run of
+its name are kept), and an index used as a number in a model of your own.
+
 ## 2.0.0 — 16 December 2026
 
 Three things: a small aggregation is prepared and run in seconds, a model of your own is solved as its

@@ -11,9 +11,11 @@ module GTAPDatabaseIdentity
 # cut short or exchanged.  The launcher compares the identifier with the files of a run before it touches anything, and the
 # solver does so again when it has loaded the matrix.
 #
-# A folder prepared before version 2.0.0 has the digest of basedata.har alone for its identifier.  There the solver
-# compares the matrix itself, entry by entry, with the one that it works out from the files of the run
-# (refuse_another_matrix, gtap_native_condensed.jl).
+# The identifier says of which database a folder was made, not that its files are those that were made.  So the solver
+# also compares the matrix itself, entry by entry, with the one that it works out from the files of the run
+# (refuse_another_matrix, gtap_native_condensed.jl), and the guard in structure.jls with that matrix
+# (refuse_another_guard).  That finds a file of another folder among them, and stands in for the digests that the
+# identifier of a folder prepared before version 2.0.0 lacks (it has that of basedata.har alone).
 #
 # Julia's standard library only: the launchers load this file too.
 

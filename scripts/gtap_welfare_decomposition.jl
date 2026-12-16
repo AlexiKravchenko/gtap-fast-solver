@@ -404,6 +404,8 @@ function write_recovered_rows(io, welfare::WelfarePass, provider, integrated, ap
             value = integrated[appended_from + range[position]]
             level_change = 100.0 * expm1(value / 100.0)
             reported = name in provider.changes ? value : level_change
+            isfinite(reported) || error("Non-finite result: $name($(join(labels, ','))) is $reported, from a sum of the ",
+                "rates along the path of $value.  The run has no results")
             println(io, join((name, length(labels), padded[1], padded[2], padded[3], padded[4],
                 repr(reported), repr(value), repr(level_change)), ','))
         end

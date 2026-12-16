@@ -201,6 +201,11 @@ prepared folder):
   `IF[index = "element", ...]`, one in another if need be. Not provided for are a condition on an index of an
   equation, `(all,i,SET: condition)`, "or", two indices compared, and an element that no set of the model file
   lists, such as a region: there a coefficient that a `Formula` makes 1 or 0 does the same.
+- Two indices may be compared in a formula, over different sets too: `sum{m,MARG, IF[c = m, 1, 0]}` is 1 where the
+  commodity `c` is a margin commodity. An index used as a number (`c + 1`, `c > d`) is refused.
+- These checks find what the solver cannot follow; they do not show that a change is right. Run the model with the
+  change switched off (the results have to be the standard model's) and, for a formula of a new kind, look at a result
+  that shows its values.
 
 ### The contribution of a technical change on imports
 

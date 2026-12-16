@@ -22,7 +22,7 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 2.0.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 2.0.1.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -411,7 +411,7 @@ about three times slower than on the benchmark machine, with the same results.
 | A run | about 5 minutes | about 1.5 minutes |
 
 The laptop's preparation was timed with an earlier version; with this one, its factor alone took 30
-minutes. A folder prepared with an earlier version is accepted as it is.
+minutes. A folder prepared with an earlier version is accepted (exceptions: "Versions").
 
 A run needs more memory than the machine has (about 52 GB at the peak), so it fits only because
 Windows enlarges the pagefile, to 27 GB in the test. Less than 32 GB has not been tried. What helps, most important first:
@@ -467,7 +467,8 @@ several runs in one call each has its own). After a preparation that failed it p
 the error, or the error as the log has it. These cases it knows:
 
 - a prepared folder that does not belong to this model, database, scope file, Julia minor version or
-  copy of the solver (`Native matrix cache ... differs`; `... was made from another database`): prepare again
+  copy of the solver, or that has a file of another folder in it (`Native matrix cache ... differs`; `... was made
+  from another database`; `... has files of another preparation in it`): prepare again
   into a new folder;
 - `Swap` lines that differ between the scenario and the scope file, which it names, or a scenario
   with swaps run without `--closure`;
@@ -589,7 +590,10 @@ The file `VERSION` holds the version of the solver and [CHANGELOG.md](CHANGELOG.
 version added. `julia run_fast.jl --version` prints it, and every run records it as `solver_version`
 (in `configuration.json` and in the launcher's closing line), so a result can be traced to the code
 that made it. Each version is a tag of the repository: `git checkout v1.1.0` gives the solver as it
-was then. Folders prepared with an earlier version stay valid.
+was then. Folders prepared with an earlier version stay valid, with two exceptions, which a run finds and
+refuses: a database with an `ESBQ` other than zero in which an activity makes more than one commodity, if
+prepared before 2.0.0; and a model of your own with a formula that compares two indices over different sets, if
+prepared before 2.0.1. Prepare these again.
 
 ## How to cite
 

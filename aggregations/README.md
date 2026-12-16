@@ -186,7 +186,8 @@ with the aggregation; compute them again for another one.
   is taken; GTAPAgg writes 0 there.
 - **Mobility** of each endowment (`EFLG`, and the sets `ENDS`, `ENDM`, `ENDF`, `ENDC`, `ENDL` of
   `sets.har`) is that of its largest part by world value.
-- `aggregate.jl` checks that the world total of every flow is unchanged, and writes
+- `aggregate.jl` checks that every array has the elements of its sets in the order of `sets.har` (it stops
+  otherwise: numbers are taken by their places) and that the world total of every flow is unchanged, and writes
   `aggregation.json` (what was done) and a copy of the mapping file beside the database.
 
 **Checked.** GTAP 12b aggregated with the `default.agg` of its package to 10 × 10: every array

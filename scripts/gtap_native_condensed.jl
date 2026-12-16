@@ -212,9 +212,13 @@ const NATIVE_MATRIX_CACHE_V3_EQ4_CODE_HASH =
 # with added lines only, marked "# (change 11)": the same values in the same order, so the same rule applies.
 # (Its mark is also found in a file with Windows line ends, as a git checkout can give; the test for the mark of
 # change 10 is left as it was, so that an identity taken of such a file before stays what it is.)
+# (change 12) Two indices over different sets are compared by their elements (gtap_tab_formula_codegen.jl), added lines
+# too.  The standard model compares none.  What a structure holds does not depend on it; a matrix that was prepared with
+# the comparison by places is found by its values (refuse_another_matrix).
 function _code_before_change_10(text)
     lines = [line for line in split(text, '\n')
-             if !endswith(line, "# (change 10)") && !endswith(rstrip(line, '\r'), "# (change 11)")]
+             if !endswith(line, "# (change 10)") && !endswith(rstrip(line, '\r'), "# (change 11)") &&
+             !endswith(rstrip(line, '\r'), "# (change 12)")]
     return replace(join(lines, '\n'), "generated_function(" => "Core.eval(")
 end
 
@@ -254,8 +258,8 @@ end
     refuse_another_matrix(folder, prepared, own)
 
 (database of a prepared folder, gtap_database_identity.jl) Stops when the matrix of a prepared folder is not the one that the
-run has worked out from its own database at the initial data.  For a folder whose identifier does not cover all files of
-the database.  The two may be of closures that differ by swaps: compared are the columns that both have.  Two entries
+run has worked out from its own database at the initial data: the folder is of another database, or a file of another
+folder is among its own.  The two may be of closures that differ by swaps: compared are the columns that both have.  Two entries
 are the same when they differ by less than a millionth of the largest entry of their row (rounding is far below that).
 """
 function refuse_another_matrix(folder, prepared, own)
@@ -276,9 +280,33 @@ function refuse_another_matrix(folder, prepared, own)
     end
     total = sum(differing)
     total == 0 || error("The prepared folder $folder was made from another database: $total entries of its matrix are not ",
-        "those of the database of this run.  Prepare this database into a new folder (prepare.jl) and name that folder, or ",
-        "name the database the folder belongs to")
+        "those of the database of this run.  (Or a file of another prepared folder was put among its files, or it was ",
+        "prepared by a version of the solver that worked out a formula of the model in another way.)  Prepare this database ",
+        "into a new folder (prepare.jl) and name that folder, or name the database the folder belongs to")
     return nothing
+end
+
+"""
+    refuse_another_guard(provider, own, source)
+
+(guard) The guard comes from the structure of a prepared folder (`source`), and what it holds back follows the values of the
+database.  Stops when it is not that of the matrix which the run has worked out from its own database (`own`, at the
+initial data): when an equation that it holds back has a coefficient, or when one without any is not held back.  Under
+the guard of another database the variables of live equations would be held unchanged, and the run would end all the same.
+"""
+function refuse_another_guard(provider::NativeCondensedProvider, own, source)
+    filled = zeros(Int32, size(own.matrix, 1))
+    for matrix in (own.matrix, own.exogenous_matrix), (row, value) in zip(rowvals(matrix), nonzeros(matrix))
+        filled[row] += !iszero(value)
+    end
+    guard = provider.guard
+    live = guard === nothing ? String[] : [label for (row, label) in zip(guard.rows, guard.labels) if filled[row] != 1]
+    bare = count(iszero, filled)
+    isempty(live) && bare == 0 && return nothing
+    error("The prepared folder $(dirname(abspath(source))) has files of another preparation in it: its structure.jls ",
+        isempty(live) ? "does not hold back $bare equations that have no coefficient in the database of this run" :
+        "holds back $(length(live)) equations that have coefficients in the database of this run ($(first(live)), say)",
+        ".  Prepare the database into a new folder (prepare.jl) and name that folder")
 end
 
 # How many entries of a column of one matrix and a column of another differ; an entry that one of them lacks is zero there.
@@ -1332,6 +1360,6 @@ export detach_native_condensed_system
 export clone_native_condensed_provider, ensure_native_data!, prepare_native_condensed_provider
 export sync_native_data!, first_welfare_values!
 export load_native_condensed_matrix_cache!, save_native_condensed_matrix_cache
-export refuse_another_matrix
+export refuse_another_guard, refuse_another_matrix
 
 end

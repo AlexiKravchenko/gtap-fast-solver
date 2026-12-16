@@ -203,6 +203,30 @@ sum_over(a, dims) = dropdims(sum(Float64.(a); dims=dims); dims=dims)
 # ---------------------------------------------------------------- the aggregation
 
 """
+Stops when an array of the database has its elements in another order than sets.har, or other ones: the numbers are taken by
+their places, and would go to the wrong regions or sectors without a word (the solver stops on such a database too).  An
+array without names, or with numbers for them, has nothing to compare.
+"""
+function refuse_other_labels(source, sets_list, data_list, parm_list)
+    elements = Dict(uppercase(strip(a.header)) => lowercase.(strip.(a.values)) for a in sets_list if a.kind == :strings)
+    for (file, arrays) in (("basedata.har", data_list), ("default.prm", parm_list)), a in arrays
+        a.kind == :real || continue
+        for (set, names) in zip(a.sets, a.labels)
+            wanted = get(elements, uppercase(strip(set)), nothing)
+            found = lowercase.(strip.(names))
+            (wanted === nothing || found == wanted || found == string.(eachindex(found))) && continue
+            place = something(findfirst(k -> k > length(wanted) || found[k] != wanted[k], eachindex(found)), length(found) + 1)
+            error("in $(database_file(source, file)) the array $(strip(a.header)) does not have the elements of the set ",
+                "$(uppercase(strip(set))) as sets.har has them: place $place is ",
+                place > length(found) ? "missing" : names[place],
+                place > length(wanted) ? ", and the set has $(length(wanted))" : " and not $(wanted[place])",
+                ".  Its numbers would go to the wrong elements: write the sets and the arrays of the database in one order")
+        end
+    end
+    return nothing
+end
+
+"""
     aggregate_database(source_folder, mapping, out_folder; log=stdout)
 
 Writes basedata.har, sets.har and default.prm of the aggregated database to `out_folder`.
@@ -222,6 +246,8 @@ function aggregate_database(source::AbstractString, m::AggMapping, out::Abstract
     endw = strings_of(sets, "ENDW")
     marg = strings_of(sets, "MARG")
     lowercase.(acts) == lowercase.(comm) || error("The activities of this database differ from its commodities; the mapping file maps one list of sectors to both")
+
+    refuse_other_labels(source, sets_list, data_list, parm_list)
 
     rmap = index_map(reg, m.region_map, m.regions, "region")
     cmap = index_map(comm, m.sector_map, m.sectors, "sector")

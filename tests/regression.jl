@@ -15,7 +15,8 @@
 #                   reference and its second run agree nowhere, a run compared with itself, or the parts of groups
 #                   that both runs were asked for and that could not be compared; nor does it set differences aside
 #                   because --settled names one of the two runs, or a run without the groups.  A run that lacks a file
-#                   of results, or has one that is not complete or has a result twice, does not pass, nor do two
+#                   of results, or has one that is not complete or has a result twice, or a summary.csv that no run
+#                   wrote, does not pass, nor do two
 #                   runs of one model and one closure of which one has results that the other lacks; a variable is
 #                   judged in its unit, which its name does not give away, and not at all when the two runs have it in
 #                   different units; the files of the welfare decomposition are compared too, what is in per cent
@@ -29,7 +30,8 @@
 #                   file is the reason
 #   own model       a changed model is solved as its text says: the units its variables are declared in, its initial
 #                   formulas, a formula behind the last equation, a Read behind the formula that gives the default, an
-#                   equation that reads the equivalent variation; what the solver cannot follow is refused with its
+#                   equation that reads the equivalent variation; two indices over different sets are compared by
+#                   their elements; what the solver cannot follow is refused with its
 #                   line, a change of what it has of the standard model in its own code first of all; statements added
 #                   as the guide says leave the welfare section as it is
 #   groups          the parts of groups of shocks add up to the results, and are those of the reference setting,
@@ -46,11 +48,13 @@
 #                   is kept when it cannot; without a settings file it says what is missing; an error that the
 #                   diagnosis does not know is given as it is
 #   database        a prepared folder is refused for another basedata.har or default.prm than its own, one of an older
-#                   version too, before anything of an earlier run is touched; ESBQ of the database is used; arrays with
+#                   version too, before anything of an earlier run is touched, and so is a folder with a file of another
+#                   one in it; ESBQ of the database is used; arrays with
 #                   their elements in another order than the sets are refused, and what the model file asserts is
 #                   looked at
 #   aggregation     a mapping that keeps every element leaves the flows and the parameters as they are, those of a
-#                   commodity that is not traded too; a slip in an elasticity is refused
+#                   commodity that is not traded too; a slip in an elasticity is refused, and so are arrays with their
+#                   elements in another order than the sets
 #   diagnosis       the runs of one call are looked at one by one, whatever their order, and so is a process that ends
 #                   badly after its last run; a shock of -100 per cent is explained, a refusal in words passed on
 #   behaviour check flows smaller than single precision holds are not taken for a gap
@@ -665,6 +669,9 @@ test("comparison: a run with a file that is not complete does not pass, and the 
     other_result[20] = join(vcat(fields[1:6], "12.5", fields[8:end]), ',')
     unfinished = replace(text(lines_of("summary.csv")), ",true,0.25,0.25" => ",false,0.25,0.25",
         ",true,\"0.25,0.25" => ",false,\"0.25,0.25")
+    place = findfirst(==("welfare_decomposition"), split(lines_of("summary.csv")[1], ','))
+    without_decomposition = text([lines_of("summary.csv")[1], join([number == place ? "false" : field
+        for (number, field) in enumerate(split(lines_of("summary.csv")[2], ','))], ',')])
     welfare = GTAPHarIO.read_har(joinpath(results, "welfare.har"))
     har(arrays) = (path = joinpath(WORK, "arrays.har"); GTAPHarIO.write_har(path, arrays); read(path))
     for (file, left, wanted) in (
@@ -679,6 +686,10 @@ test("comparison: a run with a file that is not complete does not pass, and the 
             (solution_file, chop(text(lines_of(solution_file)); tail=4), "its last row is cut"),
             (solution_file, text(vcat(lines_of(solution_file)[1:40], "qo,2,food", lines_of(solution_file)[42:end])), "row 40 of"),
             ("summary.csv", unfinished, "stopped before the end of the path"),
+            ("summary.csv", "name,value\nalpha,1\n", "is not as a run writes it: it does not say integrator"),
+            ("summary.csv", replace(text(lines_of("summary.csv")), "welfare_decomposition" => "welfare_decompositoin"),
+                "does not say welfare_decomposition"),
+            ("summary.csv", without_decomposition, "made with --welfare on, and its summary.csv says"),
             ("welfare.har", read(joinpath(results, "welfare.har"))[1:5000], "cannot be read"),
             ("welfare.har", har(welfare[1:29]), "it has 29 of 30 arrays"),
             ("qfe.csv", text(lines_of("qfe.csv")[1:1]), "it has 0 of 45 rows"),
@@ -1089,12 +1100,41 @@ test("own model: an index over the wrong set is refused, and none of the standar
     for (name, wanted, formula) in (("two indices exchanged", "place 1 of VPP is for the set COMM", "sum{c,COMM, VPP(r,c)}"),
             ("an element of another set", "does not have the element ssa", "VPP(\"ssa\",r)"),
             ("an index too many", "VPP is declared over 2 sets and has 1 here", "VPP(r)"),
-            ("a condition that does not hold it off", "place 1 of VTMD", "sum{c,COMM, VTMD(c,r)}"))
+            ("a condition that does not hold it off", "place 1 of VTMD", "sum{c,COMM, VTMD(c,r)}"),
+            ("an index in a sum of numbers", "the index c is used as a number", "sum{c,COMM, c + 1}"),
+            ("an index compared with a number", "the index c is used as a number", "sum{c,COMM, IF[c = 1, VPP(c,r)]}"),
+            ("an index above another", "the index c is used as a number", "sum{c,COMM, sum{d,COMM, IF[c > d, VPP(c,r)]}}"))
         found = said(model_folder("index", mine(formula)))
         expect(occursin(r"^line \d+ of ", found) && occursin(wanted, found), "$name: expected \"$wanted\", got: $found")
     end
     held_off = "sum{c,COMM, IF[c in MARG, VTMD(c,r)]}"
     expect(said(model_folder("index", mine(held_off))) == "taken", "a condition that holds it off: " * said(model_folder("index", mine(held_off))))
+end
+
+# The places of two elements were compared, each in its own set: services, the one margin commodity, is the third commodity and
+# the first margin, so that food was taken for it.  An initial formula was worked out by another part of the solver, rightly.
+test("own model: two indices are the same when they stand for the same element") do
+    forms = (("match", "sum{m,MARG, IF[c = m, 1, 0]}", (0, 0, 1)), ("turned", "sum{m,MARG, IF[m = c, 1, 0]}", (0, 0, 1)),
+        ("other", "sum{m,MARG, IF[c ne m, 1, 0]}", (1, 1, 0)), ("plain", "sum{n,NMRG, IF[c = n, 1, 0]}", (1, 1, 0)),
+        ("within", "sum{d,COMM, IF[c = d, 1, 0]}", (1, 1, 1)), ("both", "sum{m,MARG, IF[c = m and c ne \"food\", 2, 0]}", (0, 0, 2)))
+    text = join("Coefficient (all,c,COMM) X$name$kind(c);\nFormula $(kind == "i" ? "(initial)" : "")(all,c,COMM) X$name$kind(c) = $formula;\n" *
+        "Variable (change)(all,c,COMM) mine$name$kind(c);\n" *
+        "Equation E_mine$name$kind (all,c,COMM) mine$name$kind(c) = X$name$kind(c) * y(\"ssa\");\n"
+        for (name, formula, _) in forms for kind in ("i", "n"))
+    folder, out = model_folder("indices", "Set ONE_REGION (ssa);\nSubset ONE_REGION is subset of REG;\n" *
+        replace(text, "y(\"ssa\")" => "sum{r,ONE_REGION, y(r)}")), joinpath(WORK, "work", "prepared", "indices")
+    code, output = call("prepare.jl", "standard", "--scope", SCOPE, "--paths", PATHS, "--model-dir", folder, "--out", out)
+    expect(code == 0, "the preparation, exit $code:\n" * last(output, 1500))
+    code, output = run_fast("indices", TMSFSE, "--standard", out, "--model-dir", folder)
+    expect(code == 0, "exit $code:\n" * last(output, 1500))
+    # value and sum of the rates: the one of a change, the other of a percentage
+    found = Dict((fields[1], fields[3]) => parse.(Float64, fields[7:8]) for fields in
+        (split(line, ',') for line in readlines(joinpath(RUNS, "indices", "results", "julia_integrated_solution.csv"))[2:end]))
+    income = found[("y", "ssa")][2]
+    for (name, formula, wanted) in forms, kind in ("i", "n"), (c, commodity) in enumerate(("food", "mnfcs", "svces"))
+        value = found[("mine$name$kind", commodity)][1] / income
+        expect(abs(value - wanted[c]) < 1e-6, "$formula$(kind == "i" ? ", initial" : "") is $value for $commodity, not $(wanted[c])")
+    end
 end
 
 # With the solver before: the formula behind the last equation passed over, where the guide puts new statements; the default
@@ -1632,7 +1672,8 @@ prepare_into(folder, arguments...) = call("prepare.jl", "standard", "--scope", S
 
 test("preparation: nothing that the solver did not write is touched") do
     out(name) = joinpath(WORK, "work", "prepared", name)
-    for (number, path) in enumerate(("assemble.log", "guarded.txt", "structure.jls", "preparation.json", "factor.log", "factor_by_rows.log",
+    # ASSEMBLE.LOG is assemble.log to Windows, and the mark is written under a name of its own before it takes its place
+    for (number, path) in enumerate(("assemble.log", "ASSEMBLE.LOG", "Factor_Check.TOML", "preparation.json.new", "guarded.txt", "structure.jls", "preparation.json", "factor.log", "factor_by_rows.log",
             "factor_check.toml", joinpath("matrix", "my_notes.txt"), joinpath("factor", "my_notes.txt"),
             joinpath("factor_trial", "my_notes.txt"), joinpath("factor", "handle.pds")))
         folder = out("not_ours_$number")
@@ -2009,6 +2050,47 @@ function database_with(change, name, file)
     return folder
 end
 
+# The identifier says of which database a folder was made.  With structure.jls of another folder in it, which has the equations
+# held back for flows that its own database lacks, a run ended with infinite results and exit code 0.
+test("database: a file of another prepared folder among those of a folder is found") do
+    without_exports = database_with("no_exports", "basedata.har") do arrays
+        for header in ("VXSB", "VFOB", "VCIF", "VMSB")
+            reshape(arrays[header].values, 3, 3, 3)[1, 1, :] .= 0          # food of SSA
+        end
+    end
+    folders = Dict(name => joinpath(WORK, "work", "prepared", "mixed_" * name) for name in ("own", "other", "near"))
+    # the third has the matrix of the first with a few other values
+    databases = Dict("own" => EXAMPLE, "other" => without_exports,
+        "near" => database_copy(joinpath(WORK, "db_near"); change="default.prm"))
+    for name in ("own", "other", "near")
+        code, output = prepare_into(folders[name], "--db", databases[name])
+        expect(code == 0, "the preparation, exit $code:\n" * last(output, 1200))
+    end
+    expect(isfile(joinpath(folders["other"], "guarded.txt")) && !isfile(joinpath(folders["own"], "guarded.txt")),
+        "the second database was to lack flows that the model counts on")
+    solution_file(name) = joinpath(RUNS, "mixed_" * name, "results", "julia_integrated_solution.csv")
+    for name in ("own", "other")
+        code, output = run_fast("mixed_" * name, TMSFSE, "--standard", folders[name], "--db", databases[name])
+        expect(code == 0, "the $name folder as it was made, exit $code:\n" * last(output, 1200))
+    end
+    values = joinpath("matrix", "matrix_nzval.f64")
+    for (name, from, file, wanted) in (("own", "other", "structure.jls", "its structure.jls holds back"),
+            ("other", "own", "structure.jls", "its structure.jls does not hold back"),
+            ("own", "near", values, "entries of its matrix are not"), ("own", "other", values, "bytes; expected"))
+        path, of_before = joinpath(folders[name], file), read(solution_file(name))
+        isfile(path) || throw(Failed("no $file in the prepared folder: $(readdir(dirname(path)))"))
+        made = read(path)
+        cp(joinpath(folders[from], file), path; force=true)
+        code, output = run_fast("mixed_" * name, TMSFSE, "--standard", folders[name], "--db", databases[name])
+        expect(code != 0 && occursin(wanted, output), "$file of the $from folder in the $name one, exit $code:\n" * last(output, 1500))
+        kept = joinpath(RUNS, "mixed_" * name, "replaced_run", "results", "julia_integrated_solution.csv")
+        expect(isfile(kept) && read(kept) == of_before, "$file: the results of the earlier run are gone")
+        write(path, made)
+        code, output = run_fast("mixed_" * name, TMSFSE, "--standard", folders[name], "--db", databases[name])
+        expect(code == 0, "with its own file again, exit $code:\n" * last(output, 800))
+    end
+end
+
 # The model file gives ESUBQ the default 0 and reads ESBQ behind it; the solver did both in the other order.  Where each
 # activity makes one commodity, as in the GTAP Data Base, nothing depends on it.  GEMSIM 12.2: Gragg, 20/40/60 steps in 4 subintervals.
 test("database: ESBQ, how well the same commodity of two activities substitutes, is used") do
@@ -2150,6 +2232,36 @@ test("aggregation: a mapping that keeps every element leaves the flows and the p
         code, output = call("aggregate.jl", "--source", folder, "--mapping", with_slip, "--out", joinpath(WORK, "db_slip"))
         expect(code != 0 && occursin("which is not a number", output), "the elasticity $slip, exit $code:\n" * last(output, 600))
     end
+end
+
+# The arrays were taken by place: with the regions of one flow in another order, names and numbers together, two regions
+# exchanged what their households buy, and the world totals were as before.
+test("aggregation: arrays whose elements are not those of the sets, in their order, are refused") do
+    mapping = joinpath(WORK, "labels.agg")
+    code, output = call("aggregate.jl", "--source", EXAMPLE, "--write-mapping", mapping)
+    expect(code == 0, "the mapping, exit $code:\n" * last(output, 800))
+    turned(array, axis) = begin
+        array.labels[axis] .= array.labels[axis][[2, 1, 3]]
+        array.values .= selectdim(copy(array.values), axis, [2, 1, 3])
+    end
+    for (number, (file, change, wanted)) in enumerate((
+            ("basedata.har", arrays -> (turned(arrays["VDPP"], 2); nothing), "the array VDPP does not have the elements of the set REG"),
+            ("basedata.har", arrays -> (turned(arrays["EVFP"], 2); nothing), "the array EVFP does not have the elements of the set ACTS"),
+            ("default.prm", arrays -> (turned(arrays["ESBM"], 1); nothing), "the array ESBM does not have the elements of the set COMM"),
+            ("sets.har", arrays -> (arrays["REG"].values .= arrays["REG"].values[[2, 1, 3]]; nothing), "does not have the elements of the set REG")))
+        out = joinpath(WORK, "db_labels_out_$number")
+        code, output = call("aggregate.jl", "--source", database_with(change, "agg_labels_$number", file), "--mapping", mapping, "--out", out)
+        expect(code != 0 && occursin(wanted, output), "$file, exit $code:\n" * last(output, 800))
+        expect(!isdir(out) || isempty(readdir(out)), "$file: something was written")
+    end
+    # names in another case, and numbers for names, are no other order
+    cased = database_with("agg_labels_case", "basedata.har") do arrays
+        arrays["VDPP"].labels[2] .= uppercase.(arrays["VDPP"].labels[2])
+        arrays["VMPP"].labels[2] .= string.(1:3)
+        nothing
+    end
+    code, output = call("aggregate.jl", "--source", cased, "--mapping", mapping, "--out", joinpath(WORK, "db_labels_case_out"))
+    expect(code == 0, "names in capitals, exit $code:\n" * last(output, 800))
 end
 
 # -------------------------------------------------------------------------------------------------- the diagnosis

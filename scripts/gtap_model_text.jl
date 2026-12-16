@@ -516,6 +516,7 @@ end
 
 Stops where a formula or an equation takes a coefficient or a variable at an element that its set does not have: `SHR(r,c)`
 for `SHR(c,r)`.  `sets`: the elements by the name of the set.  A condition narrows an index: `IF[e in ENDWM, X(e)]`.
+Stops too where an index is used as a number: it can be compared, with another index or with an element, and nothing else.
 """
 function check_indices(path::AbstractString, program::TC.TabProgram, sets::AbstractDict)
     declared = Dict(item.name => [qualifier.set_name for qualifier in item.qualifiers]
@@ -549,9 +550,16 @@ function check_indices(path::AbstractString, program::TC.TabProgram, sets::Abstr
                     uppercase(axes[number]), ", which does not have the element ", first(outside),
                     argument isa TC.TabIdentifier ? " that the index $(argument.name) takes" : "")
             end
+        elseif expression isa TC.TabIdentifier
+            haskey(bound, expression.name) && refuse(place, what, "the index ", expression.name, " is used as a number: an ",
+                "index can be compared with another index or with an element, by = or ne, and stand in the brackets of a ",
+                "coefficient or a variable")
         elseif expression isa TC.TabUnary
             walk(expression.operand, bound, place, what)
         elseif expression isa TC.TabBinary
+            of_a_set(part) = part isa TC.TabString || part isa TC.TabIdentifier && haskey(bound, part.name)
+            expression.operator in (:eq, :ne) && of_a_set(expression.left) && of_a_set(expression.right) && return nothing
+            expression.operator == :in && of_a_set(expression.left) && return nothing
             walk(expression.left, bound, place, what)
             expression.operator == :in && return nothing
             walk(expression.right, expression.operator == :and ? narrowed(bound, expression.left) : bound, place, what)

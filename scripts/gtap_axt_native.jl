@@ -430,6 +430,14 @@ end
 
 function _compile_expression(expr::AXTBinary, environment, state)
     left = _compile_expression(expr.left, environment, state)
+    if expr.operator in (:eq, :ne) && expr.left isa AXTIndexValue && expr.right isa AXTIndexValue
+        # two indices over different sets are the same when they stand for the same element, not at the same place
+        _, left_set = _compile_index_source(expr.left.index, environment, state.sets, state.positions)
+        _, right_set = _compile_index_source(expr.right.index, environment, state.sets, state.positions)
+        if state.sets[left_set] != state.sets[right_set]
+            left = :($(Int64[get(state.positions[right_set], element, 0) for element in state.sets[left_set]])[$left])
+        end
+    end
     right = _compile_expression(expr.right, environment, state)
     expr.operator == :+ && return :($left + $right)
     expr.operator == :- && return :($left - $right)

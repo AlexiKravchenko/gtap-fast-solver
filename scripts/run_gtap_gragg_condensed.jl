@@ -2990,6 +2990,8 @@ function write_integrated_solution(path, system, values; provider=nothing, recov
                 integrated = values[endogenous_column]
                 level_change = 100.0 * expm1(integrated / 100.0)
                 reported_value = is_change_variable(variable.name, provider) ? integrated : level_change
+                isfinite(reported_value) || error("Non-finite result: $(variable.name)($(join(labels, ','))) is ",
+                    "$reported_value, from a sum of the rates along the path of $integrated.  The run has no results")
                 println(
                     io,
                     join((
@@ -3165,14 +3167,14 @@ const EARLY_FACTOR_LOCK = ReentrantLock()
 
 """
 (database of a prepared folder, gtap_database_identity.jl) Stops when the matrix in `matrix_folder` (`prepared`, with its
-`metadata`) was made from another database than that of the run: by its identifier or, where that does not cover all
-files, entry by entry against the matrix that the run has worked out from its own (`own`).
+`metadata`) was made from another database than that of the run: by its identifier, and entry by entry against the matrix
+that the run has worked out from its own (`own`), which also finds a file of another folder among its files.
 """
 function refuse_prepared_for_another(matrix_folder, prepared, metadata, own, basedata, parameters, sets)
     folder = dirname(matrix_folder)
     prepared_identifier(matrix_folder, metadata.artifact_id)
-    refuse_another_database(folder, metadata.artifact_id, basedata, parameters, sets) ||
-        refuse_another_matrix(folder, prepared, own)
+    refuse_another_database(folder, metadata.artifact_id, basedata, parameters, sets)
+    refuse_another_matrix(folder, prepared, own)
     return nothing
 end
 
@@ -4177,6 +4179,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
             required_exogenous_shocks=original_shocks,
             expected_nnz=native_expected_nnz,
         )
+        # (guard) the structure was read from a prepared folder: what it holds back has to be that of this database
+        isempty(native_provider.matrix_cache_source) ||
+            refuse_another_guard(native_provider, native_baseline_system, native_provider.matrix_cache_source)
         native_warm_detail = join((
             "$(name):$(round(native_provider.last_timings[name]; digits=3))"
             for name in sort!(collect(keys(native_provider.last_timings)); by=String)
