@@ -190,7 +190,8 @@ prepared folder):
   the welfare summary) are solved by the equations of your file, and equations of your own may read them.
   `--welfare on` writes its tables as the standard model adds the contributions up. It works as long as the
   section keeps its sets, variables, coefficients and formulas; an equation of it may be another one (next
-  section). Statements of your own may stand among them, where the place for them is.
+  section). Whether another equation is right the solver cannot say: when the contributions then miss EV, the run
+  names the equations that differ. Statements of your own may stand among them, where the place for them is.
 - The solver reads what the standard GTAP model, version 7, uses of the TABLO language. A change that brings in
   other constructs may not be read; the preparation then stops with an error.
 - For the condensation by the solver: one declaration for each `Variable`, `Coefficient`, `Equation` and `Set`
@@ -201,6 +202,10 @@ prepared folder):
   `IF[index = "element", ...]`, one in another if need be. Not provided for are a condition on an index of an
   equation, `(all,i,SET: condition)`, "or", two indices compared, and an element that no set of the model file
   lists, such as a region: there a coefficient that a `Formula` makes 1 or 0 does the same.
+- An equation whose coefficients are all zero in the database says nothing there, and the solver holds the variable
+  it is named after unchanged ("A database in which a region does not export a commodity"). If one
+  of the coefficients grows along the path of the shocks, as `INCOME(r) - BASEINC(r)` does, the run stops and names
+  the equation: divide it by what starts from zero, so that its own variable has a coefficient in the database.
 - Two indices may be compared in a formula, over different sets too: `sum{m,MARG, IF[c = m, 1, 0]}` is 1 where the
   commodity `c` is a margin commodity. An index used as a number (`c + 1`, `c > d`) is refused.
 - These checks find what the solver cannot follow; they do not show that a change is right. Run the model with the

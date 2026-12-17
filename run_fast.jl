@@ -72,6 +72,7 @@ if !@isdefined(COMPILED_LAUNCHER) && !isempty(PROGRAM_FILE) &&
 end
 
 @isdefined(COMPILED_LAUNCHER) || include(joinpath(@__DIR__, "launcher_common.jl"))
+include(joinpath(@__DIR__, "scripts", "gtap_shock_rules.jl"))
 
 # Run as it is (not as the compiled launcher), the file is glue that Julia should not optimise: compiled with
 # full optimisation, Julia spent 9 to 13 seconds on it at every call before the first line ran (measured for
@@ -134,7 +135,8 @@ julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
   --name NAME ...           name of the run (its folder under --out; a run takes the place of an earlier one of
                             the name); several names, with as many scenario files, run one after another in one
                             solver process
-  --scenario FILE ...       scenario file: the swaps and shocks, in GEMPACK's command-file language
+  --scenario FILE ...       scenario file: the swaps and shocks, in GEMPACK's command-file language; an experiment
+                            of RunGTAP (.exp) is one, its shocks by target%, rate%, select or uniform included
   --scope FILE              scope file of the prepared matrix; the scenario is padded to it with zero shocks
   --closure FOLDER          prepared closure with swaps (matrix\\, structure.jls); omit for the standard closure
   --setting accurate|fast|reference   4 intervals x 3 sweeps (default), 4 x 2, or 8 x 6 (a reference run)
@@ -355,10 +357,27 @@ function remove_run(folder, name; keep_mark=false)
 end
 
 """
+Whether a run has its results: summary.csv, which it writes last, is there and whole, and the solution file has the rows
+that it says.  One that is empty or cut off (a full disk, a power cut) is none: what the run replaces must not go for it.
+"""
+function has_results(root)
+    summary, solution = (joinpath(root, "results", name) for name in ("summary.csv", "julia_integrated_solution.csv"))
+    isfile(summary) && isfile(solution) || return false
+    text = read(summary, String)
+    lines = [csv_fields(line) for line in split(text, r"\r?\n"; keepempty=false)]
+    endswith(text, '\n') && length(lines) == 2 && length(lines[1]) == length(lines[2]) || return false
+    record = Dict(zip(lines[1], lines[2]))
+    tryparse(Float64, get(record, "total_wall_seconds", "")) === nothing && return false
+    # (versions before 2.0.0 do not say how many rows the solution has)
+    return !haskey(record, "solution_rows") || tryparse(Int, record["solution_rows"]) == countlines(solution) - 1
+end
+
+"""
 Makes way for a run in the folder of an earlier run of its name: read as this run's, a welfare file, the parts of groups of
 shocks or a diagnosis of before would be wrong.  The files of a run that ended are put aside, into replaced_run\\, until
 this run has its results (settle_replaced): a call that fails takes nothing away.  Those of a run that did not end are
-removed, and what is in replaced_run\\ then stays there.  Only files the solver wrote are moved or removed, by their
+removed, and what is in replaced_run\\ then stays there; those of one whose results are not whole are put aside if nothing
+is there.  Only files the solver wrote are moved or removed, by their
 names; anything else in the folder stays.  The configuration stays in its place until it is written over, since it says
 whose folder this is.  Returns whether there were results, and what stays in results\\.
 """
@@ -368,7 +387,7 @@ function put_aside(root, name)
     ours = filter(is_result_file, there)
     moved = Pair{String,String}[]
     try
-        if isfile(joinpath(results, "summary.csv"))          # the file that a run writes last
+        if has_results(root) || isfile(joinpath(results, "summary.csv")) && !written_by_launcher(waiting)
             remove_run(waiting, name)                        # of a run before that one
             mkpath(joinpath(waiting, "results"))
             cp(joinpath(root, "configuration.json"), joinpath(waiting, "configuration.json"); force=true)
@@ -397,7 +416,7 @@ earlier run stays in replaced_run\\, and this says so.
 function settle_replaced(root, name)
     waiting = joinpath(root, REPLACED)
     written_by_launcher(waiting) || return nothing
-    if !isfile(joinpath(root, "results", "summary.csv"))
+    if !has_results(root)
         println("run $name has no results; those of the earlier run of this name are kept in $waiting")
         return nothing
     end
@@ -424,11 +443,6 @@ function settings_of(options)
     foreach(name -> occursin(r"^[^\\/:*?\"<>|]*[^\\/:*?\"<>|. ]$", name) ||
         error("--name $name: the name of a run is the name of its folder, and this cannot be one"), names)
     foreach(path -> isfile(path) || error("no scenario file at $path"), scenarios)
-    # read as the solver will read them: a statement it would not act on stops the call here, with its line
-    for path in scenarios
-        GTAPCommandFile.shock_statements(path)
-        GTAPCommandFile.swap_statements(path)
-    end
     closure = one_path(options, "closure", nothing)
     places = installation(HERE, one_path(options, "paths", nothing))
     out = folder_or_stop(one_path(options, "out", places.out), "out")
@@ -438,8 +452,19 @@ function settings_of(options)
     base_default = haskey(options, "model-dir") ? base_cmf_of(model_dir, HERE) : places.base_cmf
     standard = folder_or_stop(one_path(options, "standard", places.standard), "standard")
     db = folder_or_stop(one_path(options, "db", places.db), "db")
+    # shocks that a rule gives, as in an experiment of RunGTAP, are written out for this database, once for a file that is
+    # scenario and scope; from here on the files are read as the solver will read them: a statement it would not act on
+    # stops the call here, with its line
+    given_scenarios, given_scope = scenarios, one_path(options, "scope", nothing)
+    plain = Dict{String,String}()
+    in_plain(path) = get!(() -> GTAPShockRules.plain_command_file(path, db, joinpath(model_dir, "gtapv7.tab")), plain, normpath(abspath(path)))
+    scenarios = in_plain.(given_scenarios)
+    for path in scenarios
+        GTAPCommandFile.shock_statements(path)
+        GTAPCommandFile.swap_statements(path)
+    end
     return (
-        names=names, scenarios=scenarios,
+        names=names, scenarios=scenarios, given_scenarios=given_scenarios,
         setting=choice(options, "setting", sort(collect(keys(SETTINGS))), "accurate"),
         # the parts of a welfare decomposition and of groups of shocks are sums along the path, and the path taken
         # for them is the straight line in levels.  Each scenario has its own path: one with groups does not move
@@ -458,7 +483,7 @@ function settings_of(options)
         factor_precision=choice(options, "factor-precision", FACTOR_PRECISIONS, prepared_precision(standard)),
         factor_form=choice(options, "factor-form", ("best", "rows", "columns"), "best"),
         standard=standard,
-        closure=closure, scope=one_path(options, "scope", nothing),
+        closure=closure, scope=given_scope === nothing || !isfile(given_scope) ? given_scope : in_plain(given_scope),
         db=db,
         base_cmf=one_path(options, "base-cmf", base_default),
         model_dir=model_dir,
@@ -620,7 +645,7 @@ function main(arguments)
     status, seconds = 1, 0.0
     try
         for (name, root, scenario, zeros_added, shock_path, own_case, closure_sum) in
-                zip(args.names, roots, args.scenarios, length.(padding), args.shock_paths, cases, closure_sums)
+                zip(args.names, roots, args.given_scenarios, length.(padding), args.shock_paths, cases, closure_sums)
             if !args.dry_run
                 replaced, left = put_aside(root, name)
                 replaced && println("run $name: the results of an earlier run of this name are replaced")
@@ -698,7 +723,7 @@ function main(arguments)
     for root in roots
         summary = joinpath(root, "results", "summary.csv")
         solve = nothing
-        if isfile(summary)
+        if has_results(root)
             lines = split(read_lines_text(summary), '\n')
             column = findfirst(==("total_wall_seconds"), csv_fields(lines[1]))
             solve = parse(Float64, csv_fields(lines[2])[column])

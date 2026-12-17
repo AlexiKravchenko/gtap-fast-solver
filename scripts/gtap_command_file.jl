@@ -162,8 +162,9 @@ function refuse_unknown(path, text)
 end
 
 function refuse_others(path, text, words, instead)
-    for word in words, (piece, line, _) in pieces(text)
-        matched = match(Regex("^\\s*(" * word * ")\\b", "i"), piece)
+    found = pieces(text)
+    for word in words, opening in (Regex("^\\s*(" * word * ")\\b", "i"),), (piece, line, _) in found
+        matched = match(opening, piece)
         matched === nothing && continue
         error("line ", line + count(==('\n'), SubString(piece, 1, prevind(piece, matched.offsets[1]))), " of $path: the ",
             "solver does not act on GEMPACK's `", replace(lowercase(matched[1]), r"\s+" => " "), "` statement (`",

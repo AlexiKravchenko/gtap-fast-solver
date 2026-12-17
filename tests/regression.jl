@@ -25,6 +25,8 @@
 #                   are a statement it does not know, one swallowed by another without its semicolon, a component
 #                   shocked twice and a closure of its own in a scenario; every command file of the repository is
 #                   read
+#                   the shocks that an experiment of RunGTAP gives by a rule (target%, rate%, select, uniform) are written
+#                   out for the database, with and without the file they name
 #   path            a scenario has its own path of the shocks: one with groups does not move those run beside it
 #   welfare         a run says by how much the contributions in the welfare file miss EV, and why, when the model
 #                   file is the reason
@@ -72,7 +74,7 @@ const RUNS = joinpath(WORK, "work", "runs")
 
 using Serialization, SHA
 for name in ("gtap_command_file", "gtap_har_io", "gtap_har_state", "gtap_failure_diagnosis", "gtap_tab_compiler", "gtap_model_text",
-        "gtap_axt_reader", "gtap_model_folder")
+        "gtap_axt_reader", "gtap_model_folder", "gtap_shock_rules")
     include(joinpath(REPO, "scripts", name * ".jl"))
 end
 
@@ -294,6 +296,13 @@ test("comparison: its tables are not written over a file that is compared") do
         expect(code == 2 && occursin("among the files that are compared", output) && read(first_file, String) == before,
             "$option, exit $code:\n$output")
     end
+    configuration = joinpath(WORK, "configuration.json")
+    write(configuration, "{}\n")
+    for option in ("--out", "--cells")
+        code, output = compare(first_file, second_file, option, configuration)
+        expect(code == 2 && occursin("is not a table that this program wrote", output) && read(configuration, String) == "{}\n",
+            "$option on another file, exit $code:\n$output")
+    end
     table = joinpath(WORK, "table.csv")
     for _ in 1:2                                     # a table of before makes way
         code, output = compare(first_file, second_file, "--out", table)
@@ -417,8 +426,8 @@ test("command files: the launcher stops on a scenario with a component shocked t
     code, output = run_fast("twice", scenario)
     expect(code != 0 && occursin("shock the same component", output), "exit $code:\n" * last(output, 800))
     expect(!isdir(joinpath(RUNS, "twice", "results")), "a run was started")
-    write(scenario, "Shock tms(\"Food\",\"SSA\",\"EU\") = uniform -10;\n")
-    code, output = run_fast("uniform", scenario)
+    write(scenario, "Shock tms(\"Food\",\"SSA\",\"EU\") = random 10;\n")
+    code, output = run_fast("random", scenario)
     expect(code != 0 && occursin("does not read this Shock statement", output), "exit $code:\n" * last(output, 800))
     write(scenario, "Shok tms(\"Food\",\"SSA\",\"EU\") = -10;\n")
     code, output = run_fast("misspelt", scenario)
@@ -431,6 +440,71 @@ test("command files: the launcher stops on a scenario with a component shocked t
 end
 
 # ------------------------------------------------------------------------------------------- the path of a scenario
+
+# An experiment of RunGTAP as it is: its shocks by sets, of the file that RunGTAP works out from the database.
+test("command files: an experiment of RunGTAP is taken as it is") do
+    prepared()
+    arrays = Dict(strip(array.header) => array for array in GTAPHarIO.read_har(joinpath(EXAMPLE, "basedata.har")))
+    regions, goods = ["SSA", "EU", "ROW"], ["Food", "Mnfcs", "Svces"]
+    power(c, s, d) = Float64(arrays["VMSB"].values[c, s, d]) / Float64(arrays["VCIF"].values[c, s, d])
+    experiment(name, shocks) = (path = joinpath(mkpath(joinpath(WORK, "exp_" * name)), name * ".exp"); write(path, replace("""
+        file gtapPARM = default.prm;
+        Verbal Description =
+        A test; of rules;
+        Method = Gragg;
+        Steps = 2 4 6;
+        """ * read(SCOPE, String)[1:last(findfirst(r"Rest endogenous;"i, read(SCOPE, String)))] * "\n" * shocks, "\n" => "\r\n")); path)
+    out(path) = (said = IOBuffer(); (GTAPCommandFile.shock_statements(GTAPShockRules.plain_command_file(path, EXAMPLE,
+        joinpath(REPO, "model", "gtapv7.tab"); log=said)), String(take!(said))))
+    place(list, name) = findfirst(==(lowercase(name)), lowercase.(list))
+    at(shock) = (place(goods, shock.labels[1]), place(regions, shock.labels[2]), place(regions, shock.labels[3]))
+    near(a, b) = abs(a - b) < 1e-9
+    # the rate to a value, and by a proportion, without the file
+    target = experiment("target", "Shock tms(COMM,REG,REG) = target% 0 from file tms.shk;\n")
+    shocks, said = out(target)
+    expect(!isempty(shocks) && all(shock -> near(shock.value, 100 * (1 / power(at(shock)...) - 1)), shocks), "target% 0")
+    expect(length(shocks) == count(index -> power(Tuple(index)...) != 1, CartesianIndices((3, 3, 3))) &&
+        occursin("tms.shk is not there", said), "target% 0: $(length(shocks)) shocks; $said")
+    shocks, _ = out(experiment("ten", "Shock tms(NMRG,\"ssa\",\"EU\") = target% 10 from file tms.shk;\n"))
+    expect(length(shocks) == 2 && all(shock -> near(power(at(shock)...) * (1 + shock.value / 100), 1.1), shocks), "target% 10: $shocks")
+    shocks, _ = out(experiment("half", "Shock tms(COMM,\"SSA\",\"EU\") = rate% -50 from file tms.shk;\n"))
+    expect(all(shock -> near(power(at(shock)...) * (1 + shock.value / 100) - 1, (power(at(shock)...) - 1) / 2), shocks), "rate% -50")
+    # with the file, in the order of GEMPACK's text files: the rows of a matrix, then the next matrix
+    values = [100.0 * c + 10 * s + d for c in 1:3, s in 1:3, d in 1:3]
+    for order in ("row_order", "col_order", "")
+        path = experiment("select" * order, "Shock tms(\"Mnfcs\",REG,\"EU\") = select from file own.shk;\n")
+        listed = order == "col_order" ? vec(values) : [values[c, s, d] for d in 1:3 for c in 1:3 for s in 1:3]
+        write(joinpath(dirname(path), "own.shk"), "! a comment\n 3 3 3 real $order ;\n" * join(listed, "\n") * " ! the last\n")
+        shocks, _ = out(path)
+        expect(length(shocks) == 3 && all(shock -> shock.value == values[at(shock)...], shocks), "select, $order: $shocks")
+    end
+    shocks, _ = out(experiment("others", "xSet MINE # two regions # (EU,ROW);\nShock aoall(\"Food\",MINE) = uniform 2;\n" *
+        "Shock aoall(\"Mnfcs\",REG) = 1 0 3;\nShock pop(\"EU\") = 4;\n"))
+    expect([(shock.labels, shock.value, shock.line) for shock in shocks] == [(["Food", "EU"], 2.0, shocks[1].line), (["Food", "ROW"], 2.0, shocks[1].line),
+        (["Mnfcs", "SSA"], 1.0, shocks[1].line + 1), (["Mnfcs", "ROW"], 3.0, shocks[1].line + 1), (["EU"], 4.0, shocks[1].line + 2)], "the other forms: $shocks")
+    for (name, statement, wanted) in (("set", "Shock tms(FOOD_COMM,REG,REG) = target% 0 from file tms.shk;", "FOOD_COMM is not a set"),
+            ("file", "Shock tms(COMM,REG,REG) = select from file mine.shk;", "there is no file mine.shk"),
+            ("element", "Shock tms(\"Cars\",REG,REG) = uniform 1;", "Cars is not an element of COMM"),
+            ("tax", "Shock pop(REG) = target% 0 from file pop.shk;", "is not a power of a tax"),
+            ("twice", "Shock pop(REG) = uniform 1;\nShock pop(\"EU\") = 2;", "shock the same component"),
+            ("random", "Shock pop(REG) = random 1;", "does not read this Shock statement"))
+        found = try out(experiment("bad_" * name, statement * "\n")); "taken" catch problem; sprint(showerror, problem) end
+        expect(occursin(wanted, found) && occursin(r"lines? \d+ ", found), "$name: expected \"$wanted\", got: $found")
+    end
+    # and through the launchers, as scope and scenario: the results are those of the shocks written one by one
+    folder = joinpath(WORK, "work", "prepared", "experiment")
+    code, output = call("prepare.jl", "standard", "--scope", target, "--paths", PATHS, "--out", folder)
+    expect(code == 0, "the preparation, exit $code:\n" * last(output, 1200))
+    one_by_one = joinpath(WORK, "one_by_one.cmf")
+    write(one_by_one, join("Shock $(shock.target) = $(shock.value);\n" for shock in first(out(target))))
+    for (name, scenario) in ("experiment" => target, "one_by_one" => one_by_one)
+        code, output = call("run_fast.jl", "--name", name, "--scenario", scenario, "--scope", target, "--paths", PATHS, "--standard", folder)
+        expect(code == 0, "$name, exit $code:\n" * last(output, 1200))
+    end
+    files = [read(joinpath(RUNS, name, "results", "julia_integrated_solution.csv"), String) for name in ("experiment", "one_by_one")]
+    expect(files[1] == files[2], "the experiment has other results than its shocks written one by one")
+    expect(occursin("target.exp", read(joinpath(RUNS, "experiment", "configuration.json"), String)), "the configuration does not name the experiment")
+end
 
 test("path: a scenario with groups takes the level path, and does not move a scenario run beside it") do
     prepared()
@@ -898,6 +972,10 @@ test("welfare: a run says by how much the contributions of the welfare file miss
         expect(occursin("import-augmenting technical change (ams)", output) == explained, "$name: the run is to " *
             (explained ? "say" : "leave out") * " that the model file scales ams by another factor:\n" * last(output, 1500))
         explained && expect(abs(gap - 3976) < 5, "the gap is $gap; in GEMPACK's welfare file it is 3976")
+        # the last column of the solution file is a percentage: a change has none, and what stood there could be infinite
+        lines = [split(line, ',') for line in readlines(joinpath(RUNS, name, "results", "julia_integrated_solution.csv"))[2:end]]
+        expect(all(fields -> (fields[9] == "NaN") == startswith(fields[1], r"ev|wev|del_|cnt") &&
+            (fields[9] == "NaN" || isfinite(parse(Float64, fields[9]))), lines), "$name: the column level_percent_change")
     end
 end
 
@@ -1107,6 +1185,13 @@ test("own model: an index over the wrong set is refused, and none of the standar
         found = said(model_folder("index", mine(formula)))
         expect(occursin(r"^line \d+ of ", found) && occursin(wanted, found), "$name: expected \"$wanted\", got: $found")
     end
+    # the same in the condition of a formula and in that of an equation
+    for (what, text) in ("a formula" => "Coefficient (all,c,COMM) X(c);\nFormula (all,c,COMM) X(c) = 0;\nFormula (all,c,COMM: c = 1) X(c) = 1;\n" *
+                "Variable (all,c,COMM) mine(c);\nEquation E_mine (all,c,COMM) mine(c) = X(c) * ywld;",
+            "an equation" => "Variable (all,c,COMM) mine(c);\nEquation E_mine (all,c,COMM: c > 1) mine(c) = ywld;")
+        found = said(model_folder("index", text))
+        expect(occursin("the index c is used as a number", found), "the condition of $what: got: $found")
+    end
     held_off = "sum{c,COMM, IF[c in MARG, VTMD(c,r)]}"
     expect(said(model_folder("index", mine(held_off))) == "taken", "a condition that holds it off: " * said(model_folder("index", mine(held_off))))
 end
@@ -1135,6 +1220,59 @@ test("own model: two indices are the same when they stand for the same element")
         value = found[("mine$name$kind", commodity)][1] / income
         expect(abs(value - wanted[c]) < 1e-6, "$formula$(kind == "i" ? ", initial" : "") is $value for $commodity, not $(wanted[c])")
     end
+end
+
+# Two equations that say the same, the second multiplied by two.  Their coefficients are zero before the simulation and not
+# after its start; the variables were said to be held unchanged, came out as 9.9 and 20.7 per cent where income grows by
+# 4.8, and the run ended with exit code 0.
+test("own model: an equation whose coefficients start from zero and grow is refused in the run") do
+    equations(kind) = """
+        Coefficient (all,r,REG) BASEINC(r);
+        Formula (initial)(all,r,REG) BASEINC(r) = INCOME(r);
+        Coefficient (all,r,REG) GROWN(r);
+        Formula (all,r,REG) GROWN(r) = INCOME(r) - BASEINC(r);
+        Variable (all,r,REG) once(r);
+        Variable (all,r,REG) twice(r);
+        """ * (kind == "zero" ? """
+        Equation E_once (all,r,REG) GROWN(r) * once(r) = GROWN(r) * y(r);
+        Equation E_twice (all,r,REG) 2 * GROWN(r) * twice(r) = 2 * GROWN(r) * y(r);
+        """ : """
+        Equation E_once (all,r,REG) once(r) = y(r);
+        Equation E_twice (all,r,REG) [BASEINC(r) + GROWN(r)] * twice(r) = INCOME(r) * y(r);
+        """)
+    for (kind, refused) in (("zero", true), ("divided", false))
+        folder, out = model_folder("grows_" * kind, equations(kind)), joinpath(WORK, "work", "prepared", "grows_" * kind)
+        code, output = call("prepare.jl", "standard", "--scope", SCOPE, "--paths", PATHS, "--model-dir", folder, "--out", out)
+        expect(code == 0, "$kind: the preparation, exit $code:\n" * last(output, 1500))
+        for setting in ("accurate", "reference")
+            code, output = run_fast("grows_" * kind, TMSFSE, "--standard", out, "--model-dir", folder, "--setting", setting)
+            results = joinpath(RUNS, "grows_" * kind, "results")
+            if refused
+                expect(code != 0 && occursin(r"the equation of (once|twice)\(\w+\) has no coefficient at the start of the run", output),
+                    "$kind, $setting, exit $code:\n" * last(output, 1500))
+                expect(!isfile(joinpath(results, "summary.csv")), "$kind, $setting: the run has results")
+            else
+                expect(code == 0, "$kind, $setting, exit $code:\n" * last(output, 1500))
+                found = Dict((fields[1], fields[3]) => parse(Float64, fields[7]) for fields in
+                    (split(line, ',') for line in readlines(joinpath(results, "julia_integrated_solution.csv"))[2:end]))
+                for name in ("once", "twice"), region in ("ssa", "eu", "row")
+                    expect(abs(found[(name, region)] - found[("y", region)]) < 1e-4,
+                        "$setting: $name($region) is $(found[(name, region)]), income $(found[("y", region)])")
+                end
+            end
+        end
+    end
+end
+
+# The gap is of that equation; it was put down to the accounts of the database.
+test("own model: another equation for a contribution to EV is named where the contributions miss it") do
+    model = model_folder("population"; change=r"(Equation E_CNTpop\b[^;]*)(?=;)" => s"\1 + 0.01 * EVSCALFACT(r) * INCOME(r) * y(r)")
+    folder = joinpath(WORK, "work", "prepared", "population")
+    code, output = call("prepare.jl", "standard", "--scope", SCOPE, "--paths", PATHS, "--model-dir", model, "--out", folder)
+    expect(code == 0, "the preparation failed:\n" * last(output, 800))
+    code, output = run_fast("population", TMSFSE, "--standard", folder, "--model-dir", model, "--welfare", "on")
+    expect(code == 0 && occursin("other equations than the standard model (E_CNTpop)", output) &&
+        !occursin("accounts of a region", output), "another equation for a contribution, exit $code:\n" * last(output, 1500))
 end
 
 # With the solver before: the formula behind the last equation passed over, where the guide puts new statements; the default
@@ -1638,6 +1776,40 @@ test("run folder: a run that fails leaves the results of the earlier run of its 
         last(output, 800))
 end
 
+module LauncherUnderTest end
+
+# The backup went as soon as there was a summary.csv, whatever was in it.
+test("run folder: the results of before are kept until those of the new run are whole") do
+    isdefined(LauncherUnderTest, :settle_replaced) || Base.include(LauncherUnderTest, joinpath(REPO, "run_fast.jl"))
+    launcher(name, arguments...) = Base.invokelatest(Base.invokelatest(getglobal, LauncherUnderTest, name), arguments...)
+    whole = "integrator,solution_rows,total_wall_seconds\ngauss,1,2.5\n"
+    for (what, summary, rows, kept) in (("no summary", nothing, 1, true), ("an empty one", "", 1, true),
+            ("a header alone", first(split(whole, '\n')) * "\n", 1, true), ("a row cut off", whole[1:end-6], 1, true),
+            ("a row without its end", whole[1:end-1], 1, true), ("a solution cut off", whole, 0, true), ("a whole one", whole, 1, false))
+        folder = joinpath(WORK, "work", "settle_" * replace(what, ' ' => '_'))
+        results, waiting = joinpath(folder, "results"), joinpath(folder, "replaced_run")
+        left(text, summary_text, count) = begin
+            mkpath(results)
+            write(joinpath(folder, "configuration.json"), "{\n  \"launcher\": \"run_fast.jl\"\n}\n")
+            write(joinpath(results, "julia_integrated_solution.csv"), HEADER * text^count)
+            summary_text === nothing || write(joinpath(results, "summary.csv"), summary_text)
+        end
+        left("the earlier run\n", whole, 1)
+        redirect_stdout(devnull) do
+            launcher(:put_aside, folder, "settle")
+            left("the new run\n", summary, rows)
+            launcher(:settle_replaced, folder, "settle")
+        end
+        saved = joinpath(waiting, "results", "julia_integrated_solution.csv")
+        expect(isfile(saved) == kept && (!kept || read(saved, String) == HEADER * "the earlier run\n"),
+            "$what: the earlier results are " * (kept ? "gone" : "still there"))
+        # and once more: what is not whole does not take the place of what waits
+        kept || continue
+        redirect_stdout(() -> launcher(:put_aside, folder, "settle"), devnull)
+        expect(isfile(saved) && read(saved, String) == HEADER * "the earlier run\n", "$what: the next run took the earlier results")
+    end
+end
+
 # The option stopped with an error of Julia's on every database that has no region named usa, the example among them.
 test("run folder: the integrated reports of a database without the region usa are refused in words") do
     prepared()
@@ -1719,6 +1891,18 @@ test("preparation: nothing that the solver did not write is touched") do
     code, output = call("prepare.jl", "factor", "--scope", SCOPE, "--paths", PATHS, "--out", folder, "--factor-form", "rows")
     expect(code != 0 && read(joinpath(folder, "factor_rows_check.toml"), String) == "a file of the user",
         "a check file that is not the solver's, exit $code:\n" * last(output, 800))
+end
+
+test("preparation: a file in the place of a factor that is not finished is left alone") do
+    prepared()
+    store = joinpath(WORK, "work", "prepared", "standard", "factor_double")
+    expect(!ispath(store), "the example has a factor in double precision already")
+    mkpath(store)
+    write(joinpath(store, "handle.pds"), "a file of the user")
+    code, output = call("prepare.jl", "factor", "--scope", SCOPE, "--paths", PATHS, "--factor-precision", "double")
+    expect(code != 0 && occursin("is not a finished factor", output) && readdir(store) == ["handle.pds"] &&
+        read(joinpath(store, "handle.pds"), String) == "a file of the user", "exit $code:\n" * last(output, 800))
+    rm(store; recursive=true)
 end
 
 test("preparation: what a preparation left when it was stopped makes way, by its mark") do
@@ -2091,6 +2275,39 @@ test("database: a file of another prepared folder among those of a folder is fou
     end
 end
 
+# PW_PM(c,r) is zero over zero where a region does not export a commodity, and 1 by the solver.  A formula with a condition on
+# it saw what is not a number, for which every comparison is false, and kept the answer.
+test("own model: a formula reads the value that the solver gives to zero over zero") do
+    without_exports = database_with("no_exports_own", "basedata.har") do arrays
+        for header in ("VXSB", "VFOB", "VCIF", "VMSB")
+            reshape(arrays[header].values, 3, 3, 3)[1, 1, :] .= 0          # food of SSA
+        end
+    end
+    folder, out = model_folder("zero_by_zero", """
+        Coefficient (all,c,COMM)(all,r,REG) LOWRATIO(c,r);
+        Formula (all,c,COMM)(all,r,REG) LOWRATIO(c,r) = IF[PW_PM(c,r) < 5, 1];
+        Coefficient (all,c,COMM)(all,r,REG) FROMIT(c,r);
+        Formula (all,c,COMM)(all,r,REG) FROMIT(c,r) = 1;
+        Formula (all,c,COMM)(all,r,REG: PW_PM(c,r) < 5) FROMIT(c,r) = 2 * LOWRATIO(c,r);
+        Variable (change)(all,c,COMM)(all,r,REG) low(c,r);
+        Equation E_low (all,c,COMM)(all,r,REG) low(c,r) = LOWRATIO(c,r) * y(r);
+        Variable (change)(all,c,COMM)(all,r,REG) from(c,r);
+        Equation E_from (all,c,COMM)(all,r,REG) from(c,r) = FROMIT(c,r) * y(r);
+        """), joinpath(WORK, "work", "prepared", "zero_by_zero")
+    code, output = call("prepare.jl", "standard", "--scope", SCOPE, "--paths", PATHS, "--model-dir", folder, "--out", out,
+        "--db", without_exports)
+    expect(code == 0, "the preparation, exit $code:\n" * last(output, 1500))
+    expect(occursin("PW_PM = 1.0 in 1 cells", read(joinpath(out, "guarded.txt"), String)), "guarded.txt does not say what was given")
+    code, output = run_fast("zero_by_zero", TMSFSE, "--standard", out, "--model-dir", folder, "--db", without_exports)
+    expect(code == 0, "exit $code:\n" * last(output, 1500))
+    rates = Dict((fields[1], fields[3], fields[4]) => parse(Float64, fields[8]) for fields in
+        (split(line, ',') for line in readlines(joinpath(RUNS, "zero_by_zero", "results", "julia_integrated_solution.csv"))[2:end]))
+    for (name, times) in ("low" => 1, "from" => 2), c in ("food", "mnfcs", "svces"), r in ("ssa", "eu", "row")
+        expect(abs(rates[(name, c, r)] - times * rates[("y", r, "")]) < 1e-6,
+            "$name($c,$r) is $(rates[(name, c, r)]); $times times income is $(times * rates[("y", r, "")])")
+    end
+end
+
 # The model file gives ESUBQ the default 0 and reads ESBQ behind it; the solver did both in the other order.  Where each
 # activity makes one commodity, as in the GTAP Data Base, nothing depends on it.  GEMSIM 12.2: Gragg, 20/40/60 steps in 4 subintervals.
 test("database: ESBQ, how well the same commodity of two activities substitutes, is used") do
@@ -2254,6 +2471,16 @@ test("aggregation: arrays whose elements are not those of the sets, in their ord
         expect(code != 0 && occursin(wanted, output), "$file, exit $code:\n" * last(output, 800))
         expect(!isdir(out) || isempty(readdir(out)), "$file: something was written")
     end
+    # the long names of the GTAP Data Base have a byte that is no letter to Julia (Türkiye): version 2.0.1 stopped on it
+    path = joinpath(database_copy(joinpath(WORK, "db_long_names")), "sets.har")
+    arrays = GTAPHarIO.read_har(path)
+    push!(arrays, GTAPHarIO.har_string("LREG", "long names", ["Sub-Saharan Africa", "T\xfcrkiye", "Rest of World"]))
+    GTAPHarIO.write_har(path, filter(array -> strip(array.header) != "LREG" || array === last(arrays), arrays))
+    code, output = call("aggregate.jl", "--source", dirname(path), "--write-mapping", joinpath(WORK, "long_names.agg"))
+    expect(code == 0, "the mapping with long names, exit $code:\n" * last(output, 800))
+    code, output = call("aggregate.jl", "--source", dirname(path), "--mapping", joinpath(WORK, "long_names.agg"), "--out",
+        joinpath(WORK, "db_long_names_out"))
+    expect(code == 0, "long names, exit $code:\n" * last(output, 800))
     # names in another case, and numbers for names, are no other order
     cased = database_with("agg_labels_case", "basedata.har") do arrays
         arrays["VDPP"].labels[2] .= uppercase.(arrays["VDPP"].labels[2])
@@ -2262,6 +2489,74 @@ test("aggregation: arrays whose elements are not those of the sets, in their ord
     end
     code, output = call("aggregate.jl", "--source", cased, "--mapping", mapping, "--out", joinpath(WORK, "db_labels_case_out"))
     expect(code == 0, "names in capitals, exit $code:\n" * last(output, 800))
+end
+
+# With VDPP by region and commodity the flow came out right and the parameters that it weighs did not (INCP 1.00 for 0.80);
+# an endowment without a type of mobility became a mobile one.
+test("aggregation: arrays over other sets than the model's, and an endowment without a type, are refused") do
+    isdefined(@__MODULE__, :GTAPAggregate) || include(joinpath(REPO, "scripts", "gtap_aggregate.jl"))
+    dimensions = Base.invokelatest(getglobal, Base.invokelatest(getglobal, @__MODULE__, :GTAPAggregate), :DIMENSIONS)
+    program = GTAPTabCompiler.parse_tab_program_file(joinpath(REPO, "model", "gtapv7.tab"))
+    sets = Dict(item.name => [uppercase(qualifier.set_name) for qualifier in item.qualifiers] for item in program.coefficients)
+    for read_spec in program.reads
+        header = uppercase(read_spec.header)
+        read_spec.file_name in ("gtapdata", "gtapparm") && !isempty(sets[read_spec.name]) || continue
+        expect(get(dimensions, header, nothing) == sets[read_spec.name], "$header: the model has it over $(sets[read_spec.name])")
+    end
+    mapping = joinpath(WORK, "dimensions.agg")
+    code, output = call("aggregate.jl", "--source", EXAMPLE, "--write-mapping", mapping)
+    expect(code == 0, "the mapping, exit $code:\n" * last(output, 800))
+    exchanged(array) = begin
+        reverse!(array.sets)
+        reverse!(array.labels)
+        array.values = permutedims(array.values)
+        nothing
+    end
+    one_type = "one of its types (mobile, sluggish, fixed) has to be 1"
+    for (number, (file, change, wanted)) in enumerate((
+            ("basedata.har", arrays -> exchanged(arrays["VDPP"]), "the array VDPP is over (REG,COMM), and the model has it over (COMM,REG)"),
+            ("default.prm", arrays -> exchanged(arrays["INCP"]), "the array INCP is over (REG,COMM)"),
+            ("basedata.har", arrays -> (arrays["MAKS"].sets[1:2] = ["ACTS", "COMM"]; nothing), "the array MAKS is over (ACTS,COMM,REG)"),
+            ("default.prm", arrays -> (arrays["EFLG"].values[1, :] .= 0; nothing), one_type),
+            ("default.prm", arrays -> (arrays["EFLG"].values[1, 1:2] .= 1; nothing), one_type),
+            ("default.prm", arrays -> (arrays["EFLG"].values[1, :] .*= 0.5f0; nothing), one_type)))
+        source, out = database_with(change, "agg_dimensions_$number", file), joinpath(WORK, "db_dimensions_out_$number")
+        code, output = call("aggregate.jl", "--source", source, "--mapping", mapping, "--out", out)
+        expect(code != 0 && occursin(wanted, output), "$number, exit $code:\n" * last(output, 800))
+        expect(!isdir(out) || isempty(readdir(out)), "$number: something was written")
+    end
+end
+
+# GTAPAgg saves an aggregation as a header array file now.
+test("aggregation: the header array file of GTAPAgg gives what its text form gives") do
+    text, binary = joinpath(WORK, "two_forms.agg"), joinpath(WORK, "two_forms.agr")
+    code, output = call("aggregate.jl", "--source", EXAMPLE, "--write-mapping", text)
+    expect(code == 0, "the mapping, exit $code:\n" * last(output, 800))
+    write(text, replace(read(text, String), r"(?m)^(EU +)(.*&  )EU[ \t]*$" => s"\1\2SSA", r"(?m)^EU +& .*\r?\n" => ""))
+    isdefined(@__MODULE__, :GTAPAggregate) || include(joinpath(REPO, "scripts", "gtap_aggregate.jl"))
+    of_module(name) = Base.invokelatest(getglobal, Base.invokelatest(getglobal, @__MODULE__, :GTAPAggregate), name)
+    mapping = Base.invokelatest(of_module(:read_agg_file), text)
+    sets = Dict(strip(array.header) => array.values for array in GTAPHarIO.read_har(joinpath(EXAMPLE, "sets.har")) if array.kind == :strings)
+    arrays(activities) = [GTAPHarIO.har_string(header, "", String.(values)) for (header, values) in (
+        "COM" => sets["COMM"], "MCOM" => [mapping.sector_map[lowercase(code)] for code in sets["COMM"]], "ACOM" => mapping.sectors, "ECOM" => mapping.sector_text,
+        "ACT" => sets["ACTS"], "MACT" => activities, "AACT" => mapping.sectors, "EACT" => mapping.sector_text,
+        "REG" => sets["REG"], "MREG" => [mapping.region_map[lowercase(code)] for code in sets["REG"]], "AREG" => mapping.regions, "EREG" => mapping.region_text,
+        "END" => sets["ENDW"], "MEND" => [mapping.endowment_map[lowercase(code)] for code in sets["ENDW"]], "AEND" => mapping.endowments,
+        "EEND" => [haskey(mapping.endowment_etrae, name) ? string(mapping.endowment_etrae[name]) : "mobile" for name in mapping.endowments])]
+    GTAPHarIO.write_har(binary, arrays([mapping.sector_map[lowercase(code)] for code in sets["ACTS"]]))
+    for (form, file) in ("text" => text, "binary" => binary)
+        code, output = call("aggregate.jl", "--source", EXAMPLE, "--mapping", file, "--out", joinpath(WORK, "db_form_" * form))
+        expect(code == 0, "$form, exit $code:\n" * last(output, 800))
+    end
+    for file in ("basedata.har", "sets.har", "default.prm")
+        expect(read(joinpath(WORK, "db_form_text", file)) == read(joinpath(WORK, "db_form_binary", file)), "$file is another one")
+    end
+    for (number, (wrong, wanted)) in enumerate((arrays(reverse([mapping.sector_map[lowercase(code)] for code in sets["ACTS"]])) => "are not mapped as the commodities",
+            filter(array -> array.header != "MREG", arrays(mapping.sectors)) => "it has no MREG"))
+        GTAPHarIO.write_har(binary, wrong)
+        code, output = call("aggregate.jl", "--source", EXAMPLE, "--mapping", binary, "--out", joinpath(WORK, "db_form_wrong_$number"))
+        expect(code != 0 && occursin(wanted, output), "$wanted, exit $code:\n" * last(output, 800))
+    end
 end
 
 # -------------------------------------------------------------------------------------------------- the diagnosis

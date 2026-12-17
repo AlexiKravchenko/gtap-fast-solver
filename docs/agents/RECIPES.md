@@ -57,6 +57,9 @@ to `tms(c,s,d)` is `100 * (VCIF/VMSB - 1)` from `basedata.har` (`aggregations/RE
 agreement"). A shock of −60 to `tms` where the tariff is 1 per cent is a 59 per cent import subsidy, not a
 tariff cut: check what a shock means before calling it a policy.
 
+A RunGTAP experiment (`.exp`) needs none of this: name it for `--scope` and `--scenario` (README, "Scenario files and
+scope files"). Do not convert it by hand, nor ask for its `tms.shk`.
+
 Then: prepare once for the scope (if the scope is new), run, and check against `reference` (below).
 Example sets: `example_3x3/` (3×3), `aggregations/` (10×10), `scenarios/` (full database).
 
@@ -80,6 +83,8 @@ A scenario whose swaps differ from the prepared closure is refused ("Native base
 differs from the prepared artifact"). Worked example: `example_3x3/changed_model/`; full-database examples: `scenarios/*_rigid.cmf`.
 
 ## Make an aggregation
+
+With a file of GTAPAgg (`.agr` or `.agg`) name it for `--mapping` as it is; do not convert it. Without one:
 
 ```powershell
 julia aggregate.jl --source C:\gtap\gtap12b --write-mapping my.agg            # template: everything kept
@@ -374,6 +379,9 @@ not know and you find the cause, add it to `known_errors` in that file with the 
 | `cannot work out the elements of a set that is read from a file or made from other sets` | A set of the user's model without listed elements, used by a statement that the solver reads. List them: `Set NAME (one, two);`. |
 | `... gets other values further down`, `... has no values yet where this formula uses it`, `write Formula (initial)` | The order of the formulas. All values of a coefficient come before its first use in a formula, and a formula that starts from the coefficient's own value is `(initial)`. |
 | `the array ... does not have the elements of the set ... as sets.har has them` | The files of the database have their regions or sectors in different orders, or are not of one database. They can be neither prepared nor aggregated: write them in one order. |
+| `the array ... is over (...), and the model has it over (...)`, `the array EFLG has ... for the endowment ...` | `aggregate.jl`: an array of the database has its dimensions in another order than the model, or an endowment has no type of mobility, or two. Correct the file. |
+| `the equation of ... has no coefficient at the start of the run` | An equation of the user's model whose coefficients are all zero in the database and grow along the path. Divide it by the coefficient that starts from zero, and prepare again. |
+| `... is not a finished factor` | `prepare.jl factor` found files in the folder where it would put the factor, and cannot tell whose they are. Move them away. |
 | `the index ... is used as a number` | A formula or an equation of the user's model does arithmetic with an index, or compares it with a number. An index can be compared with another index or an element, by `=` or `ne`. |
 | `Non-finite result: ...` | A result overflowed. The run has no results, and those of an earlier run of its name are in `replaced_run`. Try a smaller shock, and look at the cell named. |
 | `does not meet what the model file asserts` | A parameter outside what the model allows (a negative elasticity). Correct it in `default.prm`; GEMPACK stops there too. |

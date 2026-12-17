@@ -324,7 +324,7 @@ function _load_tab_context(tab_path, basedata_path, parameter_path, elements, ow
             push!(taken, read_spec.header)
         end
     end
-    own_text && (program = GTAPModelText.program_in_force(program, tab_path, keys(inputs)))
+    own_text && (program = _with_zero_by_zero_values(GTAPModelText.program_in_force(program, tab_path, keys(inputs))))
     return program, inputs
 end
 
@@ -1688,6 +1688,43 @@ end
 # and comes out not finite stops the preparation, as before.
 const ZERO_BY_ZERO_VALUES = Dict{String,Float64}("pw_pm" => 1.0)
 
+# (guard) In a model of the user's own any formula may read such a coefficient, in a condition too, where what is not a
+# number gives an answer that looks like one (`IF[PW_PM(c,r) > 2, 1, 0]` is 0): working out again the cells that are not a
+# number would pass it by.  So there the formula itself has the value for zero over zero, before anything reads it; a
+# division of something else by zero stays what it is, and stops the preparation.
+_has_division(expression) = expression isa TC.TabBinary ?
+    expression.operator == :/ || _has_division(expression.left) || _has_division(expression.right) :
+    expression isa TC.TabUnary ? _has_division(expression.operand) :
+    expression isa TC.TabSum ? _has_division(expression.body) :
+    expression isa TC.TabIf ? any(_has_division, (expression.condition, expression.when_true, expression.when_false)) : false
+
+"Whether a formula is one quotient, for a coefficient of ZERO_BY_ZERO_VALUES, and the only formula of it."
+_one_quotient(formula, formulas) = haskey(ZERO_BY_ZERO_VALUES, lowercase(formula.target.name)) &&
+    formula.expression isa TC.TabBinary && formula.expression.operator == :/ &&
+    !_has_division(formula.expression.left) && !_has_division(formula.expression.right) &&
+    count(other -> lowercase(other.target.name) == lowercase(formula.target.name), formulas) == 1
+
+function _with_zero_by_zero_values(program)
+    formulas = map(program.formulas) do formula
+        formula.zero_divide_default === nothing && _one_quotient(formula, program.formulas) || return formula
+        value = TC.TabNumber(ZERO_BY_ZERO_VALUES[lowercase(formula.target.name)])
+        default = TC.TabIf(TC.TabBinary(:eq, formula.expression.left, TC.TabNumber(0.0)), value, formula.expression)
+        return TC.TabAssignment(formula.qualifiers, formula.options, formula.target, formula.expression, default,
+            formula.source_index)
+    end
+    return TC.TabProgram(program.coefficients, program.variables, formulas, program.equations, program.reads)
+end
+
+"The cells of a coefficient to which _with_zero_by_zero_values gave its value, by their places."
+function _cells_given_by_formula(formula, context)
+    cells, array = Int[], context.values[formula.target.name]
+    TC._tab_each_qualifier!(formula.qualifiers, context) do
+        all(part -> iszero(TC._tab_eval(part, context, nothing)), (formula.expression.right, formula.expression.left)) &&
+            push!(cells, TC._tab_array_component(array, TC._tab_call_labels(formula.target, context, nothing)))
+    end
+    return cells
+end
+
 mutable struct _ZeroByZeroGuard
     targets::Vector{Tuple{String,Float64,Vector{Float64}}}    # coefficient, its value where 0/0, its array
     dependents::Vector{Any}       # formulas of the model file that read them, directly or not, in file order
@@ -1768,7 +1805,11 @@ value it was given and the cells, as `PW_PM(oil,ind)`.  Empty for a database tha
 function zero_by_zero_cells(state::AXTNativeState)
     guard = _zero_by_zero_guard(state)
     found = NamedTuple[]
-    for (name, cells) in guard.cells
+    formulas = state.tab_context.program.formulas
+    by_formula = [(lowercase(formula.target.name), _cells_given_by_formula(formula, state.tab_context))
+        for formula in formulas if formula.zero_divide_default isa TC.TabIf && _one_quotient(formula, formulas) &&
+        formula.zero_divide_default.when_false === formula.expression]
+    for (name, cells) in vcat(guard.cells, filter(item -> !isempty(item[2]), by_formula))
         array = state.tab_context.values[name]
         labels = String[]
         for index in cells

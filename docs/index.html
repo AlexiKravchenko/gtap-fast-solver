@@ -131,7 +131,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (the current release)</span>
-    <span class="chip">Solver version: <b>2.0.1</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
+    <span class="chip">Solver version: <b>2.1.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -603,7 +603,7 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 factor: the factor by rows has 3 perturbed pivots and its check solve needs 3 iterations, the factor by columns 2: the factor by columns is kept
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- "solver_version": "2.0.1",
+ "solver_version": "2.1.0",
  <mark>"assemble_exit": 0</mark>, "assemble_seconds": 3.2, "matrix_complete": true,
  "factor_precision": "single", "factor_form": "columns", "factor_folder": "factor",
  <mark>"factor_exit": 0</mark>, "factor_seconds": 0.0, <mark>"factor_complete": true</mark>}</span></pre></div>
@@ -636,7 +636,7 @@ the rate falls from 13.0 to 1.7 per cent.</p>
  "process_seconds": 3.4, <mark>"solve_seconds": 0.208</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
  ... "model": "built-in",
- <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.0.1"}</span></pre></div>
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.1.0"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
@@ -703,7 +703,9 @@ differ by more than a floor (0.01 for percentage changes, 1.0 for US$-million re
 in ratios) <b>and</b> by more than 2% of the larger value. Exit code 0 = nothing outside. Here the percentage changes agree to
 within 0.000001 of a percentage point and the results in US$ million to within 0.0001: the accurate
 setting reproduces the finer reference run. The column
-<code>outside_exact</code> counts a stricter measure: one part in ten thousand.</p>
+<code>outside_exact</code> counts a stricter measure: more than 0.00001 plus one part in ten thousand of the
+second value, in the unit of the result. Near zero that is 0.00001 of a per cent or of a US$ million, so a tiny
+result can be outside it and mean nothing.</p>
 
 <div class="ok"><b>Checkpoint — installation proven.</b> If you reached “no result outside the
 yardstick (716 compared)”, every part of the system works: Julia, the packages, the PARDISO
@@ -841,7 +843,14 @@ Written to C:\gtap\gtap12b_10x10 (basedata.har, sets.har, default.prm, aggregati
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name fta_sea_weu_ref --setting reference --scenario aggregations\fta_sea_weu.cmf --scope aggregations\scope_10x10.cmf --paths paths_10x10.toml</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia compare_runs.jl C:\gtap_work_10x10\runs\fta_sea_weu C:\gtap_work_10x10\runs\fta_sea_weu_ref</span></pre></div>
 
-<p><b>Your own regions and sectors.</b> Write a mapping file that keeps everything as it is, edit
+<p><b>Your own regions and sectors, from GTAPAgg.</b> Name the file that GTAPAgg saves (<code>.agr</code>), or its older
+text form (<code>.agg</code>), as it is. It has to be made for the database you name with <code>--source</code>, with the
+activities mapped as the commodities are:</p>
+
+<div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell — an aggregation made with GTAPAgg</div>
+<pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agr --out C:\gtap\my_aggregation</span></pre></div>
+
+<p><b>Without GTAPAgg.</b> Write a mapping file that keeps everything as it is, edit
 it in any text editor — the new names, and on each line where each region, sector and endowment of
 the database goes — and aggregate with it:</p>
 
@@ -849,10 +858,9 @@ the database goes — and aggregate with it:</p>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia aggregate.jl --source C:\gtap\gtap12b --write-mapping my_aggregation.agg</span>
 <span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agg --out C:\gtap\my_aggregation</span></pre></div>
 
-<p>The mapping file has the layout of GTAPAgg's <code>.agg</code> files, so one made with GTAPAgg, or
-the <code>default.agg</code> in GTAP's package, works as it is. A new aggregation needs a scope file
-with its names: copy <code>aggregations\scope_10x10.cmf</code> (its closure fits any aggregation) and
-change the <code>Shock</code> lines. <code>aggregations\README.md</code> has the details: the rules of the
+<p>A new aggregation needs a scope file with its names: an experiment that you made in RunGTAP for it
+(<code>.exp</code>, see <a href="#experiment">B7</a>), or a copy of <code>aggregations\scope_10x10.cmf</code> (its closure
+fits any aggregation) with other <code>Shock</code> lines. <code>aggregations\README.md</code> has the details: the rules of the
 file, how flows and elasticities are aggregated, and the check against GTAP's own aggregation
 program (every array the same; the same results).</p>
 
@@ -944,8 +952,9 @@ about a minute more, while the model's generated code is compiled and kept.</p>
 now with 558,424 results per run; <code>julia_integrated_solution.csv</code> holds every
 variable the condensed system keeps, including <code>ev</code>, the welfare change by region. A run under
 the name of an earlier one takes its place, so give a run you want to keep a name of its own. Only files
-that the solver wrote are replaced; a file of yours in the folder stays. If the new run is refused or stops,
-the results of the earlier one are in <code>replaced_run</code>, in the folder of the run.</p>
+that the solver wrote are replaced; a file of yours in the folder stays. If the new run is refused, stops or is
+cut off, the results of the earlier one are in <code>replaced_run</code>, in the folder of the run, until a later run
+of that name has ended.</p>
 
 <h3 id="check"><span class="sb">B6</span>Check the run</h3>
 <p>For every new kind of scenario or database, run the same scenario once at the
@@ -981,7 +990,16 @@ the end:</p>
 to do — for instance the swap that takes one region out of a mechanism it cannot follow under a very
 large shock. See <a href="#trouble">Troubleshooting</a>.</div>
 
-<h3><span class="sb">B7</span>Your own experiment — how scenario and scope files work</h3>
+<h3 id="experiment"><span class="sb">B7</span>Your own experiment — how scenario and scope files work</h3>
+<p><b>Coming from RunGTAP?</b> An experiment file (<code>.exp</code>) works as it is: name it with
+<code>--scope</code> for the preparation, and with <code>--scenario</code> and <code>--scope</code> for the run:</p>
+
+<div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell — an experiment of RunGTAP</div>
+<pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope my_experiment.exp --paths paths_mine.toml</span>
+<span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name my_experiment --scenario my_experiment.exp --scope my_experiment.exp --paths paths_mine.toml</span></pre></div>
+
+<p>Shocks by sets, such as <code>Shock tms(COMM,REG,REG) = target% 0 from file tms.shk;</code>, are written out for your database, and
+RunGTAP's <code>tms.shk</code> need not be there. The README lists the forms.</p>
 
 <figure>
 <div class="svgfig">
@@ -1039,7 +1057,7 @@ the matrix out.</figcaption>
       lines (GTAP command-file syntax, e.g.
       <code>Shock tms("ofd","usa","tha") = -12.5;</code> — commodity, source, destination,
       percentage change). One component a statement, with a number: a statement of another form
-      (<code>uniform</code>, a shock file, a missing semicolon) or a component shocked twice stops
+      (<code>ashock</code>, a missing semicolon) or a component shocked twice stops
       the launcher with its line, so that no shock is passed over.</li>
   <li><b>Check the scope.</b> If every element you shock is already listed in
       <code>scope_standard.cmf</code>, run with that scope — no new preparation. If you shock other
@@ -1248,7 +1266,10 @@ welfare gain is smaller; the EU's loss is smaller because its capital stock grow
   <li><b>Welfare:</b> the equivalent variation and its contributions are solved by the equations of your model
       file, and equations of your own may read them. <code>--welfare on</code> adds the contributions up as the
       standard model does; it stops when a set, a variable or a formula of the welfare section (section 11 of the
-      model file) is changed.</li>
+      model file) is changed. If you change an equation there and the contributions miss EV, the run names the
+      equation; whether it is right is for you to judge.</li>
+  <li><b>Equations that start empty:</b> an equation all of whose coefficients are zero in the database, and grow
+      during the run, stops the run. Divide it by the coefficient that starts from zero.</li>
   <li><b>Closure:</b> the standard closure is written twice — in the scope file, for the preparation,
       and in the base command file <code>standard.cmf</code>, which a run puts in front of each scenario
       (the model folder's own if it has one, otherwise <code>model\standard.cmf</code>). If your change
@@ -1403,7 +1424,7 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
 <code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>About this guide.</b> It describes version 2.0.1 of the solver. Every route was followed as
+  <p><b>About this guide.</b> It describes version 2.1.0 of the solver. Every route was followed as
   written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
   paths adapted to the folder names used here. The times are measured values from the benchmark
   machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark

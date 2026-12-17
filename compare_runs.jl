@@ -764,6 +764,10 @@ function main(arguments)
         target === nothing || !isfile(target) || !any(path -> realpath(isfile(path) ? path : results_folder(path)) in
             (realpath(target), dirname(realpath(target))), filter(ispath, vcat(positional, something(settled, String[])))) ||
             error("--$option $target is there, among the files that are compared: name another file")
+        # a table of an earlier comparison makes way, and nothing else: the configuration of a run lies beside its results
+        target === nothing || !ispath(target) || isfile(target) && (filesize(target) == 0 ||
+            startswith(readline(target), option == "out" ? "results,cells,outside_yardstick," : "variable,cell,first,second")) ||
+            error("--$option $target is there and is not a table that this program wrote: name another file")
     end
     settled !== nothing && solution_file(settled) in solution_file.(positional) &&
         error("--settled names one of the two runs; it takes a second run of the reference: another file or folder, " *

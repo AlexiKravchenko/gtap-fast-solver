@@ -22,7 +22,7 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 2.0.1.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 2.1.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -105,10 +105,30 @@ A closure other than the standard one is written with `Swap` lines, in the scope
 each scenario file. `scenarios/` has working examples; to run your own experiment, copy the pair
 closest to it and edit the shock lines.
 
-The solver reads one form of each statement: `Shock variable("element", ...) = number ;` for one
-component, `Swap a(...) = b(...) ;`, and whole variables in the `Exogenous` list. A statement of
-another form (`Shock tms = uniform -10 ;`, a shock file, `ashock`, a missing semicolon) stops the
-launcher with its line. So do a statement it does not know (`Shok`, or `Exog` for `Exogenous`), a
+**An experiment of RunGTAP** (`.exp`) is a scenario file as it is, and the scope file of itself:
+
+```powershell
+julia prepare.jl standard --scope FullTar.exp
+julia run_fast.jl --name full_removal --scenario FullTar.exp --scope FullTar.exp
+```
+
+Its shocks by sets are written out for the database, and the launcher says how many components each gives:
+
+| Statement | Shock |
+|---|---|
+| `Shock tms(COMM,REG,REG) = target% 0 from file tms.shk;` | takes the ad valorem rates to 0 per cent |
+| `Shock tms(COMM,"USA",REG) = rate% -50 from file tms.shk;` | halves them |
+| `Shock tms(COMM,"USA",REG) = select from file my.shk;` | the values in the file (`.shk`, or a header array file with `header "H1"`) |
+| `Shock aoall("Food",REG) = uniform 2;` | the same for all; `= 1 2 3;` gives one number for each element of one set |
+
+The file is looked for beside the experiment and in the folder of the database. The one that RunGTAP makes for a tax
+(`tms.shk`, `txs.shk`, `tfd.shk` ...) need not be there: the solver works out the same values from the database. An
+argument is an element in quotation marks, a set of the model or one of an `xSet` statement with listed elements. The
+method, the steps and the accuracy that the experiment asks of GEMPACK are not used.
+
+Other statements have one form: `Shock variable("element", ...) = number ;` for one component,
+`Swap a(...) = b(...) ;`, and whole variables in the `Exogenous` list. One of another form
+(`ashock`, a missing semicolon) stops the launcher with its line. So do a statement it does not know (`Shok`, or `Exog` for `Exogenous`), a
 component shocked twice and a scenario with an `Exogenous` list other than the base closure.
 Statements about the solution method and about files are left alone.
 
@@ -173,8 +193,9 @@ condensed model keeps), the options of the run to `configuration.json` beside th
 for the model, about a minute, and keeps it.
 
 A run under the name of an earlier one takes its place, so give a run you want to keep a name of its
-own. The files of the earlier run wait in `<name>\replaced_run` until the new run has its results; if it
-is refused or stopped, they stay there. Only files that the solver wrote are replaced: a file of yours in
+own. The files of the earlier run wait in `<name>\replaced_run` until the new run has its results whole, and are
+then removed; if it is refused, stopped or cut off, they stay there. This keeps one earlier run, not a
+history. Only files that the solver wrote are replaced: a file of yours in
 the folder stays, and a call that would write over files of another origin stops. A dry run removes nothing.
 
 A closure with swaps names its prepared folder:
@@ -233,7 +254,9 @@ second or less on a small one.
 
 It also works for [a model of your own](#using-your-own-model), whose contributions are those of its own
 equations. The tables add them up as the standard model does, so `--welfare on` stops when a set, a
-variable or a formula of the welfare section of the model file is changed.
+variable or a formula of the welfare section of the model file is changed. An equation of that section may be
+another one, but the solver does not judge it: if the contributions then miss EV, the run names the equations
+that differ and leaves the reason to you.
 
 ### Results by group of shocks
 
@@ -327,7 +350,9 @@ on the `level` path, and against a run on the other path everything added up alo
 for that reason alone; the comparison says so when the two paths differ.
 
 **An exact tolerance.** Beside the yardstick the comparison counts results that are more than
-0.00001 + 0.0001 × |second value| apart; `--tolerance exact` makes that count decide the exit code. A
+0.00001 + 0.0001 × |second value| apart; `--tolerance exact` makes that count decide the exit code. The unit is
+that of the result, so for a value near zero it is 0.00001 of a per cent or of a US$ million: a contribution to EV
+that is a small difference of large terms can be outside it at `accurate` and mean nothing. A
 solution from GEMPACK can take the place of a run (`julia compare_runs.jl --help`). A result that is not
 a number is outside by both measures, and a comparison in which nothing could be compared fails.
 
@@ -376,25 +401,28 @@ long, and keeps compiled code between runs.
 ## Your own aggregation
 
 Most questions do not need every region and sector, and a database aggregated to what the question
-needs runs on an ordinary laptop in seconds. `aggregate.jl` makes the aggregation:
+needs runs on an ordinary laptop in seconds. `aggregate.jl` makes the aggregation, in about ten seconds, from a
+mapping file: which region, sector and endowment of the database goes where.
+
+**With a file of GTAPAgg**, name it as it is, the `.agr` file that GTAPAgg saves or the older text form `.agg`:
+
+```powershell
+julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agr --out C:\gtap\my_aggregation
+```
+
+**Without one**, start from a file that the solver writes:
 
 ```powershell
 julia aggregate.jl --source C:\gtap\gtap12b --write-mapping my_aggregation.agg
 ```
 
-writes a mapping file that keeps every region, sector and endowment as it is (aggregated with it
-unchanged, the database keeps its flows and its parameters). Edit it: name the new regions, sectors
-and endowments, and say on each line where each element of the database goes. Then aggregate, in about
-ten seconds:
+It keeps every region, sector and endowment as it is (aggregated with it unchanged, the database keeps its flows and
+its parameters). Edit it in a text editor, the new names and on each line where each element of the database goes, and name
+it with `--mapping` as above.
 
-```powershell
-julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agg --out C:\gtap\my_aggregation
-```
-
-Point `database` of a settings file at the new folder, write a scope file with the new names, and
-prepare and run as above. The mapping file has the layout of GTAPAgg's `.agg` files, so one made
-with GTAPAgg, or the `default.agg` that comes with the GTAP Data Base, works as it is. Flows are
-summed and elasticities averaged with the weights GTAP's own aggregation programs use: on GTAP 12b
+Then point `database` of a settings file at the new folder, and prepare and run as above, with an experiment of
+RunGTAP for that aggregation or a scope file with the new names
+([Scenario files and scope files](#scenario-files-and-scope-files)). Flows are summed and elasticities averaged with the weights GTAP's own aggregation programs use: on GTAP 12b
 and its 10 × 10 `default.agg` every array equals that of GTAP's FlexAgg to the precision of the
 files. [aggregations/README.md](aggregations/README.md) works a 10 × 10 through from start to end
 and lists the rules.

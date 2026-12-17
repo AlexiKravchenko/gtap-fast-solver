@@ -62,8 +62,51 @@ mutable struct EquationGuard
     labels::Vector{String}          # for each, the cell as pxw(oil,ind)
     positions::Vector{Int}          # where the ones go in the values of ...
     selected::Any                   # ... this selected matrix (they are found again when it is another)
+    # the other places of those rows, as (place in the values, number of the row in `rows`), by selected matrix
+    others::IdDict{Any,Vector{Tuple{Int,Int}}}
 end
-EquationGuard(rows, columns, labels) = EquationGuard(rows, columns, labels, Int[], nothing)
+EquationGuard(rows, columns, labels) =
+    EquationGuard(rows, columns, labels, Int[], nothing, IdDict{Any,Vector{Tuple{Int,Int}}}())
+
+# The places of a selected matrix that are in the rows of the guard, without the ones it fills itself.
+function _other_places(guard::EquationGuard, matrix, filled)
+    number = zeros(Int32, size(matrix, 1))
+    for (place, row) in pairs(guard.rows)
+        number[row] = place
+    end
+    found = Tuple{Int,Int}[]
+    for position in eachindex(matrix.rowval)
+        place = number[matrix.rowval[position]]
+        place == 0 || position in filled || push!(found, (position, Int(place)))
+    end
+    return found
+end
+
+"""
+(guard) Stops when an equation that had no coefficient at the start of the run, and whose variable is held unchanged for
+that reason, has one further along the path.  In the standard model this cannot be: a flow that is zero stays zero.  In a
+model of the user's own a coefficient can start from zero and grow (what has been collected since the start, say).  The
+equation then has something to say, and the one in the place of its own coefficient would make another equation of it.
+"""
+function _refuse_live_equations(guard::EquationGuard, selected, filled)
+    matrix = selected.matrix
+    if !haskey(guard.others, selected)
+        # two at most, the matrix and that of the shocked variables: what is kept here is kept in memory with its matrix
+        length(guard.others) < 2 || empty!(guard.others)
+        guard.others[selected] = _other_places(guard, matrix, filled)
+    end
+    others = guard.others[selected]
+    values = matrix.nzval
+    for (position, place) in others
+        iszero(values[position]) && continue
+        label = guard.labels[place]
+        error("the equation of $label has no coefficient at the start of the run, where all of them are zero, and has ",
+            "one further along the path of the shocks.  The start does not say what $label is there, and the solver holds ",
+            "it unchanged, which is wrong from here on.  Write the equation so that its own variable has a coefficient ",
+            "that is not zero in the database (divide it by the coefficient that starts from zero), and prepare again")
+    end
+    return nothing
+end
 
 function _guard_positions(guard::EquationGuard, cache)
     selected = cache.selected
@@ -85,14 +128,17 @@ function _guard_positions(guard::EquationGuard, cache)
     return positions
 end
 
-# The ones of the guard, into the values of the selected matrix that has just been refreshed.
-function _apply_equation_guard!(provider, cache)
+# The ones of the guard, into the values of the selected matrix that has just been refreshed.  `at_start`: the data are those
+# of the database, for which refuse_another_guard looks at the rows.
+function _apply_equation_guard!(provider, cache; at_start=false)
     guard = provider.guard
     guard === nothing && return nothing
     if guard.selected !== cache.selected
         guard.positions = _guard_positions(guard, cache)
         guard.selected = cache.selected
+        empty!(guard.others)
     end
+    at_start || _refuse_live_equations(guard, cache.selected, guard.positions)
     values = cache.selected.matrix.nzval
     for position in guard.positions
         values[position] = 1.0
@@ -1065,6 +1111,7 @@ function evaluate_native_condensed_system(
     closure_swaps=NamedTuple[],
     required_exogenous_shocks=nothing,
     expected_nnz::Integer=0,
+    at_start::Bool=false,
 )
     timings = empty!(provider.last_timings)
     started = time_ns()
@@ -1093,7 +1140,7 @@ function evaluate_native_condensed_system(
             provider.state;
             timings=timings,
         )
-        _apply_equation_guard!(provider, provider.matrix_cache)
+        _apply_equation_guard!(provider, provider.matrix_cache; at_start=at_start)
         matrix, exogenous_matrix = _refresh_split_matrix!(provider.matrix_cache)
     elseif endogenous_cache_hit
         _refresh_selected_cache!(
@@ -1103,10 +1150,12 @@ function evaluate_native_condensed_system(
             provider.state;
             timings=timings,
         )
-        _apply_equation_guard!(provider, provider.matrix_cache)
+        _apply_equation_guard!(provider, provider.matrix_cache; at_start=at_start)
         matrix, _ = _refresh_split_matrix!(provider.matrix_cache)
         exogenous_matrix, exogenous_cache_hit, exogenous_timings =
             _refresh_exogenous_cache!(provider, selection)
+        at_start || provider.guard === nothing ||
+            _refuse_live_equations(provider.guard, provider.exogenous_cache.selected, ())
         _prefix_timings!(timings, "exogenous_", exogenous_timings)
     else
         selected_cache = XN.build_axs_axt_selected_cache(
@@ -1142,7 +1191,7 @@ function evaluate_native_condensed_system(
             provider.state;
             timings=warmup_timings,
         )
-        _apply_equation_guard!(provider, provider.matrix_cache)
+        _apply_equation_guard!(provider, provider.matrix_cache; at_start=at_start)
         matrix, exogenous_matrix = _refresh_split_matrix!(provider.matrix_cache)
         timings[:value_emitter_warmup] = (time_ns() - warmup_started) / 1e9
         for (name, seconds) in warmup_timings

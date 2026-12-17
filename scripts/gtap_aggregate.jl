@@ -19,7 +19,7 @@ module GTAPAggregate
 #
 # The mapping is a GTAPAgg aggregation file (.agg): six sections, each opened and closed by a line
 # that starts with "=", for new sectors, sector mapping, new regions, region mapping, new endowments
-# and endowment mapping.
+# and endowment mapping.  GTAPAgg's newer form of it, a header array file (.agr), is taken as it is too.
 
 include(joinpath(@__DIR__, "gtap_har_io.jl"))
 using .GTAPHarIO
@@ -96,14 +96,48 @@ function element_map(lines, targets, what, path)
 end
 
 """
+Text in lower case by the letters of ASCII alone.  The long name of Türkiye in the GTAP Data Base has a byte that is no
+letter to Julia, and `lowercase` stops on it (InvalidCharError).
+"""
+lower(text) = String(UInt8[0x41 <= byte <= 0x5a ? byte + 0x20 : byte for byte in codeunits(String(text))])
+
+"Whether a file is a header array file: it begins with a record of four bytes, the name of its first header."
+is_header_array_file(path) = open(io -> read(io, 4), path) == reinterpret(UInt8, [Int32(4)])
+
+"""
+The mapping of a header array file of GTAPAgg (.agr).  For the commodities: COM the old ones, MCOM where each goes, ACOM the
+new ones, ECOM their descriptions; so for the activities (ACT), the regions (REG) and the endowments (END), whose EEND has the
+transformation elasticity, or the word mobile, as the fifth section of an .agg file.
+"""
+function read_agr_file(path::AbstractString)
+    found = Dict(uppercase(strip(a.header)) => String.(strip.(a.values)) for a in read_har(path; strings_only=true))
+    wanted = [start * set for set in ("COM", "ACT", "REG", "END") for start in ("", "M", "A", "E")]
+    gone = filter(header -> !haskey(found, header), wanted)
+    isempty(gone) || error("$path is a header array file and not an aggregation of GTAPAgg: it has no ", join(gone, ", "))
+    for set in ("COM", "ACT", "REG", "END"), (one, other) in ((set, "M" * set), ("A" * set, "E" * set))
+        length(found[one]) == length(found[other]) || error("$path: $one has $(length(found[one])) elements and $other $(length(found[other]))")
+    end
+    where_to(set) = Dict(zip(lower.(found[set]), lower.(found["M" * set])))
+    where_to("ACT") == where_to("COM") || error("$path: the activities are not mapped as the commodities are, and the solver has ",
+        "one list of sectors for both: map them alike in GTAPAgg")
+    lines(names, others) = [name * " & " * other for (name, other) in zip(names, others)]
+    return [found["ACOM"], lines(found["COM"], found["MCOM"]), found["AREG"], lines(found["REG"], found["MREG"]),
+        lines(found["AEND"], (lower(value) == "mobile" || isempty(value) ? "& ---" : "& " * value for value in found["EEND"])),
+        lines(found["END"], found["MEND"])], found["ECOM"], found["EREG"]
+end
+
+"""
     read_agg_file(path) -> AggMapping
 
-Reads a GTAPAgg aggregation file.
+Reads an aggregation file of GTAPAgg: the text form (.agg) or the header array file (.agr), told apart by what is in them.
 """
 function read_agg_file(path::AbstractString)
-    s = agg_sections(path)
+    from_har = is_header_array_file(path)
+    s, sector_names, region_names = from_har ? read_agr_file(path) : (agg_sections(path), nothing, nothing)
     sectors, sector_text = new_elements(s[1], "sector", path)
     regions, region_text = new_elements(s[3], "region", path)
+    # (a description can have an "&" in it, which the text form cannot)
+    from_har && ((sector_text, region_text) = (sector_names, region_names))
     endowment_names = String[]
     etrae = Dict{String,Float64}()
     for line in s[5]
@@ -202,18 +236,70 @@ sum_over(a, dims) = dropdims(sum(Float64.(a); dims=dims); dims=dims)
 
 # ---------------------------------------------------------------- the aggregation
 
+# The sets that the arrays of the standard model range over, in their order (tests\regression.jl holds this against the model
+# file; ESDC and ESMC are read by GTAP's own files only).  The weights and the parameters are taken by place.
+const DIMENSIONS = Dict{String,Vector{String}}(header => split(sets) for (sets, headers) in (
+        "REG" => "DPSM SAVE VDEP VKB ESBG ESBI RFLX", "MARG" => "ESBS",
+        "COMM REG" => "VDGP VDGB VDPP VDPB VDIP VDIB VMGP VMGB VMPP VMPB VMIP VMIB SUBP INCP ESBD ESBM ESBQ ESDC ESMC",
+        "ACTS REG" => "ESBT ESBC ESBV ETRQ", "ENDW REG" => "ETRE", "MARG REG" => "VST", "ENDW ENDWT" => "EFLG",
+        "ENDW ACTS REG" => "EVFP EVFB EVOS", "COMM ACTS REG" => "VDFP VDFB VMFP VMFB MAKS MAKB",
+        "COMM REG REG" => "VMSB VCIF VFOB VXSB", "MARG COMM REG REG" => "VTWR") for header in split(headers))
+
 """
-Stops when an array of the database has its elements in another order than sets.har, or other ones: the numbers are taken by
+Stops when an array of the standard model has its dimensions in another order than the model, or other ones.  With `VDPP`
+written by region and commodity, names and numbers together, the flow itself came out right and every parameter that it
+weighs came out wrong, without a word.
+"""
+function refuse_other_dimensions(source, data_list, parm_list)
+    for (file, arrays) in (("basedata.har", data_list), ("default.prm", parm_list)), a in arrays
+        wanted = get(DIMENSIONS, uppercase(strip(a.header)), nothing)
+        (wanted === nothing || a.kind == :strings) && continue
+        found = uppercase.(strip.(a.sets))
+        # activities and commodities are one list here, and some databases name both by one set; the types of mobility are
+        # known by their names (refuse_other_mobility)
+        one_list(set) = set == "ACTS" ? "COMM" : set
+        same = length(found) == length(wanted) && (wanted[end] == "ENDWT" ? found[1] == "ENDW" :
+            one_list.(found) == one_list.(wanted) && !(first(wanted, 2) == ["COMM", "ACTS"] && first(found, 2) == ["ACTS", "COMM"]))
+        same || error("in $(database_file(source, file)) the array $(strip(a.header)) is over ",
+            isempty(found) ? "no sets" : "(" * join(found, ",") * ")", ", and the model has it over (", join(wanted, ","),
+            ").  It would be read wrongly: write it over those sets, in that order")
+    end
+    return nothing
+end
+
+"""
+Stops unless every endowment has one type of mobility, 1 in one column of EFLG and 0 in the others, as the model asserts:
+without any, an endowment was taken for a mobile one.
+"""
+function refuse_other_mobility(source, flags, endw)
+    where = "in $(database_file(source, "default.prm")) the array EFLG "
+    types = lowercase.(strip.(flags.labels[2]))
+    sort(types) == ["fixed", "mobile", "sluggish"] || error(where, "has the types of mobility ", join(types, ", "),
+        ", and the model has mobile, sluggish and fixed")
+    size(flags.values, 1) == length(endw) || error(where, "has $(size(flags.values, 1)) endowments, and sets.har $(length(endw))")
+    for (place, name) in enumerate(endw)
+        row = flags.values[place, :]
+        count(==(1), row) == 1 && count(iszero, row) == length(row) - 1 || error(where, "has ", join(row, ", "), " for the ",
+            "endowment $name: one of its types (", join(types, ", "), ") has to be 1 and the others 0")
+    end
+    return nothing
+end
+
+"""
+Stops when an array of the database has its elements in another order sets.har, or other ones: the numbers are taken by
 their places, and would go to the wrong regions or sectors without a word (the solver stops on such a database too).  An
 array without names, or with numbers for them, has nothing to compare.
 """
 function refuse_other_labels(source, sets_list, data_list, parm_list)
-    elements = Dict(uppercase(strip(a.header)) => lowercase.(strip.(a.values)) for a in sets_list if a.kind == :strings)
+    # the sets that the arrays range over, and no other texts of the file
+    ranged = Set(uppercase(strip(set)) for arrays in (data_list, parm_list) for a in arrays if a.kind == :real for set in a.sets)
+    elements = Dict(uppercase(strip(a.header)) => lower.(strip.(a.values)) for a in sets_list
+        if a.kind == :strings && uppercase(strip(a.header)) in ranged)
     for (file, arrays) in (("basedata.har", data_list), ("default.prm", parm_list)), a in arrays
         a.kind == :real || continue
         for (set, names) in zip(a.sets, a.labels)
             wanted = get(elements, uppercase(strip(set)), nothing)
-            found = lowercase.(strip.(names))
+            found = lower.(strip.(names))
             (wanted === nothing || found == wanted || found == string.(eachindex(found))) && continue
             place = something(findfirst(k -> k > length(wanted) || found[k] != wanted[k], eachindex(found)), length(found) + 1)
             error("in $(database_file(source, file)) the array $(strip(a.header)) does not have the elements of the set ",
@@ -247,7 +333,10 @@ function aggregate_database(source::AbstractString, m::AggMapping, out::Abstract
     marg = strings_of(sets, "MARG")
     lowercase.(acts) == lowercase.(comm) || error("The activities of this database differ from its commodities; the mapping file maps one list of sectors to both")
 
+    refuse_other_dimensions(source, data_list, parm_list)
     refuse_other_labels(source, sets_list, data_list, parm_list)
+    haskey(parm, "EFLG") || error("default.prm has no header EFLG")
+    refuse_other_mobility(source, parm["EFLG"], endw)
 
     rmap = index_map(reg, m.region_map, m.regions, "region")
     cmap = index_map(comm, m.sector_map, m.sectors, "sector")
@@ -336,7 +425,7 @@ function aggregate_database(source::AbstractString, m::AggMapping, out::Abstract
     for e in 1:ne
         flags[e, argmax(share[e, :])] = 1.0
     end
-    types = lowercase.(flag_source.labels[2])
+    types = lowercase.(strip.(flag_source.labels[2]))
 
     rule = Dict{String,Function}(
         "INCP" => () -> weighted(parm["INCP"].values, vpp, [cmap, rmap], [nc, nr]),
@@ -452,7 +541,9 @@ function write_identity_agg(source::AbstractString, path::AbstractString)
     long(h, codes) = haskey(sets, h) && length(sets[h].values) == length(codes) ? sets[h].values : codes
     lreg, lcom, lend = long("LREG", reg), long("LCOM", comm), long("LEND", endw)
     flags = parm["EFLG"]
-    types = lowercase.(flags.labels[2])
+    refuse_other_dimensions(source, HarArray[], values(parm))
+    refuse_other_mobility(source, flags, endw)
+    types = lowercase.(strip.(flags.labels[2]))
     etre = parm["ETRE"].values
     w = 12
     open(path, "w") do io

@@ -35,6 +35,7 @@ const TC = GTAPTabCompiler
 
 export is_standard, check_model, change_variables, is_initial, updated_coefficients, welfare_section_kept
 export program_in_force, optional_reads, check_indices, failed_assertions, own_equations_and_formulas
+export own_welfare_equations
 
 const STANDARD_MODEL = normpath(joinpath(@__DIR__, "..", "model", "gtapv7.tab"))
 "The file model\\gtapv7.tab as it comes with the solver, byte for byte."
@@ -573,21 +574,25 @@ function check_indices(path::AbstractString, program::TC.TabProgram, sets::Abstr
         end
         return nothing
     end
-    function ranges(qualifiers)
+    function ranges(qualifiers, place, what)
         bound = Dict{String,Vector{String}}(qualifier.index => something(elements(qualifier.set_name), String[])
             for qualifier in qualifiers)
         for qualifier in qualifiers
-            qualifier.condition === nothing || (bound = narrowed(bound, qualifier.condition))
+            qualifier.condition === nothing && continue
+            walk(qualifier.condition, bound, place, what)
+            bound = narrowed(bound, qualifier.condition)
         end
         return bound
     end
     for formula in program.formulas
-        bound, what = ranges(formula.qualifiers), "the formula of $(uppercase(formula.target.name))"
+        what = "the formula of $(uppercase(formula.target.name))"
+        bound = ranges(formula.qualifiers, formula.source_index, what)
         walk(formula.target, bound, formula.source_index, what)
         walk(formula.expression, bound, formula.source_index, what)
     end
     for equation in program.equations
-        walk(equation.expression, ranges(equation.qualifiers), equation.source_index, "the equation $(uppercase(equation.name))")
+        what = "the equation $(uppercase(equation.name))"
+        walk(equation.expression, ranges(equation.qualifiers, equation.source_index, what), equation.source_index, what)
     end
     return nothing
 end
@@ -694,6 +699,21 @@ function welfare_section_kept(path::AbstractString)
         statement.keyword == "zerodivide" ||
             statement.keyword in ("formula", "read", "update") && target_of(statement) in declared
     end
+end
+
+"""
+The equations of the welfare section, by name as the standard model writes them, that a model file has otherwise.  Empty
+for the standard model.
+"""
+function own_welfare_equations(path::AbstractString)
+    is_standard(path) && return String[]
+    standard = standard_statements()
+    start = findfirst(statement -> statement.text == WELFARE_SECTION_FIRST, standard)
+    stop = findfirst(statement -> statement.text == WELFARE_SECTION_AFTER, standard)
+    texts = Set(statement.text for statement in standard[start:stop-1])
+    _, removed = differences(model_statements(read(path, String)), standard)
+    return String[match(r"[A-Za-z][A-Za-z0-9_]*", last(qualifiers_of(statement))).match for statement in removed
+        if statement.keyword == "equation" && statement.text in texts]
 end
 
 end

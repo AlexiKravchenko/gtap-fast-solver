@@ -402,12 +402,13 @@ function write_recovered_rows(io, welfare::WelfarePass, provider, integrated, ap
             labels = [sets[axis][index[axis]] for axis in eachindex(sets)]
             padded = vcat(labels, fill("", max(0, 4 - length(labels))))
             value = integrated[appended_from + range[position]]
+            is_change = name in provider.changes
             level_change = 100.0 * expm1(value / 100.0)
-            reported = name in provider.changes ? value : level_change
+            reported = is_change ? value : level_change
             isfinite(reported) || error("Non-finite result: $name($(join(labels, ','))) is $reported, from a sum of the ",
                 "rates along the path of $value.  The run has no results")
             println(io, join((name, length(labels), padded[1], padded[2], padded[3], padded[4],
-                repr(reported), repr(value), repr(level_change)), ','))
+                repr(reported), repr(value), is_change ? "NaN" : repr(level_change)), ','))
         end
         push!(written, name)
     end
@@ -827,20 +828,26 @@ end
 
 """
 What to say of contributions that do not add up to EV for a reason of the model file (`checks`: welfare_checks): nothing
-(an empty text) when the gap is less than one part in ten thousand of EV, or than US\$ 0.01 million.
+(an empty text) when the gap is less than one part in ten thousand of EV, or than US\$ 0.01 million.  `own`: the equations of
+the welfare section in which a model of the user's own differs from the standard one.  The reasons of the standard model
+are given only for what it has of its equations.
 """
-function contributions_note(checks, results, labels::Labels)
+function contributions_note(checks, results, labels::Labels, own=String[])
     gap = only(row for row in checks if row.kind == "model file")
     gap.gap > max(0.01, 1.0e-4 * gap.size) || return ""
     place = gap.cell
     money(value) = string(round(value; digits=1))
     ev, together = results["ev"][place], gap.right
+    scaled = any(!iszero, results["cnttech_ams"]) && !("e_cnttech_ams" in lowercase.(own))
     return "note: the seven contributions of the welfare file do not add up to EV; the largest gap is that of " *
-        "$(labels.reg[place]): US\$ $(money(together)) million against $(money(ev)). It is the arithmetic of the model " *
-        "file, not an error of the solution: " * (any(!iszero, results["cnttech_ams"]) ?
+        "$(labels.reg[place]): US\$ $(money(together)) million against $(money(ev)). " * (isempty(own) ?
+        "It is the arithmetic of the model file, not an error of the solution: " :
+        "The welfare section of your model file has other equations than the standard model (" *
+        join(own[1:min(end, 8)], ", ") * (length(own) > 8 ? ", ..." : "") * "), and the welfare file adds the " *
+        "contributions up as the standard model does: look there first" * (scaled ? ". Besides, " : "")) * (scaled ?
         "the file scales the contribution of a bilateral import-augmenting technical change (ams) by the factor of the " *
         "exporting region, and the same term of EV by that of the importing one. The gap belongs to that contribution, " *
-        "in the column tech_C1 (model\\README.md has the remedy)" :
+        "in the column tech_C1 (model\\README.md has the remedy)" : !isempty(own) ? "" :
         "the file takes the price index of world trade off terms that cancel only where the accounts of a region " *
         "balance, and in this database they do not") * ". By region: welfare_by_region.csv"
 end

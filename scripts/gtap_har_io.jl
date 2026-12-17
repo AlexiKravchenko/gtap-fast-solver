@@ -131,11 +131,11 @@ function read_labelled_reals(records, storage, meta_dims)
 end
 
 """
-    read_har(path) -> Vector{HarArray}
+    read_har(path; strings_only=false) -> Vector{HarArray}
 
-Every array of a header array file, in the order of the file.
+Every array of a header array file, in the order of the file; with `strings_only` those of texts alone.
 """
-function read_har(path::AbstractString)
+function read_har(path::AbstractString; strings_only::Bool=false)
     records = fortran_records(read(path))
     arrays = HarArray[]
     k = 1
@@ -152,7 +152,9 @@ function read_har(path::AbstractString)
             j += 1
         end
         body = records[(k + 2):(j - 1)]
-        if kind == "1C"
+        if strings_only && kind != "1C"
+            # passed over
+        elseif kind == "1C"
             push!(arrays, har_string(header, longname, read_strings(body, dims[1], dims[2])))
         elseif kind in ("2I", "2R")
             values = read_compact_numbers(body, kind, dims)

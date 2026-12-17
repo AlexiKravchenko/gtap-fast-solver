@@ -10,8 +10,8 @@
 # 30 GB of disk for the prepared closure.  An aggregation to the regions and sectors a question needs prepares in
 # a minute or two and runs in seconds on an ordinary laptop (aggregations\README.md has the measured sizes).
 #
-# The mapping file is in the layout of GTAPAgg's .agg files, so a file made with GTAPAgg (or the default.agg
-# that comes with the GTAP Data Base) works as it is.  The rules of the aggregation are those of GTAP's own
+# The mapping file is one of GTAPAgg, as it is: the text form (.agg) or the header array file that GTAPAgg saves now
+# (.agr); the GTAP Data Base comes with default.agg and default.agr.  The rules of the aggregation are those of GTAP's own
 # aggregation programs; scripts\gtap_aggregate.jl lists them.
 
 include(joinpath(@__DIR__, "launcher_common.jl"))
@@ -27,7 +27,7 @@ julia aggregate.jl --source FOLDER --mapping FILE --out FOLDER     aggregate a G
 julia aggregate.jl --source FOLDER --write-mapping FILE            write a mapping file to start from
 
   --source FOLDER       the database to aggregate: basedata.har, sets.har, default.prm (GTAP model version 7)
-  --mapping FILE        the aggregation, in the layout of GTAPAgg's .agg files (aggregations\\README.md)
+  --mapping FILE        the aggregation: a file of GTAPAgg, .agr or .agg (layout: aggregations\\README.md)
   --out FOLDER          where to write the aggregated database (a new or empty folder)
   --write-mapping FILE  write a mapping file that keeps every element as it is, with its long name
   --version             print the version of the solver
@@ -72,7 +72,8 @@ function main(arguments)
     started = time()
     mapping = read_agg_file(mapping_file)
     result = aggregate_database(source, mapping, out)
-    cp(mapping_file, joinpath(out, "aggregation.agg"))
+    kept = "aggregation" * (GTAPAggregate.is_header_array_file(mapping_file) ? ".agr" : ".agg")
+    cp(mapping_file, joinpath(out, kept))
 
     # the flows of the database are summed, so their world totals must not change
     before = Dict(a.header => world_total(a) for a in read_har(database_file(source, "basedata.har")) if a.kind == :real && !isempty(a.sets))
@@ -97,7 +98,7 @@ function main(arguments)
     println("  mobile: ", join(result.mobile, ", "), "; sluggish: ", join(result.sluggish, ", "),
         "; sector-specific: ", isempty(result.fixed) ? "none" : join(result.fixed, ", "))
     println("  world totals of every flow unchanged (largest relative change $(round(worst; sigdigits=2)))")
-    println("Written to $out (basedata.har, sets.har, default.prm, aggregation.json, aggregation.agg).")
+    println("Written to $out (basedata.har, sets.har, default.prm, aggregation.json, $kept).")
     return 0
 end
 

@@ -94,14 +94,19 @@ stay what they are and a database that needs no guard pays nothing:
   `ZERO_BY_ZERO_VALUES` (`PW_PM` => 1) whose formula is one quotient with no Zerodivide default in
   force, the cells that came out NaN get the value, and the formulas of the model file that read it,
   directly or through another, are worked out again for their own NaN cells (by the interpreter of
-  `gtap_tab_compiler.jl`: `VOW`, `VWOW`). A model file that gives the formula a default itself needs
+  `gtap_tab_compiler.jl`: `VOW`, `VWOW`). That is enough for the standard model, where NaN goes through every
+  formula. A formula of the user's own can have a condition on the value, which NaN makes false without a trace, so in
+  such a model the formula itself is given the value (`_with_zero_by_zero_values`). A model file that gives the formula a default itself needs
   nothing and is left alone.
 - **An equation without a coefficient** (`EquationGuard` in gtap_native_condensed.jl). A row of the
   matrix that is empty, with no term in a shocked variable either, gets a one where the coefficient
   of the variable it is named after stands (`E_pxw(c,r)`: `pxw(c,r)`), at every refresh, before the
   zeros are dropped: the variable does not change. The rows are found by the preparation
   (`equations_without_coefficients`), kept in `structure.jls` as plain arrays and carried by the
-  provider; a run never looks for them.
+  provider; a run never looks for them. It does look, at every refresh, whether a row held back has come to life
+  (`_refuse_live_equations`): never in the standard model, where a flow that is zero stays zero, but possible in a
+  model of the user's own, and then the run stops. Taking the one away there instead would give the right equation,
+  but the residual of a row is measured by its size at the start, which is nothing.
 
 The preparation says what it guarded (`guard_missing_flows!` in gtap_prepare_steps.jl:
 `assemble.log`, and `guarded.txt` in the prepared folder, whose first line both launchers print and
@@ -121,7 +126,7 @@ Launchers (repository root):
 | `run_fast.jl` | Runs scenarios: settings (`accurate`/`fast`/`reference`), padding to the scope, package build (`source_stamp` hashes `scripts/` and `package/src/`), keeping generated code, closing JSON line, `--collect-statements`. |
 | `prepare.jl` | `standard`, `closure` or `factor`: one-time preparation; never overwrites a prepared folder, nor touches a file that the solver did not write ("What a preparation may touch" below). |
 | `compare_runs.jl` | Compares two runs, or a run with GEMPACK's files, result by result: the yardstick and the exact tolerance. "The comparison of runs" below. |
-| `aggregate.jl` | Aggregates a database with a GTAPAgg-style `.agg` mapping; `--write-mapping` writes a template. |
+| `aggregate.jl` | Aggregates a database with a mapping of GTAPAgg, `.agg` or `.agr`; `--write-mapping` writes a template. |
 | `launcher_common.jl` | Shared helpers: `installation()` (settings file), `model_files()` / `own_condensation()` (model folder checks), `read_options`, guard, `run_child`, JSON, `solver_version`, `small_database`, `stages_in_turn`, the build of the solver package (`source_stamp`, `prepare_package`), `keep_code`, `collect_statements`. |
 | `launcher\` | The launchers as a compiled package (`GTAPLauncher`): `src\GTAPLauncher.jl` loads `launcher_common.jl`, `run_fast.jl`, `prepare.jl` and `compare_runs.jl` as they are and goes through a workload. |
 
@@ -132,6 +137,7 @@ Solver (`scripts/`, loaded in this order by `run_gtap_gragg_condensed.jl` and by
 | `run_gtap_gragg_condensed.jl` | (Main) | The run: reads the command file, builds the condensed system, `gauss_collocation_interval` (the collocation and its sweeps), extra sweeps, results, reports. `main` is the entry for one scenario. The file name keeps the history (Gragg was the first method); the default integrator is Gauss. |
 | `run_gtap_gragg_condensed_batch.jl` | (Main) | `batch_main`: several scenarios from `cases.csv` in one process. |
 | `gtap_condensed_eq4.jl` | `GTAPCondensedEQ4` | Prepared artifacts (matrix, pattern, factor checkpoints), PARDISO calls, the readers of a command file (`parse_cmf_exogenous`, `parse_cmf_swaps`, `parse_cmf_shocks`), which hand over to the next file. |
+| `gtap_shock_rules.jl` | `GTAPShockRules` | Shocks given by a rule, as in an experiment of RunGTAP: `prepare.jl` and `run_fast.jl` write them out, one component a statement, into a temporary file that takes the place of the user's from then on (`plain_command_file`); each statement keeps its line. `POWERS` has the two values of every tax, checked against the `.shk` files of RunGTAP. Not part of the solver. |
 | `gtap_command_file.jl` | `GTAPCommandFile` | The statements of a scenario or scope file, read strictly. The reader stops, with the line, on a `Shock`, `Swap` or `Subtotal` statement of a form the solver does not act on; on one that stands inside a statement without its semicolon (GEMPACK would read it as part of that one); on a component shocked twice; on GEMPACK's other shock and closure statements (`ashock`, `final_level`, a closure file); and on an `Exogenous` list with something that is not a variable. Several `Exogenous` lists are one closure, as in GEMPACK. The launchers read a scenario with it before a process starts (`refuse_other_closure` in `run_fast.jl` also refuses a scenario whose own closure is not the base one); the solver reads with the same functions. |
 | `gtap_pardiso_gmres.jl` | `GTAPPardisoGMRES` | Flexible GMRES with the stored factor as preconditioner, its residuals weighted by the size of each equation ("What a linear solve is held to" below); batched PARDISO solves (a block of up to three right-hand sides is applied one at a time: see "The factor" below). The store of kept directions. |
 | `gtap_closure_lowrank.jl` | `GTAPClosureLowRank` | The low-rank correction of the standard factor for a closure with swaps. |
@@ -213,7 +219,7 @@ Work folder (`work` in the settings file):
 files named in `RESULT_FILES` go, so that no welfare file or diagnosis of before is read as this run's, with
 the launcher's own; `work\` and whatever else is there stay, and the launcher names what it left in
 `results\`. They go into `replaced_run\` first, if that run had ended, and are removed when the new run has
-its `summary.csv`: a run that the solver refuses, or that stops, takes no result with it. One `try` goes
+its results whole (`has_results`: `summary.csv` complete, the solution file with the rows it says): a run that the solver refuses, or that stops, takes no result with it. One `try` goes
 from the first file that is moved to the end of the solver process. **A new output file goes into
 `RESULT_FILES`** (a regression test looks for one that does not). A dry run removes nothing and is refused
 under the name of a run (`has_run`: by what the run left, or by `dry_run` in the configuration when it was
@@ -228,7 +234,7 @@ launcher_common.jl), so that a new work folder does not have the package looked 
 
 | File | Holds |
 |---|---|
-| `julia_integrated_solution.csv` | Every result: `variable,dim_count,dim1,dim2,dim3,dim4,value,integrated_log_percent,level_percent_change`; element names in lower case. `value` is the third of the last three for a variable in per cent and the second for one declared as a change: US$ million for `ev`, `del_tbal*` and the welfare decomposition (`cnt*`), a ratio for `del_tbalry` and the tax ratios. With `--welfare on` also the substituted variables it recovered (all 41 `cnt*`, `qxs`, `qfd`, `qfe` and the like), an array of more than 200,000 cells excepted (those are in `welfare.har`). |
+| `julia_integrated_solution.csv` | Every result: `variable,dim_count,dim1,dim2,dim3,dim4,value,integrated_log_percent,level_percent_change`; element names in lower case. `value` is the third of the last three for a variable in per cent and the second for one declared as a change, whose third is NaN: US$ million for `ev`, `del_tbal*` and the welfare decomposition (`cnt*`), a ratio for `del_tbalry` and the tax ratios. With `--welfare on` also the substituted variables it recovered (all 41 `cnt*`, `qxs`, `qfd`, `qfe` and the like), an array of more than 200,000 cells excepted (those are in `welfare.har`). |
 | `welfare.har`, `volume.har` | With `--welfare on`: the model's welfare file (WELVIEW: 30 arrays, headers `A` to `F1`) and volume file (GTAPVOL: 12 arrays), with the headers, names, sets and element names that GEMPACK writes, by which RunGTAP and ViewHAR know them. |
 | `welfare_by_region.csv` | With `--welfare on`: by region EV, its seven contributions, their sum, EV_ALT, and what EV differs by from both. |
 | `welfare_checks.csv`, `welfare_summary.txt` | With `--welfare on`: each parent against the sum of its parts, EV against EV_ALT, EV and EV_ALT against the sum of the seven contributions; the line and the figures the launcher reports. |
@@ -242,7 +248,7 @@ launcher_common.jl), so that a new work folder does not have the package looked 
 | `integrated_solution_limitations.txt` | What the integrated reports leave out. |
 
 A database folder holds `basedata.har`, `sets.har`, `default.prm` (an aggregation also
-`aggregation.json` and `aggregation.agg`). A model folder holds `gtapv7.tab`, `gtapv7.sti` and either
+`aggregation.json` and `aggregation.agg` or `.agr`). A model folder holds `gtapv7.tab`, `gtapv7.sti` and either
 the solver's `gtapv7.jct`/`gtapv7.jcs`, TABLO's `gtapv7.axt`/`gtapv7.axs`, or TABLO's
 `gtapv7.gst`/`gtapv7.gss` — exactly one compiled pair.
 
@@ -724,7 +730,8 @@ are not the same on the two sides:
   what the accounts are off by: thousandths of a US$ million.
 
 The launcher prints all three, and `contributions_note` says why when the second part is more than one in
-ten thousand of EV. Do not give one for another: with a change in `ams`, EV and EV_ALT agree to 0.05 where
+ten thousand of EV. The two reasons above are those of the standard equations; for a model whose welfare section has
+others it names those (`own_welfare_equations`). Do not give one for another: with a change in `ams`, EV and EV_ALT agree to 0.05 where
 the contributions miss 88,061 by 3,976. The equations are GTAP's and stay as published;
 `model\README.md` has the change for a copy.
 

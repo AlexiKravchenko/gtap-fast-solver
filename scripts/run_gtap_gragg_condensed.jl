@@ -2988,8 +2988,10 @@ function write_integrated_solution(path, system, values; provider=nothing, recov
                 labels = component_labels(system, variable, component)
                 padded = vcat(labels, fill("", max(0, 4 - length(labels))))
                 integrated = values[endogenous_column]
+                # a change has no percentage: NaN in the last column, so that it stays one of numbers
+                is_change = is_change_variable(variable.name, provider)
                 level_change = 100.0 * expm1(integrated / 100.0)
-                reported_value = is_change_variable(variable.name, provider) ? integrated : level_change
+                reported_value = is_change ? integrated : level_change
                 isfinite(reported_value) || error("Non-finite result: $(variable.name)($(join(labels, ','))) is ",
                     "$reported_value, from a sum of the rates along the path of $integrated.  The run has no results")
                 println(
@@ -2998,7 +3000,7 @@ function write_integrated_solution(path, system, values; provider=nothing, recov
                         variable.name,
                         length(labels),
                         padded[1], padded[2], padded[3], padded[4],
-                        repr(reported_value), repr(integrated), repr(level_change),
+                        repr(reported_value), repr(integrated), is_change ? "NaN" : repr(level_change),
                     ), ','),
                 )
             end
@@ -4178,6 +4180,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
             closure_swaps=closure_swaps,
             required_exogenous_shocks=original_shocks,
             expected_nnz=native_expected_nnz,
+            at_start=true,
         )
         # (guard) the structure was read from a prepared folder: what it holds back has to be that of this database
         isempty(native_provider.matrix_cache_source) ||
@@ -6884,7 +6887,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
             "($(round(share(accuracy); sigdigits=2))), a total and its parts " *
             "$(million(welfare_identity_gap)) ($(round(welfare_identity_relative_gap; sigdigits=2)))"
         println(welfare_line, "; written in $(round(welfare_seconds; digits=2)) s")
-        welfare_note = contributions_note(checks, results, labels)
+        welfare_note = contributions_note(checks, results, labels, has_own_text(native_provider) ?
+            GTAPModelText.own_welfare_equations(native_tab_path) : String[])
         isempty(welfare_note) || println(welfare_note)
         # for the launcher: the line, then the figures
         write(joinpath(output_dir, "welfare_summary.txt"), join((

@@ -109,7 +109,32 @@ julia run_fast.jl --name fta_sea_weu_ref --setting reference --scenario aggregat
 julia compare_runs.jl C:\gtap_work_10x10\runs\fta_sea_weu C:\gtap_work_10x10\runs\fta_sea_weu_ref
 ```
 
-## Your own mapping
+## A mapping made with GTAPAgg
+
+Name the file as it is, nothing has to be converted:
+
+```powershell
+julia aggregate.jl --source C:\gtap\gtap12b --mapping my_aggregation.agr --out C:\gtap\my_aggregation
+```
+
+- Both forms are taken: the header array file that GTAPAgg saves (`.agr`) and the text form (`.agg`). Which one it is, is
+  seen from the file and not from its name. The two that come with the GTAP Data Base (`default.agr`, `default.agg`) work too.
+- The file has to be made for the database that `--source` names: each region, sector and endowment of the one has to be in
+  the other. One made for another version of the GTAP Data Base is refused if their lists differ.
+- The activities have to be mapped as the commodities are. GTAPAgg can map them apart; the solver has one list of sectors.
+- The transformation elasticities that the file gives are used. Which endowments are mobile follows from the database.
+- The rules below for names, for `Capital` and for a sluggish endowment hold here too.
+- A copy of the file is kept beside the new database (`aggregation.agr` or `aggregation.agg`).
+
+An experiment made in RunGTAP for the same aggregation (`.exp`) goes with it as it is, as scope file and scenario file
+(main README, "Scenario files and scope files"). With `paths_mine.toml` pointing at the new database:
+
+```powershell
+julia prepare.jl standard --scope my_experiment.exp --paths paths_mine.toml
+julia run_fast.jl --name my_experiment --scenario my_experiment.exp --scope my_experiment.exp --paths paths_mine.toml
+```
+
+## Write a mapping yourself
 
 Start from a file that keeps everything as it is:
 
@@ -130,8 +155,7 @@ starts with `=`; lines that start with `!` are notes:
 | 6 | the endowment mapping: every endowment of the database | `code  description  & new endowment` |
 
 On a mapping line only the first word (the code) and the name after the last `&` count. This is
-the layout of GTAPAgg's `.agg` files, so a file made with GTAPAgg, or the `default.agg` in GTAP's
-package, works as it is.
+the layout of GTAPAgg's `.agg` files.
 
 The rules the file has to keep (`aggregate.jl` stops with the line at fault if one is broken):
 
@@ -160,7 +184,8 @@ tariff that takes it to zero is
 100 × (VCIF / VMSB − 1)
 ```
 
-per commodity and route, with `VCIF` the imports at world prices and `VMSB` at the importer's
+(or, in one statement, `Shock tms(COMM,"SEAsia","WEurope") = target% 0 from file tms.shk;`: main README, "Scenario
+files and scope files"), per commodity and route, with `VCIF` the imports at world prices and `VMSB` at the importer's
 basic prices (after the tariff), both from `basedata.har` of the aggregated database. These change
 with the aggregation; compute them again for another one.
 
@@ -186,8 +211,9 @@ with the aggregation; compute them again for another one.
   is taken; GTAPAgg writes 0 there.
 - **Mobility** of each endowment (`EFLG`, and the sets `ENDS`, `ENDM`, `ENDF`, `ENDC`, `ENDL` of
   `sets.har`) is that of its largest part by world value.
-- `aggregate.jl` checks that every array has the elements of its sets in the order of `sets.har` (it stops
-  otherwise: numbers are taken by their places) and that the world total of every flow is unchanged, and writes
+- `aggregate.jl` checks that every array of the standard model has the dimensions of the model in their order
+  (`VDPP` by commodity and region), that it has the elements of its sets in the order of `sets.har` (it stops
+  otherwise: numbers are taken by their places), that `EFLG` gives every endowment one type of mobility, and that the world total of every flow is unchanged, and writes
   `aggregation.json` (what was done) and a copy of the mapping file beside the database.
 
 **Checked.** GTAP 12b aggregated with the `default.agg` of its package to 10 × 10: every array

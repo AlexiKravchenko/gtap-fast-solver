@@ -15,7 +15,7 @@ code and the documents. See [AGENTS.md](../../AGENTS.md) for orientation.
 | **Header** | The four-character key of an array in a .har file, for example `VDFB` (domestic purchases by firms at basic prices). |
 | **Sets** | `REG` regions, `COMM` commodities, `ACTS` activities (same elements as COMM in GTAP 12b), `MARG` margin commodities (transport), `ENDW` endowments (land, labour types, capital, natural resources). |
 | **Endowment mobility** | `EFLG`: mobile (moves freely between sectors), sluggish (moves imperfectly; elasticity `ETRE` < 0), fixed (sector-specific). |
-| **Aggregation** | A smaller database: regions, sectors or endowments merged. `aggregate.jl` makes one from a mapping file (`.agg`, the layout of GTAPAgg). |
+| **Aggregation** | A smaller database: regions, sectors or endowments merged. `aggregate.jl` makes one from a mapping file (`.agg` or `.agr` of GTAPAgg). |
 | **GTAPAgg, FlexAgg** | GTAP's own aggregation programs (built on GEMPACK). Not needed here; `aggregate.jl` follows their rules. |
 | **GEMPACK, TABLO, GEMSIM** | The usual software for GTAP: TABLO compiles the model file, GEMSIM (or a compiled program) solves it. Used here only as the benchmark and as an optional route for a model compiled by TABLO. |
 | **RunGTAP** | A Windows interface to GTAP with GEMPACK; the source of the public 3×3 teaching database in `example_3x3/`. |

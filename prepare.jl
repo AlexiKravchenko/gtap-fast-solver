@@ -43,6 +43,7 @@ if !@isdefined(COMPILED_LAUNCHER) && !isempty(PROGRAM_FILE) &&
 end
 
 @isdefined(COMPILED_LAUNCHER) || include(joinpath(@__DIR__, "launcher_common.jl"))
+include(joinpath(@__DIR__, "scripts", "gtap_shock_rules.jl"))
 
 # Run as it is (not as the compiled launcher), the file is glue that Julia should not optimise: compiled with
 # full optimisation, Julia spent 9 to 13 seconds on it at every call before the first line ran (measured for
@@ -75,7 +76,7 @@ julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more fac
                                                                     other precision
 
   --scope FILE        scope file: the closure, a Shock line for every variable element that scenarios may shock,
-                      and the Swap lines of a closure with swaps
+                      and the Swap lines of a closure with swaps.  An experiment of RunGTAP (.exp) is one for itself
   --out FOLDER        folder to write (standard and factor: by default the folder that run_fast.jl reads)
   --factor-precision single|double
                       precision of the factor (default single).  A factor in double precision is written to
@@ -240,16 +241,19 @@ function main(arguments)
     scope = one_path(options, "scope", nothing)
     scope === nothing && error("--scope is required")
     isfile(scope) || error("no scope file at $scope")
-    # read as the solver will read it: a statement it would not act on stops the call here, with its line
-    GTAPCommandFile.exogenous_names(scope)
-    GTAPCommandFile.swap_statements(scope)
-    GTAPCommandFile.shock_statements(scope; repeats=true)
     places = installation(HERE, one_path(options, "paths", nothing))
     out = one_path(options, "out", kind == "closure" ? nothing : places.standard)
     out === nothing && kind == "closure" && error("--out is required for a closure with swaps")
     out = folder_or_stop(out, "out")
     db = folder_or_stop(one_path(options, "db", places.db), "db")
     model = one_path(options, "model-dir", places.model_dir)
+    # shocks that a rule gives, as in an experiment of RunGTAP, are written out for this database; then the file is read as the
+    # solver will read it: a statement it would not act on stops the call here, with its line
+    given_scope = scope
+    scope = GTAPShockRules.plain_command_file(scope, db, joinpath(model, "gtapv7.tab"))
+    GTAPCommandFile.exogenous_names(scope)
+    GTAPCommandFile.swap_statements(scope)
+    GTAPCommandFile.shock_statements(scope; repeats=true)
     project = one_path(options, "project", places.project)
     # the folder of the factor: factor\, or factor_double\ in double precision; a factor by rows for a folder that
     # holds one by columns already goes beside it, in factor_rows\ (factor_double_rows\)
@@ -288,6 +292,11 @@ function main(arguments)
         isfile(check_file) && !is_check_file(check_file) && error("$check_file is there already and is not a check file of ",
             "the solver, which would write to it: move it away (nothing was touched)")
         refuse_files_of_others(store, FACTOR_FILES)
+        # a factor is made in a folder of another name and takes this one when it is finished, so what is here without the
+        # mark of a finished factor was not left by this version, and its name does not say whose it is
+        unfinished = contents(store)
+        isempty(unfinished) || error("$store has ", listed(unfinished), " in it and is not a finished factor: move it away, or ",
+            "delete it if a version of the solver before 2.0.0 left it there when it was stopped (nothing was touched)")
         clear_unfinished(store)
         left = filter(entry -> occursin(r"^factor\w*_being_made_", entry), contents(out))
         isempty(left) || println("note: left in $out by a preparation that was stopped, and not needed: ", join(left, ", "))
@@ -295,7 +304,7 @@ function main(arguments)
         take_folder(out)
         mkpath(out)
         mark_folder(out, ["prepared_by" => "gtap-fast-solver", "solver_version" => solver_version(HERE), "prepared" => kind,
-            "scope" => scope, "database" => db, "model" => model, "finished" => false, "process" => getpid(), "tag" => tag])
+            "scope" => given_scope, "database" => db, "model" => model, "finished" => false, "process" => getpid(), "tag" => tag])
     end
     trial = free_name(out, name * "_trial", ("", ".log", "_check.toml"))
     # the folder of a factor in double precision, should the one in single precision be too weak; none if the call names
@@ -315,7 +324,7 @@ function main(arguments)
             joinpath(PACKAGE, "prepare_run.jl")] :
         [julia_program(), "--threads=4", "--startup-file=no", "--project=$PACKAGE", joinpath(PACKAGE, "prepare_worker.jl")]
     environment = small ? ["GTAP_GENERATED_CODE_GENERIC" => "1", "GTAP_COMPILED_CODE" => kept_code] : nothing
-    record = JsonObject(["prepared" => kind, "out" => out, "scope" => scope, "model" => model_label(model, HERE),
+    record = JsonObject(["prepared" => kind, "out" => out, "scope" => given_scope, "model" => model_label(model, HERE),
         "solver_version" => solver_version(HERE)])
     status = 0
     build_seconds = keep_seconds = collected = nothing

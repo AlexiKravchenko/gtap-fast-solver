@@ -9,6 +9,41 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 2.1.0 — 17 December 2026
+
+Files of GTAPAgg and RunGTAP are taken as they are, and corrections, most of them for a model of your own and for
+`aggregate.jl`. The results of the standard model are those of 2.0.1, and prepared folders stay valid.
+
+**Added**
+- **`aggregate.jl --mapping` takes the header array file that GTAPAgg saves** (`.agr`), beside its text form (`.agg`).
+- **An experiment of RunGTAP (`.exp`) is a scenario file, and a scope file**, as it is. Shocks by sets and by a rule
+  (`target% 0 from file tms.shk`, `rate% -50 from file`, `select from file`, `uniform 2`, a list of numbers) are written out for the
+  database. Where the file of a tax is not there, its values are worked out from the database as RunGTAP does: the same, to
+  0.00002, in the 58 such files of its four versions of the GTAP 7 model that were compared.
+
+**Corrected**
+- **`aggregate.jl` stopped on the GTAP Data Base itself** (`InvalidCharError`): 2.0.1 read the long names of the regions,
+  among them one with a letter outside ASCII, as if they were elements of a set.
+- **An equation of a model of your own whose coefficients are all zero in the database and grow during the run** gave
+  wrong results with exit code 0. The solver held its variable unchanged by a coefficient of one, which stayed in the
+  equation when the others came to life. The run stops now and names the equation. If `guarded.txt` of a folder prepared
+  from a model of your own names a variable of yours, **run that model again**.
+- **`aggregate.jl` took arrays by place whatever their dimensions**: a database with `VDPP` by region and commodity came
+  out with wrong parameters (`INCP`, `SUBP`). It stops now, and also where `EFLG` gives an endowment no type of mobility, or
+  two; one without any became mobile.
+- **The results of an earlier run of the same name** were removed when the new run left an empty or cut `summary.csv`. They
+  stay until the results of the new run are whole.
+- `prepare.jl factor` wrote over a file that lay where the factor goes, and `compare_runs.jl --out` and `--cells` over any
+  file but those compared. Both stop.
+- With an equation of your own in the welfare section, a gap between EV and its contributions was put down to the accounts
+  of the database. The run names the equation.
+- A formula of your own with a condition on `PW_PM` did not see the 1 that the solver gives it for a commodity that a region
+  does not export.
+- An index used as a number is refused in the condition of a formula or an equation too: `(all,c,COMM: c = 1)`.
+
+**Changed**: the last column of `julia_integrated_solution.csv`, `level_percent_change`, is `NaN` for a variable that is a
+change (US$ million, a ratio). It had a number without a meaning there, at times an infinite one.
+
 ## 2.0.1 — 17 December 2026
 
 Corrections of cases in which something went wrong without a word. The results of the standard model on a folder
