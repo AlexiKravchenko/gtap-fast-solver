@@ -113,7 +113,7 @@ function known_errors(text; scenarios=String[], scope=nothing, closure=nothing, 
         push!(out, "The prepared folder does not belong to this run (\"Native matrix cache ... differs\").",
             "  Why: it was prepared with another model, another database (sets.har), another scope file, under " *
             "another minor version of Julia (now $(VERSION.major).$(VERSION.minor)), or with another copy of the " *
-            "solver whose code files differ, if only in their line ends (a ZIP download and a git clone can differ so).",
+            "solver whose code files differ.",
             "  Do:  prepare again into a new folder, with the copy of the solver that will run it: the standard " *
             "closure and every closure with swaps:",
             "           julia prepare.jl standard --scope SCOPE_FILE --out NEW_FOLDER",

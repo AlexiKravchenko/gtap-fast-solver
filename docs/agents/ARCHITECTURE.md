@@ -266,6 +266,10 @@ run or a later preparation loads `structure.jls`, the solver computes an identit
   `gtap_tab_formula_codegen.jl`, `gtap_axt_native.jl`, `gtap_axs_reader.jl`, `gtap_axs_native.jl`,
   `gtap_condensed_eq4.jl`, `gtap_native_condensed.jl`.
 
+The line ends of the code files do not count: the identity is taken of their text with plain line feeds. Up to version
+2.1.0 it was taken of their bytes, and a folder prepared with a git clone on Windows was refused by a ZIP download;
+`_same_identity` takes those identities too. `.gitattributes` gives every clone plain line feeds.
+
 If it differs, the run stops with "Native matrix cache identity differs from the compiled model inputs
 or code".
 

@@ -2234,6 +2234,35 @@ function database_with(change, name, file)
     return folder
 end
 
+# The bytes of the code files were in the identity of a prepared folder, and git gives a clone on Windows other line ends than a
+# ZIP download has: a folder prepared with the one was refused by the other.
+test("preparation: the line ends of the code files do not make another solver") do
+    source = replace(read(joinpath(REPO, "scripts", "gtap_native_condensed.jl"), String), "\r\n" => "\n")
+    code = source[first(findfirst("const NATIVE_MATRIX_CACHE_CODE_FILES", source)):(first(findfirst("\"\"\"\n    refuse_another_matrix(", source)) - 1)]
+    plain(text) = replace(text, "\r\n" => "\n")
+    forms = Dict("lf" => plain, "crlf" => text -> replace(plain(text), "\n" => "\r\n"), "changed" => text -> plain(text) * "# another line\n")
+    solver = Dict(map(collect(forms)) do (name, form)
+        folder = mkpath(joinpath(WORK, "code_" * name))
+        for file in filter(endswith(".jl"), readdir(joinpath(REPO, "scripts")))
+            write(joinpath(folder, file), name == "changed" && file != "gtap_axt_reader.jl" ? plain(read(joinpath(REPO, "scripts", file), String)) :
+                form(read(joinpath(REPO, "scripts", file), String)))
+        end
+        name => Core.eval(Module(), Meta.parse("begin\nusing SHA\n" * replace(code, "@__DIR__" => repr(folder)) *
+            "\n(now=_native_matrix_cache_identity, by_bytes=(paths...) -> _identity_of_files(String, paths...), same=_same_identity)\nend"))
+    end)
+    files = vcat([joinpath(REPO, "model", name) for name in ("gtapv7.axt", "gtapv7.axs", "gtapv7.tab", "gtapv7.sti")], joinpath(EXAMPLE, "sets.har"))
+    ask(name, what, arguments...) = Base.invokelatest(getfield(solver[name], what), arguments...)
+    now = Dict(name => ask(name, :now, files...) for name in keys(solver))
+    before = Dict(name => ask(name, :by_bytes, files...) for name in keys(solver))       # as up to version 2.1.0
+    expect(now["lf"] == now["crlf"] && before["lf"] != before["crlf"], "the two forms have identities of their own")
+    expect(now["lf"] == before["lf"], "the identity of a copy with plain line feeds is not what it was")
+    for own in ("lf", "crlf"), other in ("lf", "crlf")
+        expect(ask(own, :same, before[other], now[own]), "a folder prepared by the $other copy before is refused by the $own copy")
+    end
+    expect(!ask("lf", :same, now["changed"], now["lf"]) && !ask("changed", :same, before["crlf"], now["changed"]),
+        "a solver with other code was taken for the same")
+end
+
 # The identifier says of which database a folder was made.  With structure.jls of another folder in it, which has the equations
 # held back for flows that its own database lacks, a run ended with infinite results and exit code 0.
 test("database: a file of another prepared folder among those of a folder is found") do

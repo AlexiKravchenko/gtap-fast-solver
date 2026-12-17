@@ -22,7 +22,7 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 2.1.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 2.1.1.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -145,9 +145,10 @@ with swaps has its matrix assembled once as well, into a folder of its own:
 julia prepare.jl closure --scope scenarios\scope_eu_tha_rigid.cmf --out D:\gtap_work\prepared\closure_eu_tha_rigid
 ```
 
-A prepared folder belongs to its database, model, scope file, Julia minor version and copy of the
-solver: after a change of the database or the model, after an update of Julia (say 1.13 to 1.14), or
-with another download of the solver, prepare again, into a new folder (`--out`, or another `work`). A
+A prepared folder belongs to its database, model, scope file and Julia minor version: after a change of
+the database or the model, or after an update of Julia (say 1.13 to 1.14), prepare again, into a new folder
+(`--out`, or another `work`). Another download of the solver can use it, and a later version too
+([Versions](#versions) has the exceptions). A
 run checks all of these, the three files of the database by their content, and stops when one differs.
 
 A preparation writes only into a folder that has nothing under the names it uses (`matrix`, `factor*`,
@@ -495,7 +496,7 @@ several runs in one call each has its own). After a preparation that failed it p
 the error, or the error as the log has it. These cases it knows:
 
 - a prepared folder that does not belong to this model, database, scope file, Julia minor version or
-  copy of the solver, or that has a file of another folder in it (`Native matrix cache ... differs`; `... was made
+  code of the solver, or that has a file of another folder in it (`Native matrix cache ... differs`; `... was made
   from another database`; `... has files of another preparation in it`): prepare again
   into a new folder;
 - `Swap` lines that differ between the scenario and the scope file, which it names, or a scenario

@@ -131,7 +131,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (the current release)</span>
-    <span class="chip">Solver version: <b>2.1.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
+    <span class="chip">Solver version: <b>2.1.1</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -603,7 +603,7 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 factor: the factor by rows has 3 perturbed pivots and its check solve needs 3 iterations, the factor by columns 2: the factor by columns is kept
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- "solver_version": "2.1.0",
+ "solver_version": "2.1.1",
  <mark>"assemble_exit": 0</mark>, "assemble_seconds": 3.2, "matrix_complete": true,
  "factor_precision": "single", "factor_form": "columns", "factor_folder": "factor",
  <mark>"factor_exit": 0</mark>, "factor_seconds": 0.0, <mark>"factor_complete": true</mark>}</span></pre></div>
@@ -636,7 +636,7 @@ the rate falls from 13.0 to 1.7 per cent.</p>
  "process_seconds": 3.4, <mark>"solve_seconds": 0.208</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
  ... "model": "built-in",
- <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.1.0"}</span></pre></div>
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.1.1"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
@@ -1309,7 +1309,7 @@ How to use it:
 
 <table>
   <tr><th style="width:38%">The diagnosis says</th><th>What to do</th></tr>
-  <tr><td>The prepared folder does not belong to this run (“Native matrix cache … differs”, “… was made from another database”, “… has files of another preparation in it”)</td><td>It was prepared with another model, another database (a run compares <code>basedata.har</code>, <code>default.prm</code> and <code>sets.har</code> with those the folder was made from) or another scope file, under another Julia minor version (after an update of Julia, say 1.13 → 1.14), or with another download of the package; or a file of another prepared folder was copied into it. Run <code>prepare.jl</code> again, into a new folder (A2 / B4).</td></tr>
+  <tr><td>The prepared folder does not belong to this run (“Native matrix cache … differs”, “… was made from another database”, “… has files of another preparation in it”)</td><td>It was prepared with another model, another database (a run compares <code>basedata.har</code>, <code>default.prm</code> and <code>sets.har</code> with those the folder was made from) or another scope file, under another Julia minor version (after an update of Julia, say 1.13 → 1.14); or a file of another prepared folder was copied into it. Run <code>prepare.jl</code> again, into a new folder (A2 / B4).</td></tr>
   <tr><td>The swaps of the scenario are not those the closure was prepared with</td><td>The <code>Swap</code> lines must be the same in the scope file and in every scenario file, and the run must name the prepared closure with <code>--closure</code> (B8). The diagnosis lists the lines that differ.</td></tr>
   <tr><td>A region cannot follow a very large shock: the run stops (“GMRES failed”, “Non-finite …”) or ends with <b>“needs refinement”</b> and a residual near 1</td><td>The diagnosis names the region and writes out the swap that holds its real investment (<code>Swap cgdslack("r") = qinv("r");</code>) or its real saving (<code>Swap dpsave("r") = qsave("r");</code>) at the base level. Add the line to the scope file and to each scenario file, prepare the closure and run with <code>--closure</code> (B8). The region's own results then rest on that assumption, which is yours to accept.</td></tr>
   <tr><td>The run was stopped by the memory guard (free memory below 3 GB)</td><td>Close other programs (browsers first), run one solve at a time, or lower the heap hint: <code>--heap-hint 10G</code>. A scenario that shocks several thousand cells needs more memory: shock fewer. On a 32 GB machine see <a href="#lowmem">B2</a>.</td></tr>
@@ -1424,7 +1424,7 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
 <code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>About this guide.</b> It describes version 2.1.0 of the solver. Every route was followed as
+  <p><b>About this guide.</b> It describes version 2.1.1 of the solver. Every route was followed as
   written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
   paths adapted to the folder names used here. The times are measured values from the benchmark
   machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark

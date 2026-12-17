@@ -9,6 +9,15 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 2.1.1 — 17 December 2026
+
+**Corrected**
+- **A prepared folder was refused by another copy of the same solver** ("Native matrix cache identity differs"): git gives a
+  clone on Windows other line ends than a ZIP download has, and they counted. They do not now. Folders prepared before stay
+  valid, whichever copy made them, and a new clone has the same files on every machine (`.gitattributes`).
+
+Results are those of 2.1.0.
+
 ## 2.1.0 — 17 December 2026
 
 Files of GTAPAgg and RunGTAP are taken as they are, and corrections, most of them for a model of your own and for

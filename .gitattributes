@@ -1,3 +1,6 @@
+# Every copy of the repository has the same files, with plain line feeds, whatever the settings of git on the machine.
+* text=auto eol=lf
+
 # The model that comes with the solver is kept byte for byte: a prepared closure belongs to the model with
 # exactly these files, so git must not change a line ending in them (model\README.md).
 model/gtapv7.tab   -text

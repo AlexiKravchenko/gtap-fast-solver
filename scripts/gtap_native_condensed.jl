@@ -268,7 +268,26 @@ function _code_before_change_10(text)
     return replace(join(lines, '\n'), "generated_function(" => "Core.eval(")
 end
 
-function _native_matrix_cache_identity(axt_path, axs_path, tab_path, sti_path, sets_path)
+# The line ends of the code files say nothing of what the code does, and git gives a clone on Windows others than a ZIP
+# download has.  The identity is taken of the files with plain line feeds.  Up to version 2.1.0 it was taken of their bytes: a
+# folder prepared then has the identity of the one form or the other, or, from a copy with both, of the files as they are.
+# Those two go with the identity here, and a structure that has one of them is taken too.
+const _IDENTITIES_BY_BYTES = Dict{String,Vector{String}}()
+const _IDENTITIES_LOCK = ReentrantLock()
+
+function _native_matrix_cache_identity(paths...)
+    forms = (bytes -> replace(String(bytes), "\r\n" => "\n"),
+        bytes -> replace(replace(String(bytes), "\r\n" => "\n"), "\n" => "\r\n"), String)
+    identity, others... = [_identity_of_files(form, paths...) for form in forms]
+    lock(() -> _IDENTITIES_BY_BYTES[identity] = collect(others), _IDENTITIES_LOCK)
+    return identity
+end
+
+"Whether a stored structure was made by this code for this model: `stored` is its identity, `own` that of the provider."
+_same_identity(stored, own) = stored == own ||
+    stored in lock(() -> get(_IDENTITIES_BY_BYTES, own, String[]), _IDENTITIES_LOCK)
+
+function _identity_of_files(code_text, axt_path, axs_path, tab_path, sti_path, sets_path)
     inputs = (
         ("axt", abspath(axt_path)),
         ("axs", abspath(axs_path)),
@@ -291,7 +310,9 @@ function _native_matrix_cache_identity(axt_path, axs_path, tab_path, sti_path, s
         elseif role == "code/gtap_condensed_eq4.jl"
             NATIVE_MATRIX_CACHE_V3_EQ4_CODE_HASH
         elseif role in ("code/gtap_tab_formula_codegen.jl", "code/gtap_axs_native.jl")
-            bytes2hex(sha256(_code_before_change_10(read(path, String))))
+            bytes2hex(sha256(_code_before_change_10(code_text(read(path)))))
+        elseif startswith(role, "code/")
+            bytes2hex(sha256(code_text(read(path))))
         else
             bytes2hex(sha256(read(path)))
         end
@@ -437,7 +458,7 @@ function load_native_condensed_matrix_cache!(provider::NativeCondensedProvider, 
     isfile(source) || error("Native matrix cache does not exist: $source")
     payload = open(deserialize, source)
     payload.version == 3 || error("Unsupported native matrix cache version")
-    payload.identity == provider.matrix_cache_identity || error(
+    _same_identity(payload.identity, provider.matrix_cache_identity) || error(
         "Native matrix cache identity differs from the compiled model inputs or code",
     )
     payload.row_count == provider.static_pass.row_count || error(
