@@ -6,6 +6,9 @@
 #                                         changed models)
 #   julia tests\regression.jl compare     only the tests whose name holds one of the words given
 #
+# Three test files stand beside this one and are run by it, each as it is run alone: stage_accuracy.jl,
+# ams_behaviour.jl and windows_exit.jl.
+#
 # Exit code 0: every test passed.  The tests write into .work\regression inside the repository, which git
 # ignores, and empty it first.  They are not the check of accuracy: that is the smoke test and the comparison
 # with the reference setting (AGENTS.md).
@@ -28,6 +31,10 @@
 #                   the shocks that an experiment of RunGTAP gives by a rule (target%, rate%, select, uniform) are written
 #                   out for the database, with and without the file they name
 #   path            a scenario has its own path of the shocks: one with groups does not move those run beside it
+#   accuracy        an interval is swept on to a limit for refinement that is below the tolerance at which the solver
+#                   takes an interval for settled; the summary of a run says of its intervals what the launcher says,
+#                   without extra sweeps too; a program that starts the solver itself can have a run stopped at an
+#                   interval above a limit, before anything of it is written, and a resumed run is held to the limit
 #   welfare         a run says by how much the contributions in the welfare file miss EV, and why, when the model
 #                   file is the reason
 #   own model       a changed model is solved as its text says: the units its variables are declared in, its initial
@@ -48,7 +55,8 @@
 #                   comes into its folder meanwhile; a factor that fails its check is not there for a
 #                   run to take; one that passes takes its name though another program still reads a file of it, and
 #                   is kept when it cannot; without a settings file it says what is missing; an error that the
-#                   diagnosis does not know is given as it is
+#                   diagnosis does not know is given as it is; capital that the database makes neither mobile nor
+#                   sluggish is refused in words
 #   database        a prepared folder is refused for another basedata.har or default.prm than its own, one of an older
 #                   version too, before anything of an earlier run is touched, and so is a folder with a file of another
 #                   one in it; ESBQ of the database is used; arrays with
@@ -59,7 +67,10 @@
 #                   elements in another order than the sets
 #   diagnosis       the runs of one call are looked at one by one, whatever their order, and so is a process that ends
 #                   badly after its last run; a shock of -100 per cent is explained, a refusal in words passed on
-#   behaviour check flows smaller than single precision holds are not taken for a gap
+#   behaviour check flows smaller than single precision holds are not taken for a gap; under a shock to the
+#                   efficiency of imports (ams) the imports are checked in effective units, and a wrong shock shows;
+#                   with ams made endogenous by a swap they are left out, and no gap is reported
+#   launcher        the exit code of a solver process that ended with -1 is passed on
 #   issue report    report_issue.jl withholds the base-year values that a diagnosis quotes
 
 const REPO = normpath(joinpath(@__DIR__, ".."))
@@ -115,6 +126,33 @@ closing(output) = something(findlast(startswith("{"), split(output, '\n')) === n
 
 run_fast(name, scenario, extra...) = call("run_fast.jl", "--name", name, "--scenario", scenario, "--scope", SCOPE,
     "--paths", PATHS, extra...)
+
+"The fields of a line of a CSV file.  One in quotation marks may hold commas; it keeps its marks."
+function fields_of(line)
+    found, field, quoted = String[], IOBuffer(), false
+    for character in line
+        character == '"' && (quoted = !quoted)
+        character == ',' && !quoted ? push!(found, String(take!(field))) : print(field, character)
+    end
+    return push!(found, String(take!(field)))
+end
+
+"What the summary of a run says in the column of this name."
+function summary_of(run_name, column)
+    header, values = readlines(joinpath(RUNS, run_name, "results", "summary.csv"))
+    return fields_of(values)[findfirst(==(column), fields_of(header))]
+end
+
+"A test file that stands beside this one, run as it is run alone: (exit code, everything it printed)."
+function test_file(name; package=false)
+    out = joinpath(WORK, "test_file_output.txt")
+    command = Cmd(String[JULIA, "--startup-file=no", (package ? ["--project=" * joinpath(REPO, "package")] : String[])...,
+        joinpath(REPO, "tests", name)])
+    process = open(out, "w") do stream
+        run(pipeline(ignorestatus(command); stdout=stream, stderr=stream))
+    end
+    return process.exitcode, read(out, String)
+end
 
 "The path of the shocks of each scenario in the case file of a call (its first name has the file)."
 function paths_of(first_name)
@@ -741,8 +779,13 @@ test("comparison: a run with a file that is not complete does not pass, and the 
     other_result = lines_of(parts_file)
     fields = split(other_result[20], ',')
     other_result[20] = join(vcat(fields[1:6], "12.5", fields[8:end]), ',')
-    unfinished = replace(text(lines_of("summary.csv")), ",true,0.25,0.25" => ",false,0.25,0.25",
-        ",true,\"0.25,0.25" => ",false,\"0.25,0.25")
+    # The summary of a run that stopped before the end of the path.  The field is found by its name and not by the column
+    # beside it: a quoted field holds commas, and a version of the solver may put a column between two others.
+    complete = findfirst(==("continuation_complete"), fields_of(lines_of("summary.csv")[1]))
+    unfinished = text([lines_of("summary.csv")[1], join([number == complete ? "false" : field
+        for (number, field) in enumerate(fields_of(lines_of("summary.csv")[2]))], ',')])
+    expect(complete !== nothing && unfinished != text(lines_of("summary.csv")),
+        "the summary of a run has no continuation_complete that could be set to false")
     place = findfirst(==("welfare_decomposition"), split(lines_of("summary.csv")[1], ','))
     without_decomposition = text([lines_of("summary.csv")[1], join([number == place ? "false" : field
         for (number, field) in enumerate(split(lines_of("summary.csv")[2], ','))], ',')])
@@ -2141,6 +2184,23 @@ test("preparation: without a settings file, what is missing is said") do
     expect(!isdir(out), "a folder was made")
 end
 
+test("preparation: capital that the database makes neither mobile nor sluggish is refused in words") do
+    # the model takes capital from the mobile and sluggish endowments (ENDWC is subset of ENDWMS); the preparation
+    # stopped on such a database with "AXT set 7 is not a subset of target set 11"
+    folder = database_copy(joinpath(WORK, "fixed_capital"))
+    arrays = GTAPHarIO.read_har(joinpath(folder, "default.prm"))
+    flags = arrays[findfirst(array -> strip(array.header) == "EFLG", arrays)]
+    capital = findfirst(label -> lowercase(strip(label)) == "capital", flags.labels[1])
+    flags.values[capital, :] .= [0, 0, 1]                                        # mobile, sluggish, fixed
+    GTAPHarIO.write_har(joinpath(folder, "default.prm"), arrays)
+    paths = joinpath(WORK, "paths_fixed_capital.toml")
+    write(paths, "database = '$folder'\nwork = '$(joinpath(WORK, "work_fixed_capital"))'\n")
+    code, output = call("prepare.jl", "standard", "--scope", SCOPE, "--paths", paths)
+    expect(code != 0 && occursin("EFLG must classify capital as mobile or sluggish", output) &&
+        occursin("ENDWC to be a subset of ENDWMS", output), "exit $code:\n" * last(output, 800))
+    expect(!occursin("AXT set", output), "the refusal speaks of the sets of the model's table:\n" * last(output, 800))
+end
+
 # --------------------------------------------------------------------------------------------------- the database
 
 test("database: a prepared folder is refused for another basedata.har or default.prm than its own") do
@@ -2588,6 +2648,128 @@ test("aggregation: the header array file of GTAPAgg gives what its text form giv
     end
 end
 
+# ---------------------------------------------------------------------------------------------------- the accuracy
+
+"A scenario whose intervals are not settled by the sweeps of a setting: the EU's tariffs on all goods of SSA cut by 60 per cent."
+function large_cut()
+    path = joinpath(WORK, "cut_by_60.cmf")
+    isfile(path) || write(path, join("Shock tms(\"$commodity\",\"SSA\",\"EU\") = -60;\n" for commodity in ("Food", "Mnfcs", "Svces")))
+    return path
+end
+
+"The sweeps that each interval of a run took, and the stage residual it ended with (collocation_accuracy.csv)."
+function intervals_of(run_name)
+    lines = filter(!isempty, readlines(joinpath(RUNS, run_name, "results", "collocation_accuracy.csv")))
+    header = split(lines[1], ',')
+    sweeps, residual = findfirst(==("completed_iterations"), header), findfirst(==("maximum_scaled_stage_residual"), header)
+    rows = [split(line, ',') for line in lines[2:end]]                 # the two columns stand before any quoted field
+    return [parse(Int, row[sweeps]) for row in rows], [parse(Float64, row[residual]) for row in rows]
+end
+
+test("accuracy: an interval is swept on to a limit that is below the solver's tolerance for a settled one") do
+    prepared()
+    # The solver takes an interval for settled at 0.0001.  With a limit below that it stopped there, with sweeps left,
+    # and the launcher then said `needs refinement` of the interval.
+    code, output = run_fast("limit_below", large_cut(), "--refine-limit", "1e-7")
+    expect(code == 0, "exit $code:\n" * last(output, 800))
+    sweeps, residuals = intervals_of("limit_below")
+    expect(length(sweeps) == 4 && maximum(sweeps) > 3, "no interval took a sweep beyond the three of the setting: $sweeps")
+    # an interval above the limit has had the three sweeps of the setting and the three of --extra-sweeps
+    expect(all(residual <= 1e-7 || taken == 6 for (taken, residual) in zip(sweeps, residuals)),
+        "an interval ended above the limit with sweeps left: sweeps $sweeps, residuals $residuals")
+    expect(occursin("needs refinement: run", output) == any(>(1e-7), residuals),
+        "the launcher and the table of the intervals ($residuals) do not say the same:\n" * last(output, 600))
+end
+
+test("accuracy: the summary of a run says of its intervals what the launcher says, without extra sweeps too") do
+    prepared()
+    # Without extra sweeps the launcher gave the solver no limit, and the summary of the run said that no interval
+    # needed refinement of a run that the launcher marked `needs refinement`.
+    for (name, options, limit, unsettled) in (("says_no_extra", ("--refine-limit", "1e-7", "--extra-sweeps", "0"), 1e-7, true),
+            ("says_extra", ("--refine-limit", "1e-7"), 1e-7, nothing), ("says_default", (), 0.005, false),
+            ("says_default_no_extra", ("--extra-sweeps", "0"), 0.005, false))
+        code, output = run_fast(name, large_cut(), options...)
+        expect(code == 0, "$name: exit $code:\n" * last(output, 800))
+        said = occursin("\"needs_refinement\": true", closing(output))
+        unsettled === nothing || expect(said == unsettled, "$name: the launcher says needs_refinement $said")
+        expect(summary_of(name, "stage_refinement_needed") == string(said), "$name: the launcher says needs_refinement " *
+            "$said, the summary of the run " * summary_of(name, "stage_refinement_needed"))
+        expect(parse(Float64, summary_of(name, "collocation_refinement_limit")) == limit,
+            "$name: the summary has the limit " * summary_of(name, "collocation_refinement_limit"))
+        expect(any(>(limit), last(intervals_of(name))) == said, "$name: the table of the intervals says otherwise")
+    end
+    expect(first(intervals_of("says_no_extra")) == [3, 3, 3, 3], "without extra sweeps the intervals took " *
+        string(first(intervals_of("says_no_extra"))) * " sweeps")
+    # where no extra sweep is taken, a run without them is the same run
+    results_of(name) = read(joinpath(RUNS, name, "results", "julia_integrated_solution.csv"))
+    expect(results_of("says_default") == results_of("says_default_no_extra"), "the results at the default limit differ without extra sweeps")
+end
+
+test("accuracy: the rule that ends the sweeps of an interval, and the limit at which a run is stopped (stage_accuracy.jl)") do
+    code, output = test_file("stage_accuracy.jl"; package=true)
+    expect(code == 0, "tests\\stage_accuracy.jl, exit $code:\n" * last(output, 1500))
+end
+
+"The words with which the launcher started the solver for a run, and the folder of its kept code (configuration.json)."
+function launch_of(run_name)
+    text = read(joinpath(RUNS, run_name, "configuration.json"), String)
+    plain(word) = replace(String(word), "\\\\" => "\\", "\\\"" => "\"")
+    words = [plain(found.captures[1]) for found in
+        eachmatch(r"\"((?:[^\"\\]|\\.)*)\"", match(r"\"launch\":\s*\[(.*?)\]"s, text).captures[1])]
+    return words, plain(match(r"\"kept_code\":\s*\"((?:[^\"\\]|\\.)*)\"", text).captures[1])
+end
+
+"The solver started as the launcher started it for a run, with these options in place of its own: (exit code, everything it printed)."
+function solver(run_name, options::Pair{String,String}...)
+    words, kept = launch_of(run_name)
+    for (name, value) in options
+        place = findfirst(==("--" * name), words)
+        place === nothing ? append!(words, ("--" * name, value)) : (words[place + 1] = value)
+    end
+    out = joinpath(WORK, "solver_output.txt")
+    command = addenv(Cmd(words), "GTAP_COMPILED_CODE" => kept, "GTAP_GENERATED_CODE_GENERIC" => "1")
+    process = open(out, "w") do stream
+        run(pipeline(ignorestatus(command); stdout=stream, stderr=stream))
+    end
+    return process.exitcode, read(out, String)
+end
+
+test("accuracy: a program that starts the solver itself can have a run stopped at an interval above a limit") do
+    prepared()
+    code, output = run_fast("stage_limit", TMSFSE)
+    expect(code == 0, "exit $code:\n" * last(output, 800))
+    results = joinpath(RUNS, "stage_limit", "results")
+    written() = filter(name -> name in ("summary.csv", "julia_integrated_solution.csv") || startswith(name, "checkpoint_interval"),
+        isdir(results) ? readdir(results) : String[])
+    checkpoints = "write-interval-checkpoints" => "true"
+    # a limit that no interval meets: the run stops at the first, before a checkpoint, a summary or a solution
+    rm(results; recursive=true)
+    code, output = solver("stage_limit", "collocation-stage-limit" => "1e-13", checkpoints)
+    expect(code != 0 && occursin("Gauss interval 1 rejected", output), "a limit of 1e-13, exit $code:\n" * last(output, 800))
+    expect(isempty(written()), "the run that was stopped left " * join(written(), ", "))
+    # no such limit, and a limit for more sweeps that no interval meets: the run ends, and says so of every interval
+    code, output = solver("stage_limit", "collocation-refinement-limit" => "1e-13", "collocation-refinement-iterations" => "0",
+        checkpoints)
+    expect(code == 0 && occursin("needs refinement gauss interval=1 ", output) && !occursin("accepted gauss interval", output),
+        "a limit for more sweeps of 1e-13, exit $code:\n" * last(output, 800))
+    expect(summary_of("stage_limit", "stage_refinement_needed") == "true" &&
+        summary_of("stage_limit", "continuation_complete") == "true", "the summary does not say that the run ended and needs refinement")
+    expect(count(startswith("checkpoint_interval"), readdir(results)) == 8, "not the checkpoints of four intervals: " * join(written(), ", "))
+    # resumed from those checkpoints with a limit: the intervals that are there are held to it
+    foreach(name -> rm(joinpath(results, name)), ("summary.csv", "julia_integrated_solution.csv"))
+    code, output = solver("stage_limit", "collocation-stage-limit" => "1e-13", "collocation-refinement-limit" => "1e-13",
+        "collocation-refinement-iterations" => "0", checkpoints, "resume" => "true")
+    expect(code != 0 && occursin("resuming after interval=4", output) && occursin("Gauss interval 1 rejected", output),
+        "resumed with a limit of 1e-13, exit $code:\n" * last(output, 800))
+    expect(!isfile(joinpath(results, "summary.csv")), "the resumed run that was stopped wrote a summary")
+    # a limit that is not a number of use is refused in words
+    for value in ("NaN", "-1")
+        code, output = solver("stage_limit", "collocation-stage-limit" => value)
+        expect(code != 0 && occursin("The collocation stage limit must be finite and nonnegative", output),
+            "a limit of $value, exit $code:\n" * last(output, 600))
+    end
+end
+
 # -------------------------------------------------------------------------------------------------- the diagnosis
 
 # The sweeps of all runs of a call were taken for those of one: interval 2 of the last hid interval 2 of the first.
@@ -2706,6 +2888,42 @@ test("behaviour check: flows smaller than single precision holds are not taken f
         folder, joinpath(REPO, "model", "gtapv7.tab"), joinpath(REPO, "model", "gtapv7.sti")])), String)
     expect(occursin("above the limit: 0;", output), "the check counts a gap in a flow of 4e-45: " * last(output, 400))
     expect(parse(Int, match(r"cells: (\d+)", output).captures[1]) > 100, "the check looked at nothing: " * output)
+end
+
+test("behaviour check: under a shock to the efficiency of imports (ams) the imports are checked (ams_behaviour.jl)") do
+    # the check left the two groups of the imports out when a scenario shocked ams
+    code, output = test_file("ams_behaviour.jl")
+    expect(code == 0, "tests\\ams_behaviour.jl, exit $code:\n" * last(output, 1500))
+end
+
+test("behaviour check: with ams made endogenous by a swap the imports are left out, and no gap is reported") do
+    prepared()
+    # The EU's imports of food are the target and the efficiency of food from SSA the instrument.  The check took
+    # ams for unchanged and reported a gap of 3.3 per cent in the price of the composite import that was not there.
+    swap = "Swap ams(\"Food\",\"SSA\",\"EU\") = qms(\"Food\",\"EU\");\n"
+    scope, scenario = joinpath(WORK, "scope_ams_swap.cmf"), joinpath(WORK, "ams_swap.cmf")
+    write(scope, read(SCOPE, String), "\n", swap, "Shock qms(\"Food\",\"EU\") = 1;\n")
+    write(scenario, swap, "Shock qms(\"Food\",\"EU\") = 5;\nShock tms(\"Food\",\"SSA\",\"EU\") = -10;\n")
+    closure = joinpath(WORK, "work", "prepared", "closure_ams_swap")
+    code, output = call("prepare.jl", "closure", "--scope", scope, "--paths", PATHS, "--out", closure)
+    expect(code == 0, "the preparation of the closure, exit $code:\n" * last(output, 800))
+    code, output = call("run_fast.jl", "--name", "ams_swap", "--scenario", scenario, "--scope", scope, "--paths", PATHS,
+        "--closure", closure)
+    expect(code == 0 && occursin(", 0 above ", output), "exit $code:\n" * last(output, 800))
+    groups = [fields_of(line) for line in readlines(joinpath(RUNS, "ams_swap", "results", "behaviour_check.csv"))[2:end]]
+    imports = filter(group -> startswith(group[1], "\"imports by source"), groups)
+    expect(length(groups) == 10 && length(imports) == 2, "not the ten groups of the check, two of them of the imports")
+    expect(all(group -> group[3] == "0" && occursin("the closure does not fix all components of ams", group[7]), imports),
+        "the imports are not left out with the reason: " * join(join.(imports, ','), "; "))
+    expect(all(group -> parse(Int, group[3]) > 0 && group[6] == "0", setdiff(groups, imports)), "another group is left out or has a gap")
+end
+
+# ---------------------------------------------------------------------------------------------------- the launcher
+
+test("launcher: the exit code of a solver process that ended with -1 is passed on (windows_exit.jl)") do
+    # Windows gives 4294967295 for it, and the launcher stopped at its own exit with an InexactError
+    code, output = test_file("windows_exit.jl")
+    expect(code == 0, "tests\\windows_exit.jl, exit $code:\n" * last(output, 1500))
 end
 
 # ----------------------------------------------------------------------------------------------- the issue report

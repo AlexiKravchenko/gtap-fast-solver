@@ -2619,6 +2619,27 @@ function collocation_derivatives(
     return derivatives
 end
 
+# The shortcut for a settled interval must also meet the requested refinement
+# target. Both the Anderson update and the loop must make the same decision.
+function gauss_early_stop(iteration, minimum_iterations, stage, solution, scaled_solution,
+                          tolerance, scaled_tolerance, adaptive_gate, refinement_limit)
+    iteration >= minimum_iterations || return false
+    refinement_limit > 0.0 && stage > refinement_limit && return false
+    scaled = max(stage, scaled_solution)
+    return (scaled_tolerance > 0.0 && scaled <= scaled_tolerance) ||
+        (tolerance > 0.0 && stage <= tolerance && solution <= tolerance) ||
+        (adaptive_gate > 0.0 && scaled <= adaptive_gate)
+end
+
+# A refinement target requests extra sweeps. A separate, optional hard limit
+# lets a caller stop before using a failed endpoint to start another interval.
+function check_gauss_stage(interval, residual, limit, header)
+    isfinite(residual) && residual >= 0 && (limit == 0 || residual <= limit) && return
+    error("Gauss interval $interval rejected: scaled stage residual $residual ($header), ",
+          "required finite and nonnegative", limit > 0 ? " and at most $limit" : "",
+          ". Retry with shorter intervals or more sweeps.")
+end
+
 function gauss_collocation_interval(
     initial,
     lambda_start,
@@ -2816,17 +2837,15 @@ function gauss_collocation_interval(
         if acceleration_safeguarded
             empty!(acceleration_history)
         end
+        tolerance_reached = gauss_early_stop(iteration, minimum_iterations, maximum_scaled,
+            maximum_solution, maximum_solution_scaled, tolerance, scaled_tolerance, adaptive_gate,
+            refinement_limit)
+        final_iteration = tolerance_reached || sweeps_done
         next_states, acceleration_accepted, acceleration_coefficients = if acceleration == "anderson" &&
             iteration >= anderson_start && !acceleration_safeguarded
             anderson_stage_update(
                 acceleration_history;
-                states_needed=!(sweeps_done || (iteration >= minimum_iterations && (
-                    (scaled_tolerance > 0.0 &&
-                        max(maximum_scaled, maximum_solution_scaled) <= scaled_tolerance) ||
-                    (tolerance > 0.0 && maximum_scaled <= tolerance && maximum_solution <= tolerance) ||
-                    (adaptive_gate > 0.0 &&
-                        max(maximum_scaled, maximum_solution_scaled) <= adaptive_gate)
-                ))),
+                states_needed=!final_iteration,
                 depth=anderson_depth,
                 relaxation=relaxation,
                 regularization=anderson_regularization,
@@ -2854,15 +2873,6 @@ function gauss_collocation_interval(
                 Float64[1.0],
             )
         end
-        may_stop = iteration >= minimum_iterations
-        tolerance_reached = may_stop && (
-            (scaled_tolerance > 0.0 &&
-                max(maximum_scaled, maximum_solution_scaled) <= scaled_tolerance) ||
-            (tolerance > 0.0 && maximum_scaled <= tolerance && maximum_solution <= tolerance) ||
-            (adaptive_gate > 0.0 &&
-                max(maximum_scaled, maximum_solution_scaled) <= adaptive_gate)
-        )
-        final_iteration = tolerance_reached || sweeps_done
         endpoint_accelerated = accelerated_endpoint && acceleration_accepted && final_iteration
         effective_derivatives = if endpoint_accelerated
             selected_history = acceleration_history[
@@ -3445,8 +3455,18 @@ function main(cli_args=ARGS; resident_cache=nothing)
     )
     # (version 1.2.0) sweeps beyond the schedule while the stage residual is above the limit; 0: none
     collocation_refinement_limit = parse(Float64, get(args, "collocation-refinement-limit", "0.0"))
+    collocation_stage_limit = parse(Float64, get(args, "collocation-stage-limit", "0.0"))
+    isfinite(collocation_stage_limit) && collocation_stage_limit >= 0 ||
+        error("The collocation stage limit must be finite and nonnegative")
+    collocation_stage_limit > 0 && integrator != "gauss" &&
+        error("The collocation stage limit requires the Gauss integrator")
     collocation_refinement_iterations = parse(Int, get(args, "collocation-refinement-iterations", "0"))
-    collocation_refinement_limit >= 0.0 || error("The refinement limit must be nonnegative")
+    isfinite(collocation_refinement_limit) && collocation_refinement_limit >= 0.0 ||
+        error("The refinement limit must be finite and nonnegative")
+    # Give a stricter hard limit the benefit of all configured sweeps, too.
+    sweep_limit = collocation_stage_limit > 0 &&
+        (collocation_refinement_limit == 0 || collocation_stage_limit < collocation_refinement_limit) ?
+        collocation_stage_limit : collocation_refinement_limit
     collocation_refinement_iterations >= 0 || error("The number of refinement sweeps must be nonnegative")
     collocation_acceleration = lowercase(get(args, "collocation-acceleration", "none"))
     collocation_anderson_depth = parse(Int, get(args, "collocation-anderson-depth", "3"))
@@ -6304,6 +6324,21 @@ function main(cli_args=ARGS; resident_cache=nothing)
         end
         completed_intervals > 0 && println("resuming after interval=$completed_intervals lambda=$lambda pass=$(pass_number[])")
     end
+    stage_refinement_needed = false
+    if integrator == "gauss" && completed_intervals > 0
+        collocation_stage_limit > 0 && length(interval_rows) != completed_intervals &&
+            error("Cannot verify the Gauss stage limit: incomplete accuracy history for the resumed intervals")
+        for (i, row) in pairs(interval_rows)
+            if collocation_stage_limit > 0
+                row.interval == i || error("Missing Gauss accuracy record for interval $i")
+                check_gauss_stage(i, row.maximum_scaled_stage_residual,
+                    collocation_stage_limit, row.maximum_stage_residual_header)
+            end
+            if collocation_refinement_limit > 0 && row.maximum_scaled_stage_residual > collocation_refinement_limit
+                stage_refinement_needed = true
+            end
+        end
+    end
     wall_start = time()
     if integrator == "gragg"
         for interval_index in (completed_intervals + 1):length(intervals)
@@ -6596,7 +6631,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 prepare_factor_refresh_batch=prepare_factor_refresh_batch,
                 linear_tolerance_schedule=
                     collocation_gmres_tolerance_schedules[interval_index],
-                refinement_limit=collocation_refinement_limit,
+                refinement_limit=sweep_limit,
                 refinement_iterations=collocation_refinement_iterations,
                 # the stage with the highest lambda needs the most iterations: it takes the engine first
                 stage_order=stage_pipeline ? collect(collocation_stages:-1:1) : nothing,
@@ -6622,6 +6657,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 )
                 table_written(joinpath(output_dir, "collocation_convergence.csv"))
             end
+            check_gauss_stage(interval_index, gap.maximum_scaled, collocation_stage_limit,
+                gap.maximum_scaled_header)
             if require_collocation_scaled_tolerance && !(max(
                 gap.maximum_scaled,
                 gap.solution_maximum_scaled,
@@ -6720,8 +6757,11 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 # (tables) a run that is resumed from this checkpoint reads the passes up to it from their file
                 write_waiting_tables()
             end
+            needs_refinement = collocation_refinement_limit > 0 && gap.maximum_scaled > collocation_refinement_limit
+            stage_refinement_needed |= needs_refinement
+            decision = needs_refinement ? "needs refinement" : "accepted"
             println(
-                "accepted gauss interval=$interval_index lambda=$lambda " *
+                "$decision gauss interval=$interval_index lambda=$lambda " *
                 "max_scaled_stage_residual=$(gap.maximum_scaled) " *
                 "solution_stage_residual=$(gap.solution_maximum)",
             )
@@ -7125,6 +7165,9 @@ function main(cli_args=ARGS; resident_cache=nothing)
         completed_intervals=count(interval -> interval <= lambda + 1e-12, cumsum(intervals)),
         final_lambda=lambda,
         continuation_complete=isapprox(lambda, 1.0; atol=1e-12, rtol=0.0),
+        collocation_refinement_limit=collocation_refinement_limit,
+        collocation_stage_limit=collocation_stage_limit,
+        stage_refinement_needed=stage_refinement_needed,
         intervals=join(intervals, ','),
         nonlinear_passes=pass_number[],
         trajectory_workers=trajectory_workers,

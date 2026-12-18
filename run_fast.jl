@@ -580,8 +580,9 @@ function main(arguments)
         "welfare-decomposition" => (args.welfare == "on" ? "true" : "false"),
         "subtotals" => (args.subtotals == "on" ? "true" : "false"),
         "write-interval-checkpoints" => "false",
-        # more sweeps for an interval that ends above the limit
-        "collocation-refinement-limit" => (args.extra_sweeps > 0 ? string(args.refine_limit) : "0.0"),
+        # more sweeps for an interval that ends above the limit.  The limit goes to the solver whatever the number of
+        # extra sweeps, none included: its summary (stage_refinement_needed) then says of a run what the launcher says
+        "collocation-refinement-limit" => string(args.refine_limit),
         "collocation-refinement-iterations" => string(args.extra_sweeps),
     ]
     # the scenario's own options (column runner_args of the list of cases): the intervals, the closure's matrix
@@ -779,8 +780,14 @@ function main(arguments)
                 isfile(joinpath(results, "julia_integrated_solution.csv")) &&
                 isfile(joinpath(results, "julia_gauss_updated.har"))
             try
-                shocked = shocked_variables(scenario)
-                groups = GTAPBehaviourCheck.check(results, args.db, model.tab, model.sti, shocked)
+                cmf = joinpath(root, name * ".cmf")
+                shocked = shocked_variables(cmf)
+                function check_summary()
+                    header, values = readlines(joinpath(results, "summary.csv"))
+                    return Dict(zip(csv_fields(header), csv_fields(values)))
+                end
+                run = (file=cmf, command=GTAPCommandFile, summary=check_summary)
+                groups = GTAPBehaviourCheck.check(results, args.db, model.tab, model.sti, shocked; run=run)
                 write(joinpath(results, "behaviour_check.csv"), GTAPBehaviourCheck.table(groups))
                 line, largest, above = GTAPBehaviourCheck.summary(groups)
                 println(length(args.names) > 1 ? "run $name: " : "", line)

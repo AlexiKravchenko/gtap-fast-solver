@@ -1473,6 +1473,23 @@ function prepare_axt_native_state(
     axt = AR.read_axt(axt_path)
     axt_done = time_ns()
     sets = gtap_runtime_sets(axt, sets_path, parameter_path)
+    # GTAP v7 indexes the mobile and sluggish factors by the capital set. Catch
+    # an incompatible EFLG here, before generating any of the matrix code.
+    # A custom model need not declare this subset or even use these set names.
+    if !own_text || any(st -> st.keyword == "subset" &&
+            lowercase(replace(st.body, r"\s+" => "")) == "endwcissubsetofendwms",
+            GTAPModelText.model_statements(read(tab_path, String)))
+        capital = findfirst(==("endwc"), lowercase.(axt.set_names))
+        movable = findfirst(==("endwms"), lowercase.(axt.set_names))
+        if capital !== nothing && movable !== nothing
+            for factor in sets[capital]
+                factor in sets[movable] && continue
+                error("in $parameter_path, EFLG must classify $factor as mobile or sluggish. ",
+                    "The model requires ENDWC to be a subset of ENDWMS. A fixed endowment ",
+                    "is outside ENDWMS. Check the capital row before preparing this database.")
+            end
+        end
+    end
     sets_done = time_ns()
     set_positions = [
         Dict{String,Int64}(element => index for (index, element) in pairs(elements))

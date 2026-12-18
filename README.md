@@ -22,7 +22,7 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 2.1.1.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 2.1.2.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -580,7 +580,7 @@ Three things the diagnosis does not cover:
 | `scenarios/` | Full-database scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. |
 | `aggregations/` | A worked aggregation of GTAP 12b to 10 regions × 10 sectors, with its scope and scenarios. |
 | `replication/` | The technical paper's replication set: the source tables behind its numbers and the scripts of two experiments. |
-| `tests/` | Regression tests on the small example: `julia tests\regression.jl`, about ten minutes; two checks for changes of the solver's own code. |
+| `tests/` | Regression tests on the small example: `julia tests\regression.jl`, about ten minutes, with the three test files that it runs; two checks for changes of the solver's own code. |
 | `docs/` | The installation guide (`index.html`) and, in `agents/`, guides for AI coding agents. |
 | `AGENTS.md`, `CLAUDE.md` | Where AI coding agents (Codex, Claude Code, Copilot and others) start. |
 | `VERSION`, `CHANGELOG.md`, `CITATION.cff`, `LICENSE` | The version, what each version added, how to cite, the licence. |

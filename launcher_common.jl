@@ -795,7 +795,13 @@ end
 "Run the launcher's main function; a plain mistake (a missing file, a wrong option) is printed in one line."
 function with_plain_errors(work, name)
     try
-        return work()
+        status = work()
+        # Windows reports a child's exit code as an unsigned 32-bit value (e.g. 4294967295 for -1).
+        # Keep it in the log as reported. Julia's exit takes a signed Cint with the same bits.
+        if Sys.iswindows() && typemax(Cint) < status <= typemax(UInt32)
+            return reinterpret(Cint, UInt32(status))
+        end
+        return status
     catch problem
         problem isa ErrorException || rethrow()
         println(stderr, name, ": ", problem.msg)

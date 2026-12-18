@@ -155,7 +155,7 @@ Solver (`scripts/`, loaded in this order by `run_gtap_gragg_condensed.jl` and by
 | `gtap_nonlinear_state.jl` | `GTAPNonlinearState` | The database state along the path: updates of flows from the solved changes. |
 | `gtap_welfare_decomposition.jl` | `GTAPWelfareDecomposition` | `--welfare on`: the recipes of the substituted welfare variables at every stage (`compile_welfare_pass`, `welfare_rates`), the welfare and volume files (`welfare_tables`, `volume_tables`), the checks (`welfare_checks`); for every run, the unknowns that appear in one equation only taken from their own equations (`own_equation_rows`, `take_from_own_equations!`, `core_share`: "What a linear solve is held to"). "The welfare decomposition" below. |
 | `gtap_subtotals.jl` | `GTAPSubtotals` | Results by group of shocks: the `Subtotal` statements of a scenario file (`parse_cmf_subtotals`, `subtotal_members`), the weights of a stage and the files (`subtotals.csv`, `subtotal_groups.csv`). "Results by group of shocks" below. |
-| `gtap_behaviour_check.jl` | `GTAPBehaviourCheck` | The check of the end state against the CES demand equations in levels. A cell with a flow below 1.2e-38, the smallest normal number of the single precision the data are stored in, is left out: a share of such flows is rounding. So is a group for which a model of the user's own has an equation or an elasticity of its own (`RESTS_ON`). |
+| `gtap_behaviour_check.jl` | `GTAPBehaviourCheck` | The check of the end state against the CES demand equations in levels. A cell with a flow below 1.2e-38, the smallest normal number of the single precision the data are stored in, is left out: a share of such flows is rounding. So is a group for which a model of the user's own has an equation or an elasticity of its own (`RESTS_ON`). Under a shock to `ams` the imports are checked in effective units, the quantity times `ams` and the price over it (`import_efficiency`); they are left out, with the reason, where a swap makes `ams` endogenous or the run did not reach the end of the path. |
 | `gtap_failure_diagnosis.jl` | `GTAPFailureDiagnosis` | `--diagnose` (on by default): reads the log of a stopped or unsettled run and the base data, names the cells and regions, and writes the closure swap to try (suggests only). The runs of one call share a log; each is looked at in its own part of it (`parts_of_log`). |
 | `gtap_model_folder.jl` | `GTAPModelFolder` | Which compiled pair a model folder holds and whether it matches its text. |
 | `gtap_prepare_steps.jl` | (where it is loaded) | The steps of the preparation: `prepare_assemble`, `prepare_factor`, `prepare_small`, the guard of a database that lacks flows (`guard_missing_flows!`), the refusal of other coefficients that are not finite, `exercise_model_code`. Loaded by `prepare_worker.jl` and by the package. |
@@ -240,11 +240,11 @@ launcher_common.jl), so that a new work folder does not have the package looked 
 | `welfare_checks.csv`, `welfare_summary.txt` | With `--welfare on`: each parent against the sum of its parts, EV against EV_ALT, EV and EV_ALT against the sum of the seven contributions; the line and the figures the launcher reports. |
 | `subtotals.csv`, `subtotal_groups.csv`, `subtotals_summary.txt` | For a scenario file with `Subtotal` statements: every row of the solution file with its result and the part of each group (`total,subtotal_1,...`, in the unit of the result); the groups, with a fingerprint of the components each shocks; the line and the figures the launcher reports. With `--welfare on` also `welfare_subtotal_N.har`, the welfare file of each group. |
 | `julia_gauss_updated.har` | The updated database at the end of the path. |
-| `collocation_accuracy.csv` | Per interval: stage residuals, sweeps, the worst result, whether it needed refinement. |
+| `collocation_accuracy.csv` | Per interval: stage residuals, sweeps, the worst result. An interval whose `maximum_scaled_stage_residual` is above the limit of `--refine-limit` needs refinement. |
 | `collocation_convergence.csv`, `nonlinear_passes.csv` | Per sweep and per pass: residuals, iterations, timings. |
 | `behaviour_check.csv` | The behaviour check, one line per group of demand equations. |
 | `diagnosis.txt` | With `--diagnose on` (the default), after a run that stopped or needs refinement: cells, regions, cause, swap to try. For a run that was not started, because one before it in the call stopped the process: that. |
-| `summary.csv`, `setup_timings.csv` | Machine, Julia version, settings, times (`total_wall_seconds`: the path and the writing of the results; `path_seconds`: the path alone), the unknowns (`rows`) and the rows of the solution file (`solution_rows`). A run writes `summary.csv` last: a folder without it is that of a run that did not end. |
+| `summary.csv`, `setup_timings.csv` | Machine, Julia version, settings, times (`total_wall_seconds`: the path and the writing of the results; `path_seconds`: the path alone), the unknowns (`rows`) and the rows of the solution file (`solution_rows`); `stage_refinement_needed`: an interval ended above `collocation_refinement_limit`, which is what the launcher's `needs_refinement` says. A run writes `summary.csv` last: a folder without it is that of a run that did not end. |
 | `integrated_solution_limitations.txt` | What the integrated reports leave out. |
 
 A database folder holds `basedata.har`, `sets.har`, `default.prm` (an aggregation also
@@ -675,6 +675,25 @@ while it runs Julia code; the collector then works beside it, and the process di
 violation in Julia's own tables or "GC error (probable corruption)" once enough objects are made
 beside the solves. That mistake was in the code during development and cost a day's search.
 
+## When the sweeps of an interval end
+
+An interval takes the sweeps of its setting (`collocation-iterations`; three at `accurate`). Three things
+end them or add to them (`gauss_collocation_interval`, `gauss_early_stop` in run_gtap_gragg_condensed.jl):
+
+- **Settled.** From the second sweep on (`collocation-minimum-iterations`) an interval whose stage residual
+  and whose change of the solution are both at or below 0.0001 (`collocation-scaled-tolerance`) ends there.
+- **The limit for refinement** (`collocation-refinement-limit`, the launcher's `--refine-limit`, 0.005). An
+  interval above it after the sweeps of the setting is swept again, up to `collocation-refinement-iterations`
+  more times (`--extra-sweeps`). An interval above the limit is not taken for settled: a limit below 0.0001
+  is met, or the sweeps are used up. The launcher gives the solver the limit whatever the number of extra
+  sweeps; a run ends with `needs refinement` (the launcher, and `stage_refinement_needed` in `summary.csv`)
+  when an interval is above it at its last sweep.
+- **A limit that stops the run** (`collocation-stage-limit`, 0: none; the launcher does not pass it). For a
+  program that starts the solver itself: an interval that ends above it stops the run (`check_gauss_stage`)
+  before the checkpoint of the interval, a summary or a solution is written, and a run that is resumed is
+  held to it in the intervals that it finds. Where it is the lower of the two limits, the extra sweeps are
+  taken for it.
+
 ## The end of a run
 
 The check against the demand equations in levels (`gtap_behaviour_check.jl`) is made by the solver
@@ -682,7 +701,9 @@ process when a scenario has ended (`behaviour_check_files` in run_gtap_gragg_con
 code is compiled there, and it reads only the 18 variables it uses from the solution file. The
 launcher sends the shocked variables with the case (column `behaviour_check_shocked` of `cases.csv`),
 prints the summary the process left (`behaviour_check_summary.txt`) and makes the check itself only
-when there is none.
+when there is none. For the imports the check reads the command file of the run (the closure, the swaps
+and the shocks to `ams`) and, where `ams` is shocked, the summary of the run: the path of the shocks and
+whether the run reached the end of it.
 
 ## The welfare decomposition
 

@@ -27,7 +27,8 @@ need a fresh preparation: `prepare.jl` refuses to overwrite.
 test for each fault of handling found so far (statements of a scenario file passed over, a component
 shocked twice, another database under a prepared folder, files of an earlier run, files of the user
 taken away, parts of groups that do not add up, a comparison that passes NaN, base-year values in an
-issue report). `julia tests\regression.jl database` runs the
+issue report). It runs the three test files beside it too (`stage_accuracy.jl`, `ams_behaviour.jl`,
+`windows_exit.jl`). `julia tests\regression.jl database` runs the
 tests whose name holds the word.
 
 ## Write a scenario

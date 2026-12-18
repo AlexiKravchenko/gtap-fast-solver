@@ -4,8 +4,8 @@ message: >-
   given below as the preferred citation.
 title: "gtap-fast-solver: a fast Julia solver for the standard GTAP model"
 type: software
-version: "2.1.1"
-date-released: "2026-12-17"
+version: "2.1.2"
+date-released: "2026-12-18"
 authors:
   - family-names: Kravchenko
     given-names: Alexey

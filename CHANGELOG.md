@@ -9,6 +9,36 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 2.1.2 — 18 December 2026
+
+Corrections of what a run says of its own accuracy. The results of the standard model are those of 2.1.1, and prepared
+folders stay valid.
+
+**Corrected**
+- **A `--refine-limit` below 0.0001 was not reached though sweeps were left.** The solver takes an interval for settled at
+  0.0001 and ended its sweeps there, and the launcher then said `needs refinement` of an interval that had not had its
+  sweeps. They go on now until the limit is met or the sweeps of the setting and of `--extra-sweeps` are used. At the
+  default limit of 0.005 nothing changes.
+- **The behaviour check left the imports out when a scenario shocks the efficiency of imports (`ams`)**, two of its ten
+  groups, and said so. It checks them now, in effective units (the quantity times `ams`, the price over it), with the shocks
+  that the command file of the run holds. With `ams` made endogenous by a swap it reported a gap that was not there (3.3 per
+  cent in the 3 × 3 example); there it leaves the two groups out and gives the reason.
+- **On Windows a solver process that ended with −1 stopped the launcher at its own exit** (`InexactError: trunc(Int32,
+  4294967295)`), and what had stopped the solver was not seen. The launcher passes the code on.
+- A database in which `EFLG` makes capital neither mobile nor sluggish stopped the preparation with `AXT set 7 is not a
+  subset of target set 11`. The preparation says what is wrong: the model takes capital from the mobile and sluggish
+  endowments.
+
+**Added**, for a program that starts the solver itself and not through the launcher:
+- **`summary.csv` says whether an interval ended above the limit for refinement** (`stage_refinement_needed`, with the limits
+  `collocation_refinement_limit` and `collocation_stage_limit` before it: three columns more, after
+  `continuation_complete`), and the log says `needs refinement` of such an interval where it said `accepted`. Of a run of the
+  launcher the column says what the launcher's `needs_refinement` says: the launcher gives the solver its limit whatever the
+  number of extra sweeps.
+- **The solver option `collocation-stage-limit`**: a run stops at an interval that ends above it, before a checkpoint, a
+  summary or a solution is written, and a run that is resumed is held to it in the intervals that are there. The launcher
+  does not pass it.
+
 ## 2.1.1 — 17 December 2026
 
 **Corrected**

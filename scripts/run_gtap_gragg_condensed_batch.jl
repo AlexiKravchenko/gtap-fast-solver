@@ -7,7 +7,7 @@ its code is compiled here, and a launcher would compile it again for every call.
 summary for the launcher into the results folder.  If anything goes wrong it writes no summary, and the launcher
 makes the check itself.  `shocked_text`: the shocked variables joined with +, or - for none.
 """
-function behaviour_check_files(results_dir, common, shocked_text)
+function behaviour_check_files(results_dir, common, shocked_text, scenario)
     summary_path = joinpath(results_dir, "behaviour_check_summary.txt")
     try
         option = name -> begin
@@ -18,7 +18,13 @@ function behaviour_check_files(results_dir, common, shocked_text)
         (isempty(tab) || isempty(sti) || isempty(basedata)) && return nothing
         shocked = Set{String}(String(name) for name in split(shocked_text, '+') if !isempty(name) && name != "-")
         started = time()
-        groups = GTAPBehaviourCheck.check(results_dir, dirname(abspath(basedata)), tab, sti, shocked)
+        function read_summary()
+            fields = ["shock_path", "continuation_complete", "final_lambda"]
+            row = only(CSV.Rows(joinpath(results_dir, "summary.csv"); select=fields))
+            return Dict(name => String(row[Symbol(name)]) for name in fields)
+        end
+        run = (file=scenario, command=GTAPCondensedEQ4.GTAPCommandFile, summary=read_summary)
+        groups = GTAPBehaviourCheck.check(results_dir, dirname(abspath(basedata)), tab, sti, shocked; run=run)
         line, largest, above = GTAPBehaviourCheck.summary(groups)
         write(joinpath(results_dir, "behaviour_check.csv"), GTAPBehaviourCheck.table(groups))
         write(summary_path, join((line, isnan(largest) ? "" : string(largest), above,
@@ -140,7 +146,7 @@ function batch_main(args=ARGS)
             flush(stdout)
             # the behaviour check of this scenario, if the launcher asked for it with the case
             shocked_text = batch_value(row, "behaviour_check_shocked")
-            isempty(shocked_text) || isempty(output_dir) || behaviour_check_files(output_dir, common, shocked_text)
+            isempty(shocked_text) || isempty(output_dir) || behaviour_check_files(output_dir, common, shocked_text, scenario)
         end
     finally
         # a scenario that stopped while its factor was still being read: the reading comes to its end first

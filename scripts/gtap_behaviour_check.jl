@@ -148,11 +148,49 @@ function ces_price(shares, ratios, sigma)
 end
 
 """
+The effective units per physical unit of an import.  The command file of the run includes the base closure
+and any zero shocks added for the scope.  Use its statements, not the names in the manifest, for amounts.
+Every supported path ends at the same ratio.  The requested shock cannot stand in for a partial run.
+"""
+function import_efficiency(comm, reg, shocked, run)
+    if run === nothing
+        return nothing, "ams" in shocked ? "the applied ams shocks are unavailable" : nothing
+    end
+    file, command = run.file, run.command
+    if !("ams" in command.exogenous_names(file)) ||
+            any(s -> s.left.variable == "ams" || s.right.variable == "ams", command.swap_statements(file))
+        return nothing, "the closure does not fix all components of ams"
+    end
+    changes = [s for s in command.shock_statements(file) if s.variable == "ams" && !iszero(s.value)]
+    if isempty(changes)
+        return nothing, "ams" in shocked ? "the command file lacks the reported ams shocks" : nothing
+    end
+    info = run.summary()
+    if get(info, "continuation_complete", "") != "true" ||
+            !isapprox(something(tryparse(Float64, get(info, "final_lambda", "")), NaN), 1.0; atol=1e-12, rtol=0.0) ||
+            !(get(info, "shock_path", "") in ("geometric", "level", "piecewise-geometric", "piecewise-smooth-geometric"))
+        return nothing, "the run does not establish that the full ams shocks were applied"
+    end
+    commodities = Dict(c => i for (i, c) in pairs(comm))
+    regions = Dict(r => i for (i, r) in pairs(reg))
+    ratios = Dict{NTuple{3,Int},Float64}()
+    for shock in changes
+        length(shock.labels) == 3 || error("Expected a commodity, source and destination for ams")
+        c, s, d = lowercase.(shock.labels)
+        key = (commodities[c], regions[s], regions[d])
+        ratio = 1.0 + shock.value / 100.0
+        isfinite(ratio) && ratio > 0.0 || error("Invalid level ratio for ams($c,$s,$d)")
+        ratios[key] = ratio
+    end
+    return ratios, nothing
+end
+
+"""
 The checks of one run.  `results_dir` holds `julia_integrated_solution.csv` and `julia_gauss_updated.har`;
 `db` holds the database of before; `shocked` names the variables the scenario shocks.
 Returns the groups; writes nothing.
 """
-function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
+function check(results_dir, db, tab_path, sti_path, shocked=Set{String}(); run=nothing)
     program = TC.parse_tab_program_file(tab_path)
     # the equations and formulas in which a model of the user's own is another than the standard model
     own_statements = GTAPModelText.own_equations_and_formulas(tab_path)
@@ -273,12 +311,16 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
         m0, m1 = array(before, "vmsb", ["comm", "reg", "reg"]), array(after, "vmsb", ["comm", "reg", "reg"])
         esubm = array(parameters, "esubm", ["comm", "reg"])
         qms = ratio_of(results, omitted, "qms")
-        if own_for("imports") !== nothing
-            foreach(name -> push!(groups, skipped(name, own_for("imports"))), names)
-        elseif any(isnothing, (x0, x1, m0, m1, esubm, pds, pms, qms))
-            foreach(name -> push!(groups, skipped(name, "a coefficient or a variable of this group is not in the model or the results")), names)
-        elseif "ams" in shocked
-            foreach(name -> push!(groups, skipped(name, "the scenario shocks ams, which this check leaves out")), names)
+        efficiency, reason = nothing, own_for("imports")
+        if reason === nothing
+            if any(isnothing, (x0, x1, m0, m1, esubm, pds, pms, qms))
+                reason = "a coefficient or a variable of this group is not in the model or the results"
+            else
+                efficiency, reason = import_efficiency(comm, reg, shocked, run)
+            end
+        end
+        if reason !== nothing
+            foreach(name -> push!(groups, skipped(name, reason)), names)
         else
             quantity_tally, price_tally = Tally(), Tally()
             price_ratio = zeros(length(reg))
@@ -291,6 +333,9 @@ function check(results_dir, db, tab_path, sti_path, shocked=Set{String}())
                     (x0[c, s, d] > 0.0 && x1[c, s, d] > 0.0 && m0[c, s, d] > 0.0 && m1[c, s, d] > 0.0 &&
                         stored_whole((x0[c, s, d], x1[c, s, d], m0[c, s, d], m1[c, s, d]))) || continue
                     quantity = (x1[c, s, d] / x0[c, s, d]) / pds(commodity * "|" * source)
+                    # E_qxs and E_pms use effective quantity (ams times qxs) and unit price (pmds over ams).
+                    # Expenditure is the same in either unit, so dividing it by this quantity gives that price.
+                    efficiency === nothing || (quantity *= get(efficiency, (c, s, d), 1.0))
                     price_ratio[s] = (m1[c, s, d] / m0[c, s, d]) / quantity
                     predicted = qms(market) * (price_ratio[s] / pms(market))^(-esubm[c, d])
                     count!(quantity_tally, 100.0 * (quantity / predicted - 1.0),
