@@ -22,7 +22,7 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 2.1.2.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 2.1.3.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
 ## Requirements
 
@@ -61,6 +61,9 @@ git clone https://github.com/AlexiKravchenko/gtap-fast-solver.git
 cd gtap-fast-solver
 julia --project=package -e "using Pkg; Pkg.instantiate()"
 ```
+
+Without Git: download `gtap-fast-solver-<version>.zip` from the [latest release](https://github.com/AlexiKravchenko/gtap-fast-solver/releases/latest),
+unpack it on a local disk and give the last command in the unpacked folder.
 
 The last command downloads the pinned Julia packages. It is needed once and is the only step that
 needs the Internet. Julia first warns that the manifest was "resolved with a different julia version"
@@ -619,7 +622,7 @@ The file `VERSION` holds the version of the solver and [CHANGELOG.md](CHANGELOG.
 version added. `julia run_fast.jl --version` prints it, and every run records it as `solver_version`
 (in `configuration.json` and in the launcher's closing line), so a result can be traced to the code
 that made it. Each version is a tag of the repository: `git checkout v1.1.0` gives the solver as it
-was then. Folders prepared with an earlier version stay valid, with two exceptions, which a run finds and
+was then. From 2.1.2 on a version is also a [release](https://github.com/AlexiKravchenko/gtap-fast-solver/releases/latest) with the solver as a zip. Folders prepared with an earlier version stay valid, with two exceptions, which a run finds and
 refuses: a database with an `ESBQ` other than zero in which an activity makes more than one commodity, if
 prepared before 2.0.0; and a model of your own with a formula that compares two indices over different sets, if
 prepared before 2.0.1. Prepare these again.

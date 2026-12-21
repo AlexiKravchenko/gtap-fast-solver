@@ -9,6 +9,14 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 2.1.3 — 21 December 2026
+
+Documents only; the solver is that of 2.1.2.
+
+- **A version is a release with the solver as a zip** (`gtap-fast-solver-<version>.zip`, on the
+  [releases page](https://github.com/AlexiKravchenko/gtap-fast-solver/releases/latest)). The README and
+  the guide give it as the way to download without Git, in place of the **Download ZIP** of the **Code** button.
+
 ## 2.1.2 — 18 December 2026
 
 Corrections of what a run says of its own accuracy. The results of the standard model are those of 2.1.1, and prepared

@@ -131,7 +131,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (the current release)</span>
-    <span class="chip">Solver version: <b>2.1.2</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
+    <span class="chip">Solver version: <b>2.1.3</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -304,7 +304,7 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
     </div>
   </div>
   <div class="leg">
-    <div><span class="b">1</span><span>The green <b>&lt;&gt; Code</b> button — click it to open the download menu (next figure).</span></div>
+    <div><span class="b">1</span><span>The green <b>&lt;&gt; Code</b> button gives the address to clone with Git (Option B).</span></div>
     <div><span class="b">2</span><span>The <b>About</b> panel confirms what you are getting: the fast Julia solver for the standard
     GTAP model, with the compiled model and example scenarios included; Julia is all it needs.</span></div>
   </div>
@@ -314,57 +314,52 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
 
 <figure>
 <div class="svgfig" style="max-width:560px;margin:0 auto">
-<svg viewBox="0 0 520 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GitHub Code dropdown with Download ZIP highlighted">
+<svg viewBox="0 0 520 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GitHub release page with the solver zip highlighted under Assets">
   <style>
-    .gbtn{fill:#1f883d}
-    .gtxt{font:600 14px 'Segoe UI',sans-serif;fill:#fff}
     .panel{fill:#ffffff;stroke:#d0d7de;stroke-width:1.5}
+    .rtit{font:600 20px 'Segoe UI',sans-serif;fill:#1b2430}
+    .badge{fill:#ffffff;stroke:#1f883d;stroke-width:1.5}
+    .btxt{font:600 12px 'Segoe UI',sans-serif;fill:#1f883d}
     .ptxt{font:13px 'Segoe UI',sans-serif;fill:#1b2430}
-    .ptit{font:600 13px 'Segoe UI',sans-serif;fill:#1b2430}
+    .plink{font:600 13px 'Segoe UI',sans-serif;fill:#0969da}
+    .ptit{font:600 14px 'Segoe UI',sans-serif;fill:#1b2430}
     .pmut{font:12px 'Segoe UI',sans-serif;fill:#656d76}
-    .urlbox{fill:#f6f8fa;stroke:#d0d7de}
-    .urltxt{font:12px Consolas,monospace;fill:#1b2430}
-    .row{fill:none}
     .sep{stroke:#d8dee4;stroke-width:1}
     .hot{fill:#fff3e8;stroke:#e8590c;stroke-width:2}
     .call{font:700 14px 'Segoe UI',sans-serif;fill:#e8590c}
   </style>
-  <!-- Code button -->
-  <rect class="gbtn" x="30" y="18" width="104" height="34" rx="7"/>
-  <text class="gtxt" x="52" y="40">&lt;&gt; Code</text>
-  <path d="M118 33 l6 7 l6 -7" stroke="#fff" stroke-width="2" fill="none"/>
-  <!-- connector -->
-  <path d="M82 52 L82 72" stroke="#656d76" stroke-width="1.5" stroke-dasharray="3 3"/>
-  <!-- dropdown panel -->
-  <rect class="panel" x="30" y="74" width="330" height="236" rx="10"/>
-  <text class="ptit" x="50" y="102">Local</text>
-  <line class="sep" x1="30" y1="114" x2="360" y2="114"/>
-  <text class="ptit" x="50" y="138">HTTPS</text>
-  <rect class="urlbox" x="50" y="148" width="290" height="30" rx="6"/>
-  <text class="urltxt" x="60" y="167">https://github.com/AlexiKravchenko/gtap-fast…</text>
-  <text class="pmut" x="50" y="198">Clone using the web URL.</text>
-  <line class="sep" x1="30" y1="212" x2="360" y2="212"/>
-  <text class="ptxt" x="50" y="236">🖥️&nbsp; Open with GitHub Desktop</text>
-  <line class="sep" x1="30" y1="252" x2="360" y2="252"/>
+  <!-- release panel -->
+  <rect class="panel" x="20" y="16" width="480" height="298" rx="10"/>
+  <text class="rtit" x="40" y="54">Version 2.1.3</text>
+  <rect class="badge" x="186" y="36" width="58" height="24" rx="12"/>
+  <text class="btxt" x="198" y="53">Latest</text>
+  <text class="pmut" x="40" y="82">What the version added …</text>
+  <line class="sep" x1="20" y1="100" x2="500" y2="100"/>
+  <text class="ptit" x="40" y="128">▾ Assets</text>
   <!-- highlighted row -->
-  <rect class="hot" x="38" y="262" width="314" height="36" rx="8"/>
-  <text class="ptxt" x="50" y="285" style="font-weight:700">📦&nbsp; Download ZIP</text>
+  <rect class="hot" x="34" y="144" width="300" height="38" rx="8"/>
+  <text class="plink" x="46" y="168">📦&nbsp; gtap-fast-solver-2.1.3.zip</text>
+  <text class="pmut" x="272" y="168">1.4 MB</text>
+  <line class="sep" x1="34" y1="198" x2="486" y2="198"/>
+  <text class="ptxt" x="46" y="224">📄&nbsp; Source code (zip)</text>
+  <line class="sep" x1="34" y1="240" x2="486" y2="240"/>
+  <text class="ptxt" x="46" y="266">📄&nbsp; Source code (tar.gz)</text>
   <!-- callout -->
-  <path d="M470 280 L358 281" stroke="#e8590c" stroke-width="2.5" marker-end="url(#arrO)"/>
+  <path d="M446 163 L342 163" stroke="#e8590c" stroke-width="2.5" marker-end="url(#arrO)"/>
   <defs><marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
     <path d="M0 0 L10 5 L0 10 z" fill="#e8590c"/></marker></defs>
-  <text class="call" x="378" y="258">click this</text>
+  <text class="call" x="392" y="146">click this</text>
 </svg>
 </div>
-<figcaption><b>Figure 3.</b> The menu that opens when you click <b>Code</b>: choose
-<b>Download&nbsp;ZIP</b> (≈ 50&nbsp;MB).</figcaption>
+<figcaption><b>Figure 3.</b> The page of the latest release: under <b>Assets</b> choose the file
+<code>gtap-fast-solver-…zip</code> (about 1.5&nbsp;MB).</figcaption>
 </figure>
 
 <ol>
-  <li>Open <a href="https://github.com/AlexiKravchenko/gtap-fast-solver">github.com/AlexiKravchenko/gtap-fast-solver</a> in any browser.</li>
-  <li>Click the green <b>&lt;&gt; Code</b> button&nbsp;→&nbsp;<b>Download ZIP</b>.</li>
-  <li>In your Downloads folder, right-click <code>gtap-fast-solver-main.zip</code> → <b>Extract&nbsp;All…</b>
-      and extract to a folder <b>on a local disk</b>, for example <code>C:\gtap-fast-solver</code>.</li>
+  <li>Open the <a href="https://github.com/AlexiKravchenko/gtap-fast-solver/releases/latest">latest release</a> of the repository in any browser.</li>
+  <li>Under <b>Assets</b>, click <code>gtap-fast-solver-2.1.3.zip</code> (the number is that of the version).</li>
+  <li>In your Downloads folder, right-click the file → <b>Extract&nbsp;All…</b> and extract to
+      <b>a local disk</b>, for example to <code>C:\</code>, which gives <code>C:\gtap-fast-solver-2.1.3</code>.</li>
 </ol>
 
 <div class="warn"><b>Put the folder on a local disk, not inside OneDrive / Google Drive / Dropbox.</b>
@@ -377,7 +372,7 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 <span class="ps">PS C:\&gt;</span> <span class="in">cd gtap-fast-solver</span></pre></div>
 
 <h3>What you should now have</h3>
-<pre class="tree"><span class="d">C:\gtap-fast-solver\</span>          <span class="c">(or ...\gtap-fast-solver-main if extracted from the ZIP)</span>
+<pre class="tree"><span class="d">C:\gtap-fast-solver\</span>          <span class="c">(or C:\gtap-fast-solver-2.1.3 if extracted from the ZIP)</span>
 ├─ <span class="star">run_fast.jl</span>          <span class="c">← the launcher: runs one or more scenarios</span>
 ├─ <span class="star">prepare.jl</span>           <span class="c">← one-time preparation of a database / closure</span>
 ├─ <span class="star">compare_runs.jl</span>      <span class="c">← compares two runs result by result</span>
@@ -603,7 +598,7 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 factor: the factor by rows has 3 perturbed pivots and its check solve needs 3 iterations, the factor by columns 2: the factor by columns is kept
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- "solver_version": "2.1.2",
+ "solver_version": "2.1.3",
  <mark>"assemble_exit": 0</mark>, "assemble_seconds": 3.2, "matrix_complete": true,
  "factor_precision": "single", "factor_form": "columns", "factor_folder": "factor",
  <mark>"factor_exit": 0</mark>, "factor_seconds": 0.0, <mark>"factor_complete": true</mark>}</span></pre></div>
@@ -636,7 +631,7 @@ the rate falls from 13.0 to 1.7 per cent.</p>
  "process_seconds": 3.4, <mark>"solve_seconds": 0.208</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
  ... "model": "built-in",
- <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.1.2"}</span></pre></div>
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.1.3"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
@@ -1359,7 +1354,7 @@ julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Everything in one place</div>
 <pre><span class="lbl"># ---- install (once per machine) --------------------------------------</span>
 <span class="in">winget install --name Julia --id 9NJNWW8PVKMN -e -s msstore</span>   <span class="lbl"># Julia, the current stable release</span>
-<span class="in">git clone https://github.com/AlexiKravchenko/gtap-fast-solver.git</span>   <span class="lbl"># or Code → Download ZIP</span>
+<span class="in">git clone https://github.com/AlexiKravchenko/gtap-fast-solver.git</span>   <span class="lbl"># or the zip of the latest release</span>
 <span class="in">cd gtap-fast-solver</span>
 <span class="in">julia --project=package -e "using Pkg; Pkg.instantiate()"</span>
 
@@ -1424,7 +1419,7 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
 <code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>About this guide.</b> It describes version 2.1.2 of the solver. Every route was followed as
+  <p><b>About this guide.</b> It describes version 2.1.3 of the solver. Every route was followed as
   written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
   paths adapted to the folder names used here. The times are measured values from the benchmark
   machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark
