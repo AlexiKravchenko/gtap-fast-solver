@@ -50,16 +50,95 @@ child processes, the build of the solver package and the keeping of generated co
 and `aggregate.jl` run in one process. The launchers themselves and the comparison run compiled ("The
 launchers, compiled" below).
 
-**A small database** (`small_database` in launcher_common.jl: a `basedata.har` under 1 MB) takes a
-route of its own. What a large database needs is what made a small one slow: nearly all of its
+**Preparation and run selection**. The stock rule in launcher_common.jl uses a 1 MB file limit.
+The default in setup.jl also counts regions R, sectors S, factors and margin goods M. For the standard
+eight-factor case it anticipates 51RS + (103 + M)R + 12S + 2M + 15 rows. The extra generic preparation
+range ends at 210,000 rows, 850,000 margin cells MR²S and 250,000 input cells RS². It needs 1 GiB plus
+64,000 bytes per estimated row available. These are initial limits for testing. Other models retain
+the stock preparation rule. A run checks the estimate against the actual factor statistics.
+
+calibration.jl profiles expanded shocks before scope padding, grouping them by instrument, axis
+coverage, active and negative counts, maximum and Euclidean magnitude in powers-of-two bands.
+The machine key includes Julia, processor model, affinity, total memory and resource class.
+The source, model, database, factor, closure, scope and numerical settings contribute to the profile
+key. A trial starts only for up to three unmeasured classes and only when the planning budget
+covers its measured paths. The budget assumes a possible 10 per cent saving, 120 seconds for
+compilation and one second per 500,000 matrix entries per scenario. These are heuristics for
+deciding whether to measure. The winner depends on the local measurements. Between 20,000 and
+99,999 unknowns the pilot tries both stage schedules. An override fixes the schedule. Stage settings
+below 10,000 unknowns and factor precision rules are independent of this choice.
+
+The trial calls the same launcher with explicit code and stage choices, with nested calibration
+disabled. The temporary run tree is private to that call. A profile is written by rename after
+comparison. An incomplete trial cannot supply a winner. Results that miss the exact comparison
+block switching for the class. A batch uses one plan across its classes weighted by their counts.
+The retained timings are resident scenario times. Calibration pays any first compilation itself.
+
+**Planning and progress.** Both launchers call `select_plan` before starting a worker or taking
+an output folder. `preparation_estimate.jl` projects the matrix from the dimensions, allowing
+for both bilateral trade and the input structure. `run_estimate.jl` interpolates earlier timings
+in log space by row count for each code path. It adjusts for the nonzero count, factor size,
+shock coverage and magnitude, settings and requested outputs. It counts compilation and any
+planned pilot separately. The machine probe is deliberately weak evidence. The limits on
+the range are heuristic. Treat projected disk space as a check on the output drive, with
+separate allowance for pilot scratch on the cache drive. Other locations, such as Julia's
+depot and a separate correction store, may also need space.
+
+**Memory selection.** `low_memory.jl` compares the ordinary forecast to available RAM
+and commit before any trial. A reduced plan uses a separate forecast key, a compact
+workspace and a second checkpoint. Its first build is sequential. With a warm reduced
+factor and at least 50,000 unknowns, an automatic plan that would normally overlap stages
+tries the smaller factor with overlapping stages if both budgets fit, including the guard.
+An explicit `--memory-mode reduced` uses sequential stages unless the user also requests
+`--stage-mode batched`. `reduced_cache.jl` stages a new checkpoint outside
+the standard preparation. Only a batch accepted by `accepted_batch` can promote it.
+If a reduced worker fails, retry once in a new process with the standard factor, sequential
+stages and a fresh memory check. A guard stop suppresses the retry.
+
+`scripts/gtap_reduced_factor.jl` eliminates a single layer of singleton columns from
+the fixed base matrix. Their pivot rows are distinct. The smaller PARDISO system gives
+the retained variables, then the removed variables follow independently from their
+original equations. The current matrix, residual test and maximum Krylov dimension stay
+unchanged. The solver regenerates the mapping on each load, checks the numerical matrix
+identity, MKL settings, metadata and handle checksum and solves a known right-hand side.
+On multithreaded reloads the checksum reader works alongside the matrix check and the
+construction of the reduced system. Join it before entering MKL, including on failure.
+Native validation and the early restore task share a single read of the same prepared
+matrix in a scenario. A different preconditioner folder gets its own read. Each scenario
+still verifies the native baseline before it starts using the factor.
+The checksum detects accidental damage. As with all local MKL checkpoints, only load
+preparations and caches you trust.
+
+The timing history in `kept_code/planning_v1` holds up to seven recent observations of worker
+overhead and solve time per key. The key includes the machine, solver source, factor, model,
+closure, settings and shock class. A 30-day-old profile expires. The launcher ignores corrupt
+records. The history affects the forecast only. It cannot change a setup or accept a result.
+The same generated package name can refer to different work folders. For the small generic
+package the planner checks the source paths recorded in the Julia cache header. A mismatch
+adds an allowance for recompilation. A slow package load reported by the worker is discounted
+when recording ordinary start-up time. The planner never loads or modifies a cached module.
+
+`aggregation_advice.jl` keeps the labels required by the supplied inputs. The remaining slots
+start from a soft target of at most 50 regions and 40 sectors, reduced for tight resources.
+The target can grow to preserve the named labels and residual groups. The size check in
+`planning.jl` tests the implied new preparation and output before ranking free slots by shares
+of EVFP and VFOB. In JSON, `safe` concerns the labels and `fits_budget` concerns the resource
+estimate. A proposed map never changes an input database or starts a preparation.
+
+`progress.jl` reads new lines from the worker log on a timer. It counts completed Gauss sweeps,
+allows early acceptance and refinement, and weights scenarios by predicted time. The meter
+uses standard error. Setup and preparation phases use elapsed time until the worker exits.
+The usual residual, behaviour and comparison checks remain authoritative.
+
+**Generic preparation** takes a route of its own. What a large database needs is what made a small one slow: nearly all of its
 set-up was the compiler, at work on code that runs in a fraction of a second, and most of its solve
 was tasks waiting for each other.
 
 - **Generic model code** ("The code of the model" below). Both launchers set
   `GTAP_GENERATED_CODE_GENERIC=1` for the processes they start. The code written for the model is then
   the same for every database of that model: compiled with the solver package for the standard model,
-  compiled once and kept for any other. Neither the preparation nor a run compiles anything of the
-  model, and the first run of a database takes what the later ones take.
+  compiled once and kept for any other. Some aggregations require additional functions that
+  are compiled and kept on first use.
 - **The preparation runs through the package**: `prepare.jl` starts `package\prepare_run.jl small
   <model> <db> <scope> <out> ...` once (`GTAPFastSolver.prepare`), which makes the matrix, the factor
   and the trial of the other form of the factor in one process. The steps themselves
@@ -205,9 +284,10 @@ Work folder (`work` in the settings file):
     configuration.json      every option of the run, the model used, solver_version; written first: it
                             marks the folder as the solver's
     solve.log               the log: passes, residuals, accepted intervals
-    work\                   scratch (stage.har, trajectory lanes)
+    work\                   temporary state (stage.har, trajectory lanes), possibly in solve_*\
     results\                see below
-    replaced_run\           the files of the earlier run of the name, until this one has its results
+    replaced_run\           the earlier run until the replacement passes its checks
+    replaced_attempt\       a run that ended without passing them, while the next run of the name is made
   runs\corrections\         the correction of the standard factor for each closure with swaps, worked out
                             by its first run and read by later ones
   kept_code\                generated code compiled and kept (GTAPKept_*)
@@ -217,14 +297,46 @@ Work folder (`work` in the settings file):
 `put_aside`, `settle_replaced` in run_fast.jl). A folder is the solver's when it has the launcher's
 `configuration.json`; any other that has a file a run would write over stops the call. Of an earlier run the
 files named in `RESULT_FILES` go, so that no welfare file or diagnosis of before is read as this run's, with
-the launcher's own; `work\` and whatever else is there stay, and the launcher names what it left in
-`results\`. They go into `replaced_run\` first, if that run had ended, and are removed when the new run has
-its results whole (`has_results`: `summary.csv` complete, the solution file with the rows it says): a run that the solver refuses, or that stops, takes no result with it. One `try` goes
+the launcher's own. Earlier scratch files stay, and the launcher names what it left in
+`results\`. The previous results wait in `replaced_run\` through retries. Removing them requires
+both `has_results` (a complete summary and the stated number of solution rows) and acceptance
+of the replacement batch (`passed_checks` in the closing record). A run that ended without being
+accepted has whole results as well: with a run waiting in `replaced_run\`, `put_aside` moves it to
+`replaced_attempt\`, and `settle_replaced` removes it once the next run has its results. Nothing that
+has whole results is removed before the run that takes its place has its own. One `try` goes
 from the first file that is moved to the end of the solver process. **A new output file goes into
 `RESULT_FILES`** (a regression test looks for one that does not). A dry run removes nothing and is refused
 under the name of a run (`has_run`: by what the run left, or by `dry_run` in the configuration when it was
 never started). Everything the call reads is read, and everything that can stop it looked at, before a file
 is touched: a scenario may be the command file of the run it replaces.
+
+**A session** (`run_fast.jl --session`, `session.jl`). The launcher goes through `launch_scenarios` for every
+line it reads, as for a call. While `KEPT_SOLVER` is set, `run_child` hands the command line of a run to
+`run_in_session`, which sends its arguments to `package\run_session.jl` (`GTAPFastSolver.run_session`) in place of
+starting `package\run.jl`. That process gives `batch_main` the same `ResidentSolverCache` every time. Its two
+output streams come back on one pipe; the launcher writes them to the `solve.log` of the run up to the mark of its
+end. A scenario that stops ends the process, so that nothing of it is left for the next one, and its exit code and
+log are those of a call. The process says on that pipe that it has taken a request, before it begins the run: a
+process that had gone since the last command (the launcher hears of that only at its next wait) says nothing, and
+`run_in_session` then has the run made by another, once. The cache knows most of what it holds by path alone.
+`session_files` therefore notes the time and size of every file the solver reads, and `still_good` has the process
+started again after a change: **a new input file of the solver goes into that list**. The process traces what it
+compiles to a file of its own, in a temporary folder, since a file in the folder of one run would be held open while
+later runs took that folder over; `hand_trace!` copies the lines that the file gained during a run to
+`compile_trace.txt` of that run, so `keep_code` keeps model code that a session was the first to compile with its
+compiled methods, and `methods_compiled_in_run` counts as in a call. A session adds nothing to the timing history.
+Prepared matrices are mapped into memory, so Windows deletes no prepared folder while the process is there
+(`release`).
+
+**After a successful solve.** `run_cleanup.jl` isolates the new worker in a fresh subfolder
+when `work\` already contains files. It reserves the native stage file and parallel worker
+directories before the child starts. The launcher requires a successful exit, complete results,
+settled intervals and the requested checks for every scenario before cleaning any of them.
+It checks file identities and the configuration again and removes only the stage file and
+empty directories it created. It never scans old runs for files to delete. `--keep-work`
+disables removal. The closing `cleanup` record reports `cleaned`, `kept`, `retained` (an
+unaccepted or incomplete run) or `incomplete` (cleanup skipped a file or encountered an error).
+Checkpoints belong to results. Direct calls to the solver scripts manage their own scratch.
 
 The note of the state of the code from which the solver package was last built is not in the work
 folder: it lies beside Julia's own compiled files of the package (`built_record` in
@@ -466,13 +578,33 @@ compile=min`, with `restore_module_options!()` before heavy work in a module of 
 comparison compiled at the call.
 
 - Julia builds the package again by itself after a change of any file it loads (the four above and the
-  files of `scripts\` that they include): about 20 seconds at the next call.
+  files of `scripts\` that they include): about 35 seconds at the next call.
 - Only what the **workload** at the end of `GTAPLauncher.jl` goes through is compiled ahead: it calls
-  them as a user does (version, help, a preparation of each kind, a dry run, a run, a run of two with a
-  closure, a run that stops, comparisons of two runs), with `CHILD_STAND_IN` in place of the child processes: a
+  them as a user does (version, help, an estimate, a preparation of each kind, a dry run, a run, a run of
+  two with a closure, a run with the progress display, one with its folders named, a session, a run that
+  stops, comparisons of two runs), with `CHILD_STAND_IN` in place of the child processes: a
   function that leaves the files each child would leave. A new path of a launcher that the workload
   does not take is compiled at every call, with full optimisation, which is slow: add it to the
   workload. `GTAPLauncher.WORKLOAD_FAILED` lists the calls that failed while the package was built.
+- Three things decide whether what the workload went through is there at a call. Each cost a share of a
+  second of every call, 1.4 seconds between them; `tests\regression.jl` counts the methods that a call
+  still compiles in the launcher process (35, of 143).
+  - **Julia keeps a method of another module** (`join`, `vcat`, `show` for a value of the launcher) only
+    where a method of the package calls it with types that were worked out ahead. One that is reached with
+    types found at the call is compiled while the package is built, dropped, and compiled again at every
+    call. `keep_compiled` marks everything that is compiled during the workload to be kept (with the two
+    functions of Julia that the package PrecompileTools uses; a Julia without them builds the package as
+    before).
+  - **A method is compiled for the types of its arguments, the kind of stream among them**: a terminal for a
+    user, a file or a pipe for a script. The workload writes to a file. What it compiled of Julia's printing
+    for the file is compiled for the other two as well (`compile_for_other_streams`). A function of the
+    launcher that is given a stream marks it `@nospecialize` (`select_plan`, `start_progress`,
+    `progress_state`), and one of `scripts\` that prints as it goes is given a buffer (`printed_at_end`).
+  - **The stand-in must not cut a function short** (`CHILD_STAND_IN[] === nothing || return`): what follows
+    the return is then compiled at every call, where it is reached with types found at the call. Let the
+    workload pass, with what the machine happens to have free replaced by fixed figures (`select_plan`),
+    with its files in its own temporary folder (`record_times`), and with nothing that depends on how long
+    the stand-in took.
 - What a launcher learns from the machine must be asked for at each call, not kept in a constant: a
   constant of the package is that of the process that built it (`julia_program()`).
 - `prepare_package` looks at the times and sizes of the solver's files first (`source_glance`) and

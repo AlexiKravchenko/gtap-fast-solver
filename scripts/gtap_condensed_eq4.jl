@@ -65,6 +65,21 @@ struct CondensedRefreshTemplate{TSystem<:CondensedEquationSystem,Tg<:Integer}
     global_to_exogenous::Vector{Tg}
 end
 
+# A single layer of independent outputs from the immutable base matrix. Each
+# factor owns its workspace. The normal vector solve or the broker serialises use.
+struct SingletonReduction
+    rows::Vector{Int32}
+    cols::Vector{Int32}
+    dependent::Vector{Int32}
+    equations::Vector{Int32}
+    diagonal::Vector{Float64}
+    ptr::Vector{Int32}
+    source::Vector{Int32}
+    coeff::Vector{Float64}
+    rhs::Vector{Float32}
+    solution::Vector{Float32}
+end
+
 struct CondensedPardisoFactor{
     Tv<:AbstractFloat,
     Ti<:Integer,
@@ -82,6 +97,7 @@ struct CondensedPardisoFactor{
     analysis_peak_memory_kb::Int
     factor_memory_kb::Int
     ooc_minimum_memory_kb::Int
+    reduction::Union{Nothing,SingletonReduction}
 end
 
 const PARDISO_MODULE = Ref{Union{Nothing,Module}}(nothing)
@@ -1362,6 +1378,7 @@ function store_factor_checkpoint(
     checkpoint_dir::AbstractString;
     artifact_id="",
 )
+    factor.reduction === nothing || error("Store the reduced core separately from the full system")
     pardiso = ensure_pardiso_loaded()
     complete_path = joinpath(checkpoint_dir, "checkpoint.complete")
     isfile(complete_path) && error(
@@ -1425,6 +1442,7 @@ function restore_factor_checkpoint(
     artifact_id="",
     threads=nothing,
     ooc_max_core_mb=min(20480, floor(Int, Sys.total_memory() / 2^20 * 0.64)),
+    reduced_dir=get(ENV, "GTAP_REDUCED_FACTOR", ""),
 )
     pardiso = ensure_pardiso_loaded()
     metadata = factor_checkpoint_metadata(checkpoint_dir)
@@ -1438,6 +1456,9 @@ function restore_factor_checkpoint(
         String(artifact_id) == metadata.artifact_id || error(
             "Checkpoint artifact ID does not match the prepared matrix",
         )
+    end
+    if !isempty(reduced_dir)
+        return reduced_checkpoint(system, metadata, artifact_id, threads, reduced_dir)
     end
     FactorType = if metadata.factor_eltype == "Float64"
         Float64
@@ -1490,6 +1511,7 @@ function restore_factor_checkpoint(
         Int(metadata.analysis_peak_memory_kb),
         Int(metadata.factor_memory_kb),
         Int(metadata.ooc_minimum_memory_kb),
+        nothing,
     )
     return factor, restore_seconds, metadata
 end
@@ -1567,8 +1589,11 @@ function factorize_condensed(
         analysis_peak_memory_kb,
         factor_memory_kb,
         ooc_minimum_memory_kb,
+        nothing,
     )
 end
+
+include("gtap_reduced_factor.jl")
 
 function solve_condensed(
     factor::CondensedPardisoFactor,
@@ -1612,14 +1637,15 @@ function solve_condensed(
     previous_residual = Inf
 
     for iteration in 0:max_mixed_precision_corrections
-        factor_rhs = Float32.(residual)
-        factor_solution = similar(factor_rhs)
-        solve_seconds += @elapsed pardiso.pardiso(
-            factor.solver,
-            factor_solution,
-            factor.pardiso_matrix,
-            factor_rhs,
-        )
+        if factor.reduction === nothing
+            factor_rhs = Float32.(residual)
+            factor_solution = similar(factor_rhs)
+            solve_seconds += @elapsed pardiso.pardiso(
+                factor.solver, factor_solution, factor.pardiso_matrix, factor_rhs)
+        else
+            factor_solution = similar(residual)
+            solve_seconds += @elapsed apply_reduced!(factor_solution, factor, residual)
+        end
         solution .+= Float64.(factor_solution)
         residual .= rhs .- factor.system.matrix * solution
         relative_residual = norm(residual) / rhs_norm

@@ -4,6 +4,9 @@ using LinearAlgebra
 using Pardiso
 using SparseArrays
 
+# The same compiled package serves both paths. Read the choice in the worker.
+compact_enabled() = get(ENV, "GTAP_COMPACT", "") == "1"
+
 struct BatchedPardisoRequest
     output
     rhs
@@ -49,6 +52,7 @@ end
 function GMRESWorkspace(rows, restart)
     rows >= 1 || error("GMRES workspace must have at least one row")
     restart >= 2 || error("GMRES restart must be at least two")
+    capacity = compact_enabled() ? min(8, restart) : restart
     return GMRESWorkspace(
         rows,
         restart,
@@ -58,14 +62,29 @@ function GMRESWorkspace(rows, restart)
         zeros(Float64, rows),
         zeros(Float64, rows),
         zeros(Float64, rows),
-        zeros(Float64, rows, restart + 1),
-        zeros(Float64, rows, restart),
+        zeros(Float64, rows, capacity + 1),
+        zeros(Float64, rows, capacity),
         zeros(Float64, restart + 1, restart),
         zeros(Float64, restart + 1, restart),
         zeros(Float64, restart),
         zeros(Float64, restart),
         zeros(Float64, restart + 1),
     )
+end
+
+"Keep all live columns and the original restart, growing the two tall arrays only when needed."
+function reserve_basis!(held::GMRESWorkspace, requested::Integer)
+    old = size(held.preconditioned_basis, 2)
+    requested <= old && return nothing
+    requested <= held.restart || error("GMRES basis request exceeds the restart")
+    capacity = min(held.restart, max(requested, 2 * old))
+    for name in (:basis, :preconditioned_basis)
+        current = getfield(held, name)
+        wider = zeros(Float64, held.rows, capacity + (name === :basis))
+        copyto!(wider, 1, current, 1, length(current))
+        setfield!(held, name, wider)
+    end
+    return nothing
 end
 
 function PardisoSolveWorkspace(factor)
@@ -243,6 +262,7 @@ end
 # correction, 20 at a time) stay one call, which costs less per right-hand side from about six on.
 const SEQUENTIAL_BLOCK_LIMIT = 3
 factor_by_rows(factor) = Int(factor.solver.iparm[12]) == 0
+reduced_factor(factor) = hasproperty(factor, :reduction) && factor.reduction !== nothing
 
 # Sets PARDISO's switch for the solve step: 2 = the parallel solve for one right-hand side, 0 = PARDISO's default
 # (for a block: one thread for each right-hand side).  Nothing is changed for a factor of the other form.
@@ -252,9 +272,15 @@ function set_solve_mode!(factor, single)
 end
 
 function factor_solve!(output, factor, rhs; refinement_steps=1, workspace=nothing, block=false)
+    reduced = reduced_factor(factor)
+    if reduced
+        refinement_steps == 0 && !block && rhs isa AbstractVector && output isa AbstractVector ||
+            error("A reduced factor requires a vector and zero internal refinement")
+    end
     Pardiso.set_phase!(factor.solver, Pardiso.SOLVE_ITERATIVE_REFINE)
     Pardiso.set_iparm!(factor.solver, 8, refinement_steps)
     set_solve_mode!(factor, !(rhs isa AbstractMatrix && block))
+    reduced && return parentmodule(@__MODULE__).GTAPCondensedEQ4.apply_reduced!(output, factor, rhs)
     FactorType = eltype(factor.pardiso_matrix)
     if FactorType === Float64 && eltype(output) === Float64 && eltype(rhs) === Float64
         Pardiso.pardiso(factor.solver, output, factor.pardiso_matrix, rhs)
@@ -374,6 +400,7 @@ function start_batched_pardiso(
     refinement_steps=1,
     thread_counts=Int[],
 )
+    reduced_factor(factor) && error("A reduced factor does not support timed batches")
     batch_size >= 2 || error("PARDISO batch size must be at least two")
     batch_wait_seconds >= 0.0 || error("PARDISO batch wait must be nonnegative")
     refinement_steps >= 0 || error("PARDISO refinement steps must be nonnegative")
@@ -438,6 +465,8 @@ mutable struct LockstepPardiso{T<:AbstractFloat}
 end
 
 function start_lockstep_pardiso(factor; batch_size=3, refinement_steps=1)
+    reduced_factor(factor) && refinement_steps != 0 &&
+        error("A reduced factor requires zero internal refinement")
     batch_size >= 2 || error("Lockstep block size must be at least two")
     refinement_steps >= 0 || error("PARDISO refinement steps must be nonnegative")
     rows = size(factor.pardiso_matrix, 1)
@@ -465,32 +494,43 @@ function run_lockstep_block!(solver::LockstepPardiso)
     try
         Pardiso.set_phase!(solver.factor.solver, Pardiso.SOLVE_ITERATIVE_REFINE)
         Pardiso.set_iparm!(solver.factor.solver, 8, solver.refinement_steps)
-        for (column, request) in enumerate(requests)
-            copyto!(@view(solver.rhs_buffer[:, column]), request.rhs)
-        end
-        one_at_a_time = count == 1 || (factor_by_rows(solver.factor) && count <= SEQUENTIAL_BLOCK_LIMIT)
-        set_solve_mode!(solver.factor, one_at_a_time)
-        seconds = if one_at_a_time
-            @elapsed for column in 1:count
-                Pardiso.pardiso(
+        if reduced_factor(solver.factor)
+            # The broker lock also protects the reduced factor's reconstruction buffers.
+            solver.refinement_steps == 0 || error("A reduced factor requires zero internal refinement")
+            set_solve_mode!(solver.factor, true)
+            eq = parentmodule(@__MODULE__).GTAPCondensedEQ4
+            solver.pardiso_seconds += @elapsed for request in requests
+                eq.apply_reduced!(request.output, solver.factor, request.rhs)
+            end
+            solver.batch_counts[count] += 1
+        else
+            for (column, request) in enumerate(requests)
+                copyto!(@view(solver.rhs_buffer[:, column]), request.rhs)
+            end
+            one_at_a_time = count == 1 || (factor_by_rows(solver.factor) && count <= SEQUENTIAL_BLOCK_LIMIT)
+            set_solve_mode!(solver.factor, one_at_a_time)
+            seconds = if one_at_a_time
+                @elapsed for column in 1:count
+                    Pardiso.pardiso(
+                        solver.factor.solver,
+                        @view(solver.solution_buffer[:, column]),
+                        solver.factor.pardiso_matrix,
+                        @view(solver.rhs_buffer[:, column]),
+                    )
+                end
+            else
+                @elapsed Pardiso.pardiso(
                     solver.factor.solver,
-                    @view(solver.solution_buffer[:, column]),
+                    @view(solver.solution_buffer[:, 1:count]),
                     solver.factor.pardiso_matrix,
-                    @view(solver.rhs_buffer[:, column]),
+                    @view(solver.rhs_buffer[:, 1:count]),
                 )
             end
-        else
-            @elapsed Pardiso.pardiso(
-                solver.factor.solver,
-                @view(solver.solution_buffer[:, 1:count]),
-                solver.factor.pardiso_matrix,
-                @view(solver.rhs_buffer[:, 1:count]),
-            )
-        end
-        solver.pardiso_seconds += seconds
-        solver.batch_counts[count] += 1
-        for (column, request) in enumerate(requests)
-            copyto!(request.output, @view(solver.solution_buffer[:, column]))
+            solver.pardiso_seconds += seconds
+            solver.batch_counts[count] += 1
+            for (column, request) in enumerate(requests)
+                copyto!(request.output, @view(solver.solution_buffer[:, column]))
+            end
         end
     catch exception
         solver.failure = CapturedException(exception, catch_backtrace())
@@ -604,6 +644,7 @@ mutable struct DirectionStore{M<:SparseMatrixCSC}
     count::Int
     novelty::Float64                     # a direction is kept if more than this share of its image is new
     guard::ReentrantLock
+    compact::Bool
     buffers::Channel{Tuple{Matrix{Float64},Matrix{Float64}}}
     offered::Int
     learning_seconds::Float64
@@ -616,13 +657,15 @@ function DirectionStore(base::SparseMatrixCSC, capacity::Integer; novelty::Real=
     capacity >= 1 || error("The store of kept directions needs room for at least one")
     rows = size(base, 1)
     scale === nothing || length(scale) == rows || error("The weights of the equations do not fit the matrix")
+    compact = compact_enabled()
     buffers = Channel{Tuple{Matrix{Float64},Matrix{Float64}}}(Threads.nthreads())
     for _ in 1:Threads.nthreads()
-        put!(buffers, (zeros(Float64, BLOCK, rows), zeros(Float64, BLOCK, rows)))
+        put!(buffers, compact ? (Matrix{Float64}(undef, 0, 0), Matrix{Float64}(undef, BLOCK, rows)) :
+            (zeros(Float64, BLOCK, rows), zeros(Float64, BLOCK, rows)))
     end
     return DirectionStore(base, scale, zeros(Float64, rows, capacity), zeros(Float64, rows, capacity),
         Int(capacity), max(Int(most), Int(capacity)), 0,
-        Float64(novelty), ReentrantLock(), buffers, 0, 0.0, 0.0, false)
+        Float64(novelty), ReentrantLock(), compact, buffers, 0, 0.0, 0.0, false)
 end
 
 "The number of directions the store has room for now (the images array of a solve needs as many columns)."
@@ -723,8 +766,31 @@ function product_block!(into::Matrix{Float64}, matrix::SparseMatrixCSC, from::Ma
     return into
 end
 
+"Load the directions of one group directly, and weigh the result as it leaves the row accumulator."
+function compact_product!(images, into, matrix, directions, group, scale)
+    fill!(into, 0.0)
+    rows, values = rowvals(matrix), nonzeros(matrix)
+    @inbounds for column in 1:size(matrix, 2)
+        entries = ntuple(slot -> slot <= length(group) ?
+            (@inbounds directions[column, first(group) + slot - 1]) : 0.0, Val(BLOCK))
+        for k in nzrange(matrix, column)
+            row = rows[k]
+            value = values[k]
+            @simd for slot in 1:BLOCK
+                into[slot, row] += value * entries[slot]
+            end
+        end
+    end
+    @inbounds for (slot, column) in enumerate(group)
+        @simd for row in axes(images, 1)
+            images[row, column] = scale === nothing ? into[slot, row] : into[slot, row] * scale[row]
+        end
+    end
+    return nothing
+end
+
 """
-`images[:, 1:count] = matrix * directions[:, 1:count]`, the directions in groups of BLOCK and a group to a task.
+Images under the current matrix, with the store's row weights, in groups of BLOCK and a group to a task.
 A product of one direction reads the whole matrix (0.6 GB for GTAP 12b); a group reads it once for all of its
 directions, which is what keeps the images of a full store cheaper than the applications of the factor they save.
 """
@@ -734,6 +800,10 @@ function products!(images::AbstractMatrix{Float64}, store::DirectionStore, matri
     Threads.@threads for group in groups
         from, into = take!(store.buffers)
         try
+            if store.compact
+                compact_product!(images, into, matrix, directions, group, store.scale)
+                continue
+            end
             fill!(from, 0.0)
             @inbounds for (slot, column) in enumerate(group)
                 @simd for row in axes(directions, 1)
@@ -750,6 +820,7 @@ function products!(images::AbstractMatrix{Float64}, store::DirectionStore, matri
             put!(store.buffers, (from, into))
         end
     end
+    store.compact || weigh_rows!(images, store.scale, count)
     return images
 end
 
@@ -780,7 +851,6 @@ function learn!(store::DirectionStore, fresh::Vector{Vector{Float64}})
         end
         fresh_images = Matrix{Float64}(undef, rows, length(usable))
         products!(fresh_images, store, store.base, fresh_directions, length(usable))
-        weigh_rows!(fresh_images, store.scale, length(usable))
         whole = Vector{Float64}(undef, length(usable))
         Threads.@threads for column in eachindex(usable)
             whole[column] = norm(view(fresh_images, :, column))
@@ -998,7 +1068,6 @@ function kept_space(store::DirectionStore, matrix::SparseMatrixCSC, images::Matr
     directions = view(store.directions, :, 1:held)
     seconds = @elapsed begin
         products!(filled, store, matrix, directions, held)
-        weigh_rows!(filled, store.scale, held)
     end
     lock(() -> (store.images_seconds += seconds), store.guard)
     # the columns of U are orthonormal in their images under A0, and A is close to A0: W'W is close to the identity
@@ -1022,7 +1091,8 @@ function start_fit!(space::KeptSpace, solution::AbstractVector{Float64}, residua
     coefficients = Vector{Float64}(undef, size(space.images, 2))
     fit!(coefficients, space, residual)
     combine!(solution, space.directions, coefficients, 1.0)
-    combine!(residual, space.images, coefficients, -1.0)
+    # The caller immediately forms the true residual from the updated solution.
+    # Avoid reading the whole image table a second time to update a discarded vector.
     return nothing
 end
 
@@ -1163,6 +1233,7 @@ function gmres_right_pardiso(
     work = held.work
     residual = held.residual
     base_solution = held.base_solution
+    recycle_directions === nothing || reserve_basis!(held, min(restart, length(recycle_directions)))
     basis = held.basis
     preconditioned_basis = held.preconditioned_basis
     hessenberg = held.hessenberg
@@ -1320,7 +1391,7 @@ function gmres_right_pardiso(
         inner_used >= extraction_best_inner || return nothing
         candidates = harmonic_ritz_vectors(
             held.hessenberg_raw,
-            preconditioned_basis,
+            held.preconditioned_basis,
             inner_used,
             deflation_extract_count,
         )
@@ -1344,6 +1415,11 @@ function gmres_right_pardiso(
 
         for inner in 1:min(restart, maxiter - total_iterations)
             inner_completed = inner
+            if inner > size(held.preconditioned_basis, 2)
+                reserve_basis!(held, inner)
+                basis = held.basis
+                preconditioned_basis = held.preconditioned_basis
+            end
             if row_scale === nothing
                 apply_preconditioner!(
                     preconditioned,

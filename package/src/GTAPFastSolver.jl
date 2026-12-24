@@ -51,6 +51,28 @@ function run_batch(args=ARGS)
 end
 
 """
+The solver process of a session (..\\..\\session.jl): one call of run_batch after another, with what they read kept in
+memory.  A request is a line with the arguments of the call.  The process says that it has taken the request, and
+marks the end of the output of the run, both on the stream of that output: by the first the launcher knows a run
+that was begun from a request that reached a process which had gone, by the second that the run is over.  A run that
+stops ends the process, as it does that of a call.
+"""
+function run_session(requests=stdin)
+    legacy_names!()
+    cache = ResidentSolverCache()
+    for request in eachline(requests)
+        print(stdout, '\x1d', '\n')
+        flush(stdout)
+        Base.invokelatest(batch_main, String.(split(request, '\x1f')), cache)
+        flush(stderr)
+        print(stdout, '\x1e', '\n')
+        flush(stdout)
+    end
+    close_resident_cache!(cache)
+    return 0
+end
+
+"""
 The preparation of a small database, in a process that runs the solver as this package (..\\prepare_run.jl): the
 steps and arguments of ..\\prepare_worker.jl.  The code of the standard model is compiled with the package
 (built_in.jl) and that of another model is kept, so nothing of the model is compiled or interpreted here, which

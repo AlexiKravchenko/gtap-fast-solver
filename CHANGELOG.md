@@ -9,6 +9,110 @@ The numbers follow the usual rule: the third changes for corrections and documen
 something is added that leaves earlier use as it was, the first when earlier use has to change.
 Dates are those of the commit.
 
+## 3.0.0 — 24 December 2026
+
+The launchers look at a job before they start it: they estimate its time, memory and disk, ask before a long one, and
+can solve a large database with less memory. A session keeps the solver loaded between scenarios on a small database;
+it was contributed by Vincentius Kurniawan (vinskrw). A call on a small database takes 3.6 seconds, 4.0
+in 2.1.2. The numerical method is that of 2.1.2, and on the full GTAP 12b
+the results are those of before: none of 558,424 outside the exact tolerance of `compare_runs.jl`.
+
+**What changes for a command of 2.1.2**, which is why the first number changes:
+
+- **A call whose estimate carries a warning waits for an answer.** Every preparation and every run prints an
+  estimate first (time, RAM, Windows commit, disk). When it reaches ten minutes (`--long-minutes`), when the free RAM,
+  commit or disk may not be enough, or when the drive cannot be checked, the launcher asks at a terminal (type P and
+  Enter to go on) and, where there is no terminal (a script, a scheduled task, the shell of an AI agent), ends at
+  once with exit status 2 and `"cancelled": true` in its closing record. `--accept-long-run` goes on without the
+  question; the memory guard and every check stay as they are. On the development laptop the preparation of the full
+  GTAP 12b is estimated at 9 minutes 48 seconds, twelve seconds under the limit (it took 8 minutes 48): a machine that
+  is a little slower asks. The allowance for a first build of the solver package, which the estimate of the first call
+  after an installation carries, does not count towards the ten minutes.
+- **Short of memory, the launcher takes another route by itself** (`--memory-mode auto`). For a database of more than
+  10,000 unknowns, under the standard model and closure, whose run would exceed the free RAM or commit, it makes a
+  second, smaller factor (once; kept in `reduced_factors\` beside the kept code) and solves with the stages in turn.
+  The results are those of the standard run within the tolerances of the solver, not digit for digit, and the record
+  says which route a run took (`memory_mode`). `--memory-mode standard` is the run of before.
+- **The code for a database is chosen by its dimensions and the free memory**, where 2.1.2 went by the size of
+  `basedata.har`: generic code up to 210,000 unknowns when memory allows. With `--expected-runs` a timing trial can
+  come before the results. `--setup stock --calibrate off` is the choice of before.
+- **The temporary `stage.har` of a run goes** once every scenario of the call has passed its checks. `--keep-work`
+  keeps it.
+- **The results of an earlier run of the name stay until a run has passed its checks** (`"passed_checks": true`),
+  where 2.1.2 let them go as soon as the new run had results. An attempt that ended without passing them waits in
+  `replaced_attempt\` while the next run of the name is made.
+- **Refused, where 2.1.2 went on**: a run folder, or its `work`, that is a link or a junction; a negative
+  `--guard-gb`.
+- A command behaves as in 2.1.2 with `--accept-long-run --memory-mode standard --setup stock --calibrate off
+  --keep-work --progress off`.
+
+**Added**
+
+- **`run_fast.jl --session`** reads commands from standard input, one a line, and keeps the solver process with the
+  model, the matrix and the factor loaded between them (contributed by Vincentius Kurniawan, vinskrw). It is for one scenario
+  after another on a small database, where the start of a call takes far longer than its solve. From the command to
+  its end on the development laptop (Core Ultra 9 185H, 64 GB, Windows 11, Julia 1.13.4), `accurate`, medians of 12
+  calls and of 59, 149 and 59 commands:
+
+  | Database (unknowns) | A call | First command of a session | A command after the first |
+  |---|---:|---:|---:|
+  | 3 × 3 example (716) | 3.6 s | 4.2 s | 0.15 s (0.13 to 0.25) |
+  | GTAP 12b at 10 × 10 (5,287) | 3.8 s | 4.3 s | 0.25 s (0.21 to 0.44) |
+  | GTAP 12b at 10 × 65 (29,071) | 5.7 s | 6.3 s | 1.4 s (1.1 to 1.7) |
+
+  Every file of results of 123 session runs is byte for byte that of the same run as an ordinary call: the 3 × 3
+  example, GTAP 12b at 10 × 10 and at 11 × 10, with the three settings, the welfare decomposition, groups of shocks
+  and a closure with a swap, each case in three sessions with the commands in different orders. At 10 × 65, where the
+  factor is applied on more than one thread, 24 session runs are within the exact tolerance of `compare_runs.jl` of
+  the calls, and as far from them (about 1e-8) as two calls are from each other. The solver process of a session
+  holds 2.0 to 2.1 GB of commit charge up to 10 × 10 and 2.5 to 2.6 GB at 10 × 65; over 150 commands neither its
+  memory nor the time of a command grows. A system of 50,000 unknowns or more gets a process of its own, as before.
+- **The estimate, and what goes with it**: `--estimate-only` prints it and stops; `--long-minutes N` sets the limit
+  for the warning; `--suggest-map FILE` writes a proposed aggregation that keeps the regions and sectors a scenario
+  names; `--progress auto|on|off` shows the phase, the share done and the time left on a terminal. Estimates draw on
+  the timings of earlier runs in the same work folder.
+- **`--memory-mode auto|standard|reduced`**, for the route with the second factor; `--stage-mode` and `--heap-hint`
+  go with it. For GTAP 12b the launcher estimates 28.6 GiB of RAM and 34.0 GiB of commit with the second factor and
+  the stages in turn, against 34.0 and 45.4 for the standard run; the second factor takes 13 GB of disk.
+- **`--setup`, `--calibrate`, `--expected-runs`**: the choice of code for a database, and timing trials on the
+  machine for a long series of similar scenarios.
+- **The closing record** has the estimate (`estimate`), the choices made (`setup`), what was cleared away (`cleanup`)
+  and `passed_checks`: the run ended, no interval needs refinement, and the checks it was asked for found nothing.
+
+**Faster**
+
+- **A call on a small database: 3.6 seconds, from 4.0** (3 × 3; 3.8 from 4.0 at 10 × 10). At every call Julia compiled
+  again 48 methods of its own library that the launcher reaches with types found only at the call; what is compiled
+  while the launcher package is built is now kept, for a terminal, a file and a pipe alike, and a call compiles 35.
+  The package takes 35 seconds to build, once after an update, where it took 15.
+
+**Corrected before the release**, in this version's own new work; none touched a result:
+
+- Two faults of the session, found in the review of its pull request: model code that a session was the first to
+  compile was kept without its compiled methods (at 10 × 65 every later session then started in 43 to 45 seconds
+  until an ordinary call had been made), and a command that reached a solver process that had died failed.
+- A call took a second longer than in 2.1.2: the launcher compiled 143 methods at every call.
+- With a run waiting in `replaced_run\`, the run that had ended after it was removed as soon as the next run of the
+  name began, so that a call that then failed took whole results.
+- The estimate was written to the error stream at every call, which Windows PowerShell turns into errors once that
+  stream is redirected (`2>&1`). An estimate without a warning is ordinary output.
+- The estimate read the `Subtotal` statements of a scenario under `--subtotals off`.
+- A run with the reduced factor that ended and needed refinement was solved a second time with the standard factor,
+  and its factor was not kept; where the standard factor did not fit, the call ended without a closing record.
+- The reduced factor could not be loaded again on Julia 1.11; a folder of kept code named with a separator at its
+  end put the second factor inside it.
+
+**The full database**, GTAP 12b on the development laptop, the EU–Thailand example from the command to its end, one
+run each: prepared in 528 seconds (matrix 114, factor 413; 552 with version 2.0.0); a run at `accurate` 89.5 seconds, 72
+of them the solve (90 to 91), its first run after a preparation 181, of which 42 keep the code of the model; at `fast`
+67.1 (68). With the second factor (`--memory-mode reduced`): 405 seconds for the run that makes it, with the stages in
+turn (solve 88), and 86.9 for the next with the stages overlapped (`--stage-mode batched`, solve 68). None of the
+558,424 results of any of these runs is outside the exact tolerance against the run of version 2.0.0, and none of the
+`fast` run outside the yardstick.
+
+**Not changed**: the numerical method, the results of the standard model, and prepared folders, which stay valid. A
+folder that 2.1.2 prepared was run as it is, at 3 × 3 and at 10 × 10.
+
 ## 2.1.3 — 21 December 2026
 
 Documents only; the solver is that of 2.1.2.

@@ -37,6 +37,8 @@ Human-facing documents: [README.md](README.md) (the reference for users), the in
 
 ```text
 run_fast.jl  prepare.jl  compare_runs.jl  aggregate.jl     launchers (what users call); launcher_common.jl = their shared helpers
+setup.jl  calibration.jl                                    preparation limits and local timing trials
+session.jl                                                  run_fast.jl --session: the solver kept loaded between commands
 launcher/                                                   run_fast, prepare and compare_runs as a compiled Julia package (GTAPLauncher); Julia builds it by itself
 report_issue.jl                                             drafts a GitHub issue with every detail of a failure (sends nothing; opening its link does)
 scripts/                                                    the solver itself (plain Julia files, loaded in order)
@@ -53,8 +55,8 @@ docs/index.html                                             the installation gui
 Entry points in code: `run_fast.jl: main` → child process `package/run.jl` →
 `scripts/run_gtap_gragg_condensed_batch.jl: batch_main` → `scripts/run_gtap_gragg_condensed.jl: main`
 (the collocation is `gauss_collocation_interval`). Preparation: `prepare.jl: main` →
-`package/prepare_worker.jl` (`assemble`, then `factor`, two processes) or, for a database whose
-`basedata.har` is under 1 MB (`small_database` in launcher_common.jl), `package/prepare_run.jl`
+`package/prepare_worker.jl` (`assemble`, then `factor`, two processes) or, for a generic
+preparation (setup.jl), `package/prepare_run.jl`
 (one process, through the package); the steps of both are in `scripts/gtap_prepare_steps.jl`. A small
 database takes a route of its own in several places (ARCHITECTURE.md, "Processes").
 
@@ -76,6 +78,10 @@ database takes a route of its own in several places (ARCHITECTURE.md, "Processes
   `--paths FILE` for one call. Two entries matter: `database` (folder with `basedata.har`,
   `default.prm`, `sets.har`) and `work` (where prepared folders, runs and kept code go).
 - No GEMPACK, no GTAPAgg, no Python is needed for anything in this repository.
+- Your shell is no terminal. A launcher whose estimate carries a warning (ten minutes or more, or memory,
+  commit or disk that the machine may be short of) asks at a terminal and, without one, stops at once with
+  exit status 2 and `"cancelled": true` in its closing record. Tell the user what it printed.
+  `--accept-long-run` goes on: add it when the user has agreed to the job, or when the job is your task.
 
 ## Smoke test (under a minute, no licensed data)
 
@@ -102,7 +108,7 @@ never overwritten: delete `.work\gtap33` (or use another `work`) to prepare agai
 Timing on the development laptop: the preparation and every run, the first and the reference run
 included, about 4 seconds each from the command to its end. The first call after a change of
 `scripts/` or `package/` builds the solver package first, about three minutes, and the first call
-after a change of a launcher has Julia compile the launchers again, about 15 seconds.
+after a change of a launcher has Julia compile the launchers again, about 35 seconds.
 
 ## Rules
 
@@ -208,7 +214,7 @@ after a change of a launcher has Julia compile the launchers again, about 15 sec
 
 Accuracy has no unit tests: the checks are runs, compared result by result with `compare_runs.jl`
 (exit 0 = no result outside the yardstick) and against the expected values above. Faults of handling
-do: `julia tests\regression.jl` (about a quarter of an hour, on the 3×3 example) holds one test for each
+do: `julia tests\regression.jl` (about 40 minutes, on the 3×3 example) holds one test for each
 that a review or a user found: a statement of a scenario file passed over, a component shocked
 twice, a prepared folder used with another database, results of an earlier run left in a run's
 folder, a file of the user taken away, parts of groups that do not add up, a variable reported in the
@@ -260,7 +266,7 @@ change log:
    made again).
 2. `CHANGELOG.md`: a section `## X.Y.Z — D Month YYYY` with Added / Changed / Not changed, on top.
    Dates, machines and the story of a test belong here and nowhere else.
-3. `README.md`: the version line near the top.
+3. `README.md`: the version line near the top, and the reference for the software under "How to cite".
 4. `CITATION.cff`: `version` and `date-released`.
 5. The installation guide `docs/index.html` shows the version in its header and footer. It is built by
    the maintainer from a source kept outside the repository; for a small text change edit

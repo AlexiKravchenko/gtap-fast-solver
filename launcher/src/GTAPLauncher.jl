@@ -119,12 +119,18 @@ function leave_results(parts, unsettled)
     lines = split(read_lines_text(manifest), '\n')
     header = csv_fields(lines[1])
     column = findfirst(==("out_dir"), header)
+    work_column = findfirst(==("work_dir"), header)
+    state = read(joinpath(ROOT, "example_3x3", "basedata.har"))
     for line in lines[2:end]
         isempty(strip(line)) && continue
         results = csv_fields(line)[column]
         mkpath(results)
+        write(joinpath(csv_fields(line)[work_column], "stage.har"), state)
+        write(joinpath(results, "julia_gauss_updated.har"), state)
+        write(joinpath(results, "julia_integrated_solution.csv"), "variable,value\nx,1\n")
         write(joinpath(results, "summary.csv"),
-            "integrator,total_wall_seconds\ngauss,0.0612\n")
+            "integrator,total_wall_seconds,solution_rows,continuation_complete,stage_refinement_needed,completed_intervals\n" *
+            "gauss,0.0612,1,true,false,4\n")
         # what a run with the welfare decomposition leaves for the launcher (run_fast.jl reads it with --welfare on)
         write(joinpath(results, "welfare_summary.txt"),
             "welfare decomposition: welfare.har and volume.har written, 41 variables added to the solution file\n" *
@@ -136,7 +142,7 @@ function leave_results(parts, unsettled)
         write(joinpath(results, "collocation_convergence.csv"),
             "interval,iteration,maximum_scaled_stage_residual\n1,1,0.1\n1,2,0.001\n1,3,0.00001\n1,4,0.000001\n")
         write(joinpath(results, "collocation_accuracy.csv"),
-            "interval,maximum_scaled_stage_residual\n1,$(unsettled ? 0.2 : 1.0e-7)\n2,1.0e-8\n")
+            "interval,maximum_scaled_stage_residual\n1,$(unsettled ? 0.2 : 1.0e-7)\n2,1.0e-8\n3,1.0e-8\n4,1.0e-8\n")
         write(joinpath(results, "behaviour_check_summary.txt"),
             "behaviour check: 150 values of the demand equations in levels, largest gap 0.0001 per cent, 0 above 0.01\n" *
             "0.0001\n0\n10\n10\n0.01\n0.04\n")
@@ -162,8 +168,8 @@ function leave_run(folder, intervals, off)
         "variable,dim_count,dim1,dim2,dim3,dim4,value,integrated_log_percent,level_percent_change\n" *
         join("$name,2,$labels,$(value + off),0,0\n" for (name, labels, value) in cells))
     write(joinpath(results, "summary.csv"),
-        "rows,solution_rows,continuation_complete,shock_path,welfare_decomposition,subtotal_groups,intervals\n" *
-        "7,7,true,level,true,1,\"$intervals\"\n")
+        "integrator,rows,solution_rows,continuation_complete,shock_path,welfare_decomposition,subtotal_groups,intervals\n" *
+        "gauss,7,7,true,level,true,1,\"$intervals\"\n")
     write(joinpath(results, "qfe.csv"), "factor,activity,region,value\nland,food,ssa,$(1.5 + off)\n")
     write(joinpath(results, "qxs.csv"), "commodity,source,pct\nfood,ssa,$(2.5 + off)\n")
     write(joinpath(results, "collocation_accuracy.csv"), "interval,maximum_scaled_stage_residual\n1,1.0e-7\n2,1.0e-8\n")
@@ -181,6 +187,51 @@ function leave_run(folder, intervals, off)
 end
 
 """
+Of the methods it compiles while it builds a package, Julia keeps those of other modules (`join`, `vcat`, `show`
+for the values of the launcher) only where a method of the package calls them with types that were worked out
+ahead.  One that is reached with types found at the call is compiled and dropped, and compiled again at every
+start of a launcher: 48 methods and half a second of a call in version 2.1.2.  While the workload runs,
+everything Julia compiles is therefore marked to be kept (with the two functions that the package PrecompileTools
+uses for the same).  Gives `false` where this Julia does not have them: the package is then built as before.
+"""
+function keep_compiled(on::Bool)
+    ccall(:jl_generating_output, Cint, ()) == 1 || return false
+    try
+        on ? ccall(:jl_tag_newly_inferred_enable, Cvoid, ()) : ccall(:jl_tag_newly_inferred_disable, Cvoid, ())
+        return true
+    catch
+        return false
+    end
+end
+
+"""
+The methods of Julia's own printing that have been compiled for a stream of the kind `kind` (`print(::kind, ...)`
+and the like), each as its tuple of types.
+"""
+function printing_compiled_for(kind::Type)
+    found = Set{Any}()
+    for printing in (print, println, write, flush), method in methods(printing),
+            compiled in Base.specializations(method)
+        types = compiled.specTypes
+        types isa DataType && length(types.parameters) >= 2 && types.parameters[2] === kind && push!(found, types)
+    end
+    return found
+end
+
+"""
+The printing in `for_a_file`, compiled for a terminal and for a pipe as well.  A launcher writes to one of the
+three; the workload can be given a file only, and what it compiled for the file would be compiled for the terminal
+of a user at every call (a dozen methods, a tenth of a second).  Returns how many methods were compiled.
+"""
+function compile_for_other_streams(for_a_file)
+    compiled = 0
+    for types in for_a_file, kind in (Base.TTY, Base.PipeEndpoint)
+        compiled += precompile(Tuple{types.parameters[1], kind, types.parameters[3:end]...}) ? 1 : 0
+    end
+    return compiled
+end
+
+"""
 Goes through the calls of a user once.  Returns what could not be gone through (empty when all of it could): a
 call that fails here is only not compiled ahead.
 """
@@ -188,6 +239,8 @@ function workload()
     failed = String[]
     scratch = mktempdir()
     unsettled = Ref(false)
+    kept = try keep_compiled(true) catch; false end
+    printing_before = try printing_compiled_for(IOStream) catch; nothing end
     stand_in = function (parts)
         script = findfirst(part -> endswith(part, ".jl"), parts)
         name = script === nothing ? "" : basename(parts[script])
@@ -210,13 +263,21 @@ function workload()
         end
         return 0
     end
+    # The guards of the calls: each is told to end when its call has ended, and sleeps for up to two seconds
+    # before it sees that.  Julia does not finish the package while a task still waits on a timer, and says so in
+    # words that a user would take for a fault, so that the workload waits for them at its end.
+    guards = Guard[]
     attempt = function (label, work)
         try
             work()
         catch problem
             push!(failed, label * ": " * first(sprint(showerror, problem), 200))
         finally
-            LAST_GUARD[] === nothing || (LAST_GUARD[].active = false)
+            guard = LAST_GUARD[]
+            if guard !== nothing
+                guard.active = false
+                any(known -> known === guard, guards) || push!(guards, guard)
+            end
         end
     end
     try
@@ -226,21 +287,41 @@ function workload()
         settings = joinpath(scratch, "paths.toml")
         write(settings, "database = '$database'\nwork = '$work'\n")
         closure = joinpath(work, "prepared", "closure")
+        # a settings file that names the folders of the runs and of the kept code as well
+        named = joinpath(scratch, "paths_named.toml")
+        write(named, "database = '$database'\nwork = '$work'\nruns = '$(joinpath(scratch, "runs"))'\n" *
+            "kept_code = '$(joinpath(scratch, "kept"))'\n")
         CHILD_STAND_IN[] = stand_in
-        redirect_stdout(devnull) do
+        # What the calls say goes to a file.  A launcher writes to a terminal, a file or a pipe, and some of what
+        # Julia compiles for writing is compiled for the kind of stream: here for the file.
+        open(joinpath(scratch, "said.txt"), "w") do said; redirect_stdio(; stdout=said, stderr=said) do
             attempt("prepare --version", () -> Prepare.main(["--version"]))
             attempt("prepare --help", () -> Prepare.main(["--help"]))
+            attempt("estimate preparation", () -> Prepare.main(["standard","--scope",scope,
+                "--paths",settings,"--estimate-only"]))
+            attempt("estimate before preparation", () -> RunFast.main(["--scenario",scenario,
+                "--scope",scope,"--paths",settings,"--estimate-only"]))
             attempt("prepare standard", () -> Prepare.main(["standard", "--scope", scope, "--paths", settings]))
             attempt("prepare closure", () -> Prepare.main(["closure", "--scope", scope, "--paths", settings,
                 "--out", closure]))
             attempt("prepare factor", () -> Prepare.main(["factor", "--scope", scope, "--paths", settings,
                 "--factor-precision", "double"]))
+            attempt("generic setup", () -> RunFast.main(["--name", "pilot", "--scenario", scenario,
+                "--scope", scope, "--paths", settings, "--setup", "generic", "--calibrate", "off",
+                "--expected-runs", "5", "--dry-run"]))
             attempt("run --version", () -> RunFast.main(["--version"]))
             attempt("run --help", () -> RunFast.main(["--help"]))
+            attempt("estimate prepared batch", () -> RunFast.main(["--scenario",scenario,scenario,
+                "--scope",scope,"--paths",settings,"--estimate-only","--long-minutes","1"]))
+            attempt("aggregation advice", () -> (RunFast.aggregation_advice(database,[scenario]); 0))
             attempt("run --dry-run", () -> RunFast.main(["--name", "a", "--scenario", scenario, "--scope", scope,
                 "--paths", settings, "--dry-run"]))
             attempt("run", () -> RunFast.main(["--name", "a", "--scenario", scenario, "--scope", scope,
                 "--paths", settings]))
+            attempt("keep work", () -> RunFast.main(["--name", "saved", "--scenario", scenario,
+                "--scope", scope, "--paths", settings, "--keep-work"]))
+            attempt("reuse a name with retained work", () -> RunFast.main(["--name", "saved",
+                "--scenario", scenario, "--scope", scope, "--paths", settings]))
             # the same name again: what the first run left is removed first
             attempt("run again under its name", () -> RunFast.main(["--name", "a", "--scenario", scenario,
                 "--scope", scope, "--paths", settings]))
@@ -253,6 +334,17 @@ function workload()
                 "--scope", scope, "--paths", settings, "--welfare", "on"]))
             attempt("run of two with the welfare decomposition", () -> RunFast.main(["--name", "f", "g",
                 "--scenario", scenario, scenario, "--scope", scope, "--paths", settings, "--welfare", "on"]))
+            attempt("session", () -> RunFast.session(["--session", "--scope", scope, "--paths", settings];
+                input=IOBuffer("--name j --scenario \"$scenario\"\nrelease\nquit\n")))
+            # with the progress display, which a terminal has by itself, and with the folders named
+            attempt("run with the progress display", () -> RunFast.main(["--name", "k", "--scenario", scenario,
+                "--scope", scope, "--paths", settings, "--progress", "on"]))
+            attempt("run with the folders named", () -> RunFast.main(["--name", "l", "--scenario", scenario,
+                "--scope", scope, "--paths", named]))
+            attempt("run again with the folders named", () -> RunFast.main(["--name", "l", "--scenario", scenario,
+                "--scope", scope, "--paths", named]))
+            attempt("prepare a closure with the progress display", () -> Prepare.main(["closure", "--scope", scope,
+                "--paths", settings, "--out", closure * "_shown", "--progress", "on"]))
             # the comparison of two runs, with a second run of the reference and with a solution of GEMPACK
             first_run, second_run, finer = (leave_run(joinpath(scratch, name), intervals, off) for (name, intervals, off)
                 in (("first", "0.5,0.5", 0.0), ("second", "0.25,0.25,0.25,0.25", 1.0e-7), ("finer", "0.5,0.5", 2.0e-7)))
@@ -268,11 +360,34 @@ function workload()
             unsettled[] = true
             attempt("run that stops", () -> RunFast.main(["--name", "d", "--scenario", scenario, "--scope", scope,
                 "--paths", settings, "--setting", "reference"]))
-        end
+            # The display of progress as a terminal has it, a line drawn over itself, written to the file, with
+            # lines of a solver's log, which the display reads while a run goes on.
+            attempt("progress display of a terminal", () -> begin
+                log = joinpath(scratch, "shown.log")
+                write(log, "")
+                shown = progress_state(log, [1.0, 2.0], [3, 3], 0.5, :solve, said, true)
+                write(log, "batch scenario=1 label=a started\npass=1 interval=1 steps=3 eval=0\n" *
+                    "gauss interval=1 iteration=1\naccepted gauss interval=1 lambda=0.25\nsubtotals interval=1\n" *
+                    "batch scenario=1 label=a completed seconds=0.5\n")
+                progress_tick!(shown)
+                progress_tick!(shown; success=true)
+                0
+            end)
+        end; end
+        printing_before === nothing || attempt("printing to a terminal and to a pipe", () ->
+            compile_for_other_streams(setdiff(printing_compiled_for(IOStream), printing_before)))
     catch problem
         push!(failed, "workload: " * first(sprint(showerror, problem), 200))
     finally
         CHILD_STAND_IN[] = nothing
+        try
+            timedwait(() -> all(guard -> guard.task === nothing || istaskdone(guard.task), guards), 6.0; pollint=0.1)
+        catch
+        end
+        # (and nothing of them stays behind: Julia cannot keep a task in a package, and fails to build it)
+        foreach(guard -> (guard.task = nothing), guards)
+        LAST_GUARD[] = nothing
+        kept && try keep_compiled(false) catch; end
         try
             rm(scratch; recursive=true, force=true)
         catch
@@ -283,5 +398,10 @@ function workload()
 end
 
 const WORKLOAD_FAILED = workload()
+
+# the three entries themselves, which the workload does not pass
+precompile(run_fast, (Vector{String},))
+precompile(prepare, (Vector{String},))
+precompile(compare_runs, (Vector{String},))
 
 end

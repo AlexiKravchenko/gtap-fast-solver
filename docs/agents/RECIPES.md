@@ -23,7 +23,7 @@ minute (after a change of the solver's code, three minutes more for the build of
 AGENTS.md has the commands and the values to expect. Use a fresh `work` folder each time you
 need a fresh preparation: `prepare.jl` refuses to overwrite.
 
-`julia tests\regression.jl` (a quarter of an hour, the same example) is the other standing check: one
+`julia tests\regression.jl` (about 40 minutes, the same example) is the other standing check: one
 test for each fault of handling found so far (statements of a scenario file passed over, a component
 shocked twice, another database under a prepared folder, files of an earlier run, files of the user
 taken away, parts of groups that do not add up, a comparison that passes NaN, base-year values in an
@@ -63,6 +63,25 @@ scope files"). Do not convert it by hand, nor ask for its `tms.shk`.
 
 Then: prepare once for the scope (if the scope is new), run, and check against `reference` (below).
 Example sets: `example_3x3/` (3×3), `aggregations/` (10×10), `scenarios/` (full database).
+
+## Run scenarios one after another from a program
+
+A call of `run_fast.jl` on a small database is nearly all start-up. For many scenarios, or one that depends
+on the last, open a session once and write one command a line to its standard input (README, "Run a
+scenario"):
+
+```powershell
+julia run_fast.jl --session --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml
+```
+
+- A line holds the options of an ordinary call (`--name cut10 --scenario example_3x3\tmsfse.cmf`); a path
+  with a blank goes between quotation marks.
+- After each command one line on standard output begins with `{"session": "done"` and holds the exit code
+  of the command. Wait for it to know that the run has ended. Commands may also be sent ahead.
+- `release` lets go of the prepared folder: send it before the folder is prepared again or deleted. `quit`,
+  or closing the input, ends the session. Its exit code is 0 if every command ended with 0.
+- Results are those of ordinary calls, file for file. A system of 50,000 unknowns or more gets a process of
+  its own for every command, so a session gains nothing there.
 
 ## A closure with swaps
 
@@ -387,7 +406,8 @@ not know and you find the cause, add it to `known_errors` in that file with the 
 | `Non-finite result: ...` | A result overflowed. The run has no results, and those of an earlier run of its name are in `replaced_run`. Try a smaller shock, and look at the cell named. |
 | `does not meet what the model file asserts` | A parameter outside what the model allows (a negative elasticity). Correct it in `default.prm`; GEMPACK stops there too. |
 | `... has ... in it, which a preparation would write to` | `prepare.jl` writes into no folder that has one of its names and not its mark. Name another folder; what a version before 2.0.0 left when it was stopped is deleted by hand. |
-| `those of the earlier run of this name are kept in ...\replaced_run` | The new run was refused or stopped. The earlier results are there, whole; the next run that ends removes them. |
+| `those of the earlier run of this name are kept in ...\replaced_run`, `those of the run before it are kept in ...\replaced_attempt` | The new run was refused or stopped, or did not pass its checks (`"passed_checks": false`). The earlier results are there, whole: in `replaced_run` until a run of the name passes its checks, in `replaced_attempt` (a run that ended without passing them) until the next run of the name has its results. |
+| `Stopped before starting. For a reviewed run add --accept-long-run.` (exit status 2, `"cancelled": true`) | The estimate carried a warning, printed above the line, and there was no terminal to ask at. Tell the user what it says; `--accept-long-run` goes on. |
 | `... is complete, but it could not be renamed to ...` | The factor is made and checked, and another program (a virus scanner, a backup) has kept a file of it open for two minutes. Close it and rename the folder: the factor need not be made again. |
 | `the Exogenous list of ... is not the closure of ...` | The scenario carries a closure of its own (a whole GEMPACK command file). Leave the list out and write what differs from `model\standard.cmf` as `Swap` statements, in the scope file too. |
 | `a run named ... is in ..., and a dry run would replace ...`, `... was not written by this solver and has ... in it` | A run takes the place of an earlier run of its name and of nothing else, and a dry run of none. Give the dry run, or the run, another `--name`. |

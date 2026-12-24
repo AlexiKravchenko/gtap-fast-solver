@@ -73,6 +73,16 @@ end
 
 @isdefined(COMPILED_LAUNCHER) || include(joinpath(@__DIR__, "launcher_common.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_shock_rules.jl"))
+include(joinpath(@__DIR__, "setup.jl"))
+include(joinpath(@__DIR__, "preparation_estimate.jl"))
+include(joinpath(@__DIR__, "aggregation_advice.jl"))
+include(joinpath(@__DIR__, "planning.jl"))
+include(joinpath(@__DIR__, "calibration.jl"))
+include(joinpath(@__DIR__, "run_estimate.jl"))
+include(joinpath(@__DIR__, "low_memory.jl"))
+include(joinpath(@__DIR__, "reduced_cache.jl"))
+include(joinpath(@__DIR__, "run_cleanup.jl"))
+include(joinpath(@__DIR__, "session.jl"))
 
 # Run as it is (not as the compiled launcher), the file is glue that Julia should not optimise: compiled with
 # full optimisation, Julia spent 9 to 13 seconds on it at every call before the first line ran (measured for
@@ -124,17 +134,31 @@ solver_threads(factor) = filesize(joinpath(factor, "handle.pds")) >= 2^30 ? SOLV
 # GTAP 12b keeps about 90, a tariff scenario with shocks of 145 per cent 230); a direction is 13 MB of memory
 const KEPT_DIRECTIONS = "128"
 const KEPT_DIRECTIONS_MOST = "256"
-const OPTIONS = ["name", "scenario", "setting", "shock-path", "acceleration", "kept-directions", "factor-precision", "factor-form", "standard",
+const OPTIONS = ["setup", "calibrate", "stage-mode", "expected-runs", "name", "scenario", "setting", "shock-path", "acceleration", "kept-directions", "factor-precision", "factor-form", "standard",
     "closure", "scope", "db", "base-cmf", "model-dir", "project", "out", "correction-store", "heap-hint", "guard-gb",
-    "from-files", "kept-code", "collect-statements", "dry-run", "paths", "integrated-reports", "extra-sweeps",
-    "refine-limit", "behaviour-check", "diagnose", "welfare", "subtotals", "version", "help"]
+    "from-files", "kept-code", "keep-work", "memory-mode", "collect-statements", "dry-run", "paths", "integrated-reports", "extra-sweeps",
+    "refine-limit", "behaviour-check", "diagnose", "welfare", "subtotals", "session", "version", "help", PLAN_OPTIONS...]
 
 const HELP = """
 julia run_fast.jl --name NAME [NAME ...] --scenario FILE [FILE ...] [options]
 
+$PLAN_HELP
+  An estimate needs no --name. Without preparation it includes a provisional preparation budget.
+
+  --setup auto|generic|specialized|stock   code selection (default auto, stock uses the old size rule)
+  --calibrate auto|now|off  reuse or measure local timings, force a paired pilot, or bypass timing profiles
+  --expected-runs N         similar cases planned, including this batch (default number of scenarios)
+  --stage-mode auto|sequential|batched    optional scheduling override above the one-thread range
+  --memory-mode auto|standard|reduced    choose a smaller cached factor under memory pressure (default auto)
+                            reduced defaults to sequential stages and 8G. A saved reduced factor
+                            can also run with --stage-mode batched and a default 12G hint
   --name NAME ...           name of the run (its folder under --out; a run takes the place of an earlier one of
                             the name); several names, with as many scenario files, run one after another in one
                             solver process
+  --session                 read the commands from standard input, one a line, with the options of this list, and keep
+                            the solver loaded between them: for one scenario after another on a small database.
+                            Options given with it hold for every command.  `release` ends the solver process, before a
+                            prepared folder is deleted; `quit` or the end of the input ends the session
   --scenario FILE ...       scenario file: the swaps and shocks, in GEMPACK's command-file language; an experiment
                             of RunGTAP (.exp) is one, its shocks by target%, rate%, select or uniform included
   --scope FILE              scope file of the prepared matrix; the scenario is padded to it with zero shocks
@@ -194,6 +218,7 @@ given for one call instead:
                             do not depend on it
   --from-files              start the solver from its script files and compile everything in the run
   --collect-statements      after a change of the solver's scripts: renew the list of methods compiled ahead
+  --keep-work               retain native scratch files even after a successful run (for debugging)
   --dry-run                 write the command files and the settings of the run, print the launch command, start
                             nothing (refused under the name of a run that is there: it removes nothing; and for a
                             model of your own that is not condensed as it stands: prepare it first)
@@ -319,6 +344,8 @@ has_run(root) = !isempty(present(root, ("solve.log", "results", "work"))) ||
 
 # Where the files of an earlier run of the name wait until the run that takes its place has its results.
 const REPLACED = "replaced_run"
+# Where a run that ended after that one waits while the next run of the name is made (put_aside).
+const ATTEMPT = "replaced_attempt"
 
 """
 A run has a folder of its own, <out>\\<name>: a new one, or that of an earlier run of the name, whose place it takes
@@ -329,10 +356,11 @@ of another dry run.
 """
 function refuse_folder(root, name; dry_run=false)
     ispath(root) && !isdir(root) && error("$root is a file: give the run another --name, or another --out")
-    waiting = joinpath(root, REPLACED)
-    (isdir(waiting) ? isempty(contents(waiting)) || written_by_launcher(waiting) : !ispath(waiting)) || error("$waiting was ",
-        "not written by this solver, and a run would keep the files of an earlier run of its name there: give the run ",
-        "another --name, or another --out")
+    for waiting in joinpath.(root, (REPLACED, ATTEMPT))
+        (isdir(waiting) ? isempty(contents(waiting)) || written_by_launcher(waiting) : !ispath(waiting)) || error("$waiting was ",
+            "not written by this solver, and a run would keep the files of an earlier run of its name there: give the run ",
+            "another --name, or another --out")
+    end
     if !written_by_launcher(root)
         there = present(root, (run_files(name)..., "results", "work"))
         isempty(there) || error("$root was not written by this solver and has ", join(there, ", "), " in it, which ",
@@ -375,65 +403,100 @@ end
 """
 Makes way for a run in the folder of an earlier run of its name: read as this run's, a welfare file, the parts of groups of
 shocks or a diagnosis of before would be wrong.  The files of a run that ended are put aside, into replaced_run\\, until
-this run has its results (settle_replaced): a call that fails takes nothing away.  Those of a run that did not end are
-removed, and what is in replaced_run\\ then stays there; those of one whose results are not whole are put aside if nothing
-is there.  Only files the solver wrote are moved or removed, by their
-names; anything else in the folder stays.  The configuration stays in its place until it is written over, since it says
-whose folder this is.  Returns whether there were results, and what stays in results\\.
+this run has its results and has passed its checks (settle_replaced): a call that fails takes nothing away.  Where a run
+waits there already, the run that ended after it did not pass its checks; it is put aside too, into replaced_attempt\\,
+until this run has its results.  Those of a run that did not end are removed, and what waits then stays where it is; those of
+one whose results are not whole are put aside if nothing is there.  Only files the solver wrote are moved or removed, by
+their names; anything else in the folder stays.  The configuration stays in its place until it is written over, since it
+says whose folder this is.  Returns whether there were results, and what stays in results\\.
 """
 function put_aside(root, name)
-    results, waiting = joinpath(root, "results"), joinpath(root, REPLACED)
+    results, waiting, attempt = joinpath(root, "results"), joinpath(root, REPLACED), joinpath(root, ATTEMPT)
     there = contents(results)
     ours = filter(is_result_file, there)
     moved = Pair{String,String}[]
+    place = ""
+    # the files of the run of this folder into another, from which those of a run before it go first
+    function set_aside(into)
+        place = into
+        remove_run(into, name)                               # of a run before that one
+        mkpath(joinpath(into, "results"))
+        cp(joinpath(root, "configuration.json"), joinpath(into, "configuration.json"); force=true)
+        for file in left_by_run(root, name)
+            file == "configuration.json" && continue
+            move_file(joinpath(root, file), joinpath(into, file))
+            push!(moved, joinpath(root, file) => joinpath(into, file))
+        end
+    end
     try
-        if has_results(root) || isfile(joinpath(results, "summary.csv")) && !written_by_launcher(waiting)
-            remove_run(waiting, name)                        # of a run before that one
-            mkpath(joinpath(waiting, "results"))
-            cp(joinpath(root, "configuration.json"), joinpath(waiting, "configuration.json"); force=true)
-            for file in left_by_run(root, name)
-                file == "configuration.json" && continue
-                move_file(joinpath(root, file), joinpath(waiting, file))
-                push!(moved, joinpath(root, file) => joinpath(waiting, file))
-            end
+        if !has_results(waiting) && (has_results(root) ||
+                isfile(joinpath(results, "summary.csv")) && !written_by_launcher(waiting))
+            set_aside(waiting)
+        elseif has_results(root)
+            # A run waits already, kept because the run that ended after it did not pass its checks.  That run has
+            # whole results too, and they were removed here, before the next run had any: one that then failed or
+            # was stopped had taken them.
+            set_aside(attempt)
         else
             remove_run(root, name; keep_mark=true)
         end
     catch problem
         # as it was: the files that were moved go back
         foreach(((from, to),) -> move_file(to, from), reverse(moved))
-        isempty(moved) || remove_run(waiting, name)
+        # (and the folder they were to wait in: left empty, it would be taken for a folder of another program)
+        isempty(place) || try remove_waiting(place, name) catch; end
         error("the files of the earlier run named $name in $root cannot be moved (", sprint(showerror, problem),
             "): close the program that has a file of it open, or give the run another --name")
     end
     return !isempty(ours), setdiff(there, ours)
 end
 
-"""
-After a run: what it has replaced goes when it has its results.  When it has none (it was refused, stopped or cut off), the
-earlier run stays in replaced_run\\, and this says so.
-"""
-function settle_replaced(root, name)
-    waiting = joinpath(root, REPLACED)
-    written_by_launcher(waiting) || return nothing
-    if !has_results(root)
-        println("run $name has no results; those of the earlier run of this name are kept in $waiting")
-        return nothing
-    end
+"Removes what a run of the name left where it waited, and the folder when nothing else is in it."
+function remove_waiting(folder, name)
+    remove_run(folder, name)
+    foreach(place -> isdir(place) && isempty(contents(place)) && rm(place; recursive=true),
+        (joinpath(folder, "results"), folder))
+    return nothing
+end
+
+"The same, after a run: one that cannot be removed is said to be there, and is not needed."
+function discard_waiting(folder, name)
     try
-        remove_run(waiting, name)
-        foreach(folder -> isdir(folder) && isempty(contents(folder)) && rm(folder; recursive=true),
-            (joinpath(waiting, "results"), waiting))
+        remove_waiting(folder, name)
     catch problem
-        println("note: the files of the earlier run named $name in $waiting could not be removed (",
+        println("note: the files of the earlier run named $name in $folder could not be removed (",
             sprint(showerror, problem), "); they are not needed")
     end
+    return nothing
+end
+
+"""
+After a run: the run that ended before it and waited in replaced_attempt\\ goes when this one has its results; the run in
+replaced_run\\ goes when this one has its results and has passed its checks (`accepted`).  What stays is said, with where it is.
+"""
+function settle_replaced(root, name, accepted=true)
+    waiting, attempt = joinpath(root, REPLACED), joinpath(root, ATTEMPT)
+    whole = has_results(root)
+    if written_by_launcher(attempt)
+        whole ? discard_waiting(attempt, name) :
+            println("run $name has no results; those of the run before it are kept in $attempt")
+    end
+    written_by_launcher(waiting) || return nothing
+    if !whole || !accepted
+        println("run $name ", whole ? "did not pass all checks" : "has no results",
+            "; those of the earlier run of this name are kept in $waiting")
+        return nothing
+    end
+    discard_waiting(waiting, name)
     return nothing
 end
 
 function settings_of(options)
     names = get(options, "name", String[])
     scenarios = [normpath(path) for path in get(options, "scenario", String[])]
+    if isempty(names) && (haskey(options,"estimate-only") || haskey(options,"suggest-map"))
+        names=["preview_$i" for i in eachindex(scenarios)]
+    end
     isempty(names) && error("--name is required (julia run_fast.jl --help)")
     isempty(scenarios) && error("--scenario is required (julia run_fast.jl --help)")
     length(names) == length(scenarios) || error("one --scenario file for every --name")
@@ -457,13 +520,20 @@ function settings_of(options)
     # stops the call here, with its line
     given_scenarios, given_scope = scenarios, one_path(options, "scope", nothing)
     plain = Dict{String,String}()
-    in_plain(path) = get!(() -> GTAPShockRules.plain_command_file(path, db, joinpath(model_dir, "gtapv7.tab")), plain, normpath(abspath(path)))
+    in_plain(path) = get!(() -> printed_at_end(said -> GTAPShockRules.plain_command_file(path, db,
+        joinpath(model_dir, "gtapv7.tab"); log=said)), plain, normpath(abspath(path)))
     scenarios = in_plain.(given_scenarios)
     for path in scenarios
         GTAPCommandFile.shock_statements(path)
         GTAPCommandFile.swap_statements(path)
     end
+    expected = tryparse(Int, one(options, "expected-runs", string(length(names))))
+    expected !== nothing && expected >= length(names) || error("--expected-runs must be an integer at least as large as this batch")
     return (
+        setup=choice(options,"setup",SETUP_MODES,"auto"),
+        memory_mode=choice(options,"memory-mode",MEMORY_MODES,"auto"),
+        stage_mode=choice(options,"stage-mode",STAGE_MODES,"auto"),
+        calibrate=choice(options,"calibrate",("auto","now","off"),"auto"), expected=expected,
         names=names, scenarios=scenarios, given_scenarios=given_scenarios,
         setting=choice(options, "setting", sort(collect(keys(SETTINGS))), "accurate"),
         # the parts of a welfare decomposition and of groups of shocks are sums along the path, and the path taken
@@ -490,15 +560,22 @@ function settings_of(options)
         project=one_path(options, "project", places.project),
         out=out, correction_store=one_path(options, "correction-store", nothing),
         heap_hint=one(options, "heap-hint", "18G"), guard_gb=parse(Float64, one(options, "guard-gb", "3.0")),
-        from_files=haskey(options, "from-files"),
+        from_files=haskey(options, "from-files"), keep_work=haskey(options,"keep-work"),
         kept_code=folder_or_stop(one_path(options, "kept-code", places.kept_code), "kept-code"),
         collect=haskey(options, "collect-statements"), dry_run=haskey(options, "dry-run"),
     )
 end
 
-function main(arguments)
+function main(arguments; retry=nothing, attempt=nothing)
+    "--session" in arguments && return session(arguments)
+    return with_pending_factor() do pending
+        launch_scenarios(arguments,retry,pending)
+    end
+end
+
+function launch_scenarios(arguments,retry,pending)
     positional, options = read_options(arguments; many=["name", "scenario"],
-        flags=["from-files", "collect-statements", "dry-run", "version", "help"], known=OPTIONS)
+        flags=["from-files", "keep-work", "collect-statements", "dry-run", "version", "help", PLAN_FLAGS...], known=OPTIONS)
     if haskey(options, "version")
         println("gtap-fast-solver ", solver_version(HERE))
         return 0
@@ -508,7 +585,15 @@ function main(arguments)
         return 0
     end
     isempty(positional) || error("unexpected argument ", positional[1], " (julia run_fast.jl --help)")
+    opts = plan_options(options)
+    if retry !== nothing
+        options["memory-mode"] = ["standard"]
+        options["stage-mode"] = ["sequential"]
+        options["calibrate"] = ["off"]
+        get!(options,"heap-hint",["8G"])
+    end
     args = settings_of(options)
+    opts.preview && args.dry_run && error("Use either --estimate-only or --dry-run")
     args.extra_sweeps >= 0 || error("--extra-sweeps takes a number from 0 up")
     args.refine_limit > 0.0 || error("--refine-limit takes a positive number")
     spec = SETTINGS[args.setting]
@@ -519,6 +604,20 @@ function main(arguments)
     # the factor of the standard closure: factor\, or factor_double\ for the one in double precision; the factor by
     # rows that was added to an older preparation (factor_rows\) if there is one
     factor = factor_folder(args.standard, args.factor_precision; form=args.factor_form)
+    if opts.preview && !isfile(joinpath(factor,"checkpoint.complete"))
+        args.memory_mode == "reduced" && error("A reduced estimate needs a prepared standard row factor. ",
+            "Prepare it first with prepare.jl standard --factor-form rows --factor-precision single.")
+        args.scope===nothing || foreach(s->zero_shocks(s,args.scope),args.scenarios)
+        shape=setup_shape(args.db)
+        generic=setup_default(args.db,args.model_dir,HERE,args.setup)
+        stage=args.stage_mode=="auto" ? (shape.rows<SMALL_SYSTEM_UNKNOWNS ? "sequential" : "batched") : args.stage_mode
+        info=JsonObject(["route"=>(generic ? "generic_" : "specialized_")*stage])
+        plan=run_estimate(args,factor,"preview",fill("",length(args.names)),info;prepared=false)
+        _,estimate=select_plan(plan,opts,args.db,vcat(args.base_cmf,args.scenarios),args.out,args.guard_gb;
+            model_dir=args.model_dir,advice_options=plan.advice_options)
+        println(json(JsonObject(["estimate_only"=>true,"estimate"=>estimate])))
+        return 0
+    end
     form = factor_form(args.standard, basename(factor))
     args.factor_form in ("best", form) || error("the factor in $factor is by $form; this folder has none by ",
         args.factor_form, form == "columns" ? " (julia prepare.jl factor --scope FILE adds one by rows)" : "")
@@ -548,12 +647,79 @@ function main(arguments)
     # stops with what a model folder holds if a file is missing, or if its compiled files are not those of its model
     # file; a folder without files of TABLO is condensed here (gtapv7.jct/gtapv7.jcs), but for a dry run, which makes
     # nothing of a model.  After the prepared folders: without them there is no run to condense it for
-    model = model_files(args.model_dir, HERE; condense=!args.dry_run)
+    model = (tab=joinpath(args.model_dir,"gtapv7.tab"),sti=joinpath(args.model_dir,"gtapv7.sti"))
+    if args.dry_run || !isfile(model.tab) || !isfile(model.sti)
+        model_files(args.model_dir,HERE;condense=false)
+    end
     roots = [joinpath(args.out, name) for name in args.names]
     first_root = roots[1]
     # a small system takes the stages of a sweep one after another (stages_in_turn, launcher_common.jl)
     stages = stages_in_turn(args.standard, basename(factor))
 
+    # every run in a folder of its own.  Everything is read, and everything that can stop the call looked at, before
+    # a file in the folder is touched: a scenario may be the command file of the run that this one replaces
+    opts.preview || foreach((name, root) -> refuse_folder(root, name; dry_run=args.dry_run), args.names, roots)
+    opts.preview || foreach(check_work_path, roots)
+    base = plain_text(args.base_cmf)
+    padding = [args.scope === nothing ? String[] : zero_shocks(scenario, args.scope) for scenario in args.scenarios]
+    texts = [command_text(base, scenario, lines) for (scenario, lines) in zip(args.scenarios, padding)]
+    shocked = [sort(collect(shocked_variables(scenario))) for scenario in args.scenarios]
+    # by these the comparison knows two runs that must have the same results
+    model_sum = model_digest(model)
+    closure_sums = [closure_digest(args.base_cmf, scenario) for scenario in args.scenarios]
+    small, in_turn, setup_info = calibration_choice(args,options,factor,model_sum,closure_sums,stages;preview=true)
+    plan=run_estimate(args,factor,model_sum,closure_sums,setup_info)
+    cache = reduced_location(args,factor,model_sum,closure_sums)
+    eligible = cache !== nothing && form=="rows" && args.factor_precision=="single" &&
+        args.closure === nothing && is_builtin_model(args.model_dir,HERE) && !args.collect &&
+        all(==(first(closure_sums)),closure_sums) && isfile(joinpath(factor,"handle.pds")) &&
+        all(path -> isempty(GTAPCommandFile.swap_statements(path)),args.scenarios)
+    mode = memory_choice(args,options,plan; eligible,ready=cache !== nothing && ispath(cache),factor)
+    if mode.reduced
+        if may_overlap_reduced(args,mode,in_turn,plan)
+            hint = haskey(options,"heap-hint") ? args.heap_hint : "12G"
+            candidate = merge(mode.args,(;stage_mode="batched",heap_hint=hint))
+            _,_,info = calibration_choice(candidate,options,factor,model_sum,closure_sums,stages;preview=true)
+            trial = run_estimate(candidate,factor,model_sum,closure_sums,info;speed=plan.speed)
+            if standard_fits(trial,args.guard_gb)
+                mode = merge(mode,(;args=candidate))
+            end
+        end
+        args = mode.args
+        small,in_turn,setup_info = calibration_choice(args,options,factor,model_sum,closure_sums,stages;preview=true)
+        plan = run_estimate(args,factor,model_sum,closure_sums,setup_info;speed=plan.speed)
+    elseif retry !== nothing && !standard_fits(plan,args.guard_gb)
+        println(stderr,"Standard fallback would exceed available memory. Keep the previous results and try an aggregation.")
+        # (the record of the attempt with the reduced factor closes the call: a program that reads the closing
+        # line had nothing without it)
+        attempt === nothing || println(json(push!(attempt,
+            "standard_fallback" => "not started: the standard factor would exceed the available memory")))
+        return 2
+    end
+    push!(setup_info,"memory_mode"=>(mode.reduced ? "reduced" : "standard"),"memory_reason"=>mode.reason)
+    retry === nothing || push!(setup_info,"standard_fallback"=>retry)
+    decision,estimate=select_plan(plan,opts,args.db,vcat(args.base_cmf,args.scenarios),args.out,args.guard_gb;
+        model_dir=args.model_dir,dry=args.dry_run,advice_options=plan.advice_options,extra_warnings=mode.warnings)
+    if decision!=:run
+        println(json(JsonObject(["estimate_only"=>decision==:preview,"cancelled"=>decision==:stop,"estimate"=>estimate])))
+        return decision==:preview ? 0 : 2
+    end
+    model=model_files(args.model_dir,HERE;condense=!args.dry_run)
+    if plan.pilot>0
+        meter=start_progress("",[plan.pilot],[0],0.0;mode=opts.mode,kind=:calibrate)
+        ok=false
+        try
+            ordinary = merge(options,Dict("memory-mode"=>["standard"]))
+            small,in_turn,setup_info=calibration_choice(args,ordinary,factor,model_sum,closure_sums,stages)
+            push!(setup_info,"memory_mode"=>"standard","memory_reason"=>mode.reason)
+            ok=haskey(Dict(setup_info),"pilot_seconds")
+        finally
+            finish_progress(meter,ok)
+        end
+        plan=run_estimate(args,factor,model_sum,closure_sums,setup_info;speed=plan.speed)
+        opts.mode=="off" || println("Updated estimate after the trial  ~",progress_time(plan.seconds)," left.")
+    end
+    stages = merge(stages,(in_turn=in_turn,))
     # the solver's options: the same for every scenario of the process
     settings = Pair{String,String}[
         "batch-manifest" => joinpath(first_root, "cases.csv"), "model-dir" => args.model_dir,
@@ -609,34 +775,22 @@ function main(arguments)
         push!(case, "closure-low-rank-block-solve" => "true", "closure-low-rank-batch-size" => "20")
     end
 
-    # every run in a folder of its own.  Everything is read, and everything that can stop the call looked at, before
-    # a file in the folder is touched: a scenario may be the command file of the run that this one replaces
-    foreach((name, root) -> refuse_folder(root, name; dry_run=args.dry_run), args.names, roots)
-    base = plain_text(args.base_cmf)
-    padding = [args.scope === nothing ? String[] : zero_shocks(scenario, args.scope) for scenario in args.scenarios]
-    texts = [command_text(base, scenario, lines) for (scenario, lines) in zip(args.scenarios, padding)]
-    shocked = [sort(collect(shocked_variables(scenario))) for scenario in args.scenarios]
-    # by these the comparison knows two runs that must have the same results
-    model_sum = model_digest(model)
-    closure_sums = [closure_digest(args.base_cmf, scenario) for scenario in args.scenarios]
     # the options of each scenario: those of the list above and its own path of the shocks
     cases = [vcat(case, ["shock-path" => path]) for path in args.shock_paths]
 
-    # A small database (small_database, launcher_common.jl).  The code written for the model is asked for in its
-    # generic form, which is compiled with the solver for the standard model and kept, once for all small
-    # databases, for any other: such a run compiles nothing of the model.
-    small = small_database(args.db)
     trace = joinpath(first_root, "compile_trace.txt")
     if args.from_files
         launch = [julia_program(), "--heap-size-hint=$(args.heap_hint)", "--threads=$(solver_threads(factor))", "--startup-file=no",
             "--project=$(args.project)", joinpath(HERE, "scripts", "run_gtap_gragg_condensed_batch.jl")]
-        environment = nothing
+        environment = Pair{String,String}[]
     else
         launch = [julia_program(), "--heap-size-hint=$(args.heap_hint)", "--threads=$(solver_threads(factor))", "--startup-file=no",
             "--trace-compile=$trace", "--project=$PACKAGE", joinpath(PACKAGE, "run.jl")]
         environment = ["GTAP_COMPILED_CODE" => args.kept_code]
-        small && push!(environment, "GTAP_GENERATED_CODE_GENERIC" => "1")
+        push!(environment, "GTAP_GENERATED_CODE_GENERIC" => (small ? "1" : "0"))
     end
+    staged = reduced_environment!(environment,mode,cache,args.dry_run)
+    mode.cold && !args.dry_run && (pending[] = staged)
     for (key, value) in settings
         push!(launch, "--" * key, value)
     end
@@ -644,6 +798,8 @@ function main(arguments)
     guard = build_seconds = keep_seconds = collected = nothing
     kept_lines = String[]
     status, seconds = 1, 0.0
+    scratch = RunScratch[]
+    workdirs = String[]
     try
         for (name, root, scenario, zeros_added, shock_path, own_case, closure_sum) in
                 zip(args.names, roots, args.given_scenarios, length.(padding), args.shock_paths, cases, closure_sums)
@@ -654,9 +810,12 @@ function main(arguments)
                     join(left[1:min(8, end)], ", "), length(left) > 8 ? " and $(length(left) - 8) more" : "")
             end
             # the configuration first: it marks the folder as the solver's
-            mkpath(joinpath(root, "work"))
+            work = scenario_work(root, args.dry_run)
+            push!(workdirs, work)
             write(joinpath(root, "configuration.json"), json(JsonObject([
-                    "name" => name, "setting" => args.setting, "shock_path" => shock_path,
+                    "work_dir" => work, "keep_work" => args.keep_work,
+                    "reduced_factor" => (mode.reduced ? cache : nothing),
+                    "estimate"=>estimate, "setup" => setup_info, "name" => name, "setting" => args.setting, "shock_path" => shock_path,
                     "welfare" => args.welfare, "subtotals" => args.subtotals,
                     "acceleration" => args.acceleration, "kept_directions" => args.kept_directions,
                     "factor_precision" => args.factor_precision,
@@ -676,18 +835,18 @@ function main(arguments)
         open(joinpath(first_root, "cases.csv"), "w") do stream
             write(stream, csv_line(["label", "scenario_cmf", "work_dir", "out_dir", "runner_args",
                 "behaviour_check_shocked"]), "\r\n")
-            for (name, root, text, variables, own_case) in zip(args.names, roots, texts, shocked, cases)
+            for (name, root, work, text, variables, own_case) in zip(args.names, roots, workdirs, texts, shocked, cases)
                 cmf = joinpath(root, name * ".cmf")
                 write_ascii(cmf, text)
                 # the behaviour check is made by the solver process at the end of the scenario: the variables the
                 # scenario shocks go with the case (joined with +; - for none); an empty field means no check there
-                write(stream, csv_line([name, cmf, joinpath(root, "work"), joinpath(root, "results"),
+                write(stream, csv_line([name, cmf, work, joinpath(root, "results"),
                     join(("$key=$value" for (key, value) in own_case), ";"),
                     args.behaviour_check == "off" ? "" : (isempty(variables) ? "-" : join(variables, "+"))]), "\r\n")
             end
         end
         if args.dry_run
-            println(json(JsonObject(["dry_run" => true, "names" => args.names, "cases" => joinpath(first_root, "cases.csv"),
+            println(json(JsonObject(["dry_run" => true, "estimate"=>estimate, "setup" => setup_info, "names" => args.names, "cases" => joinpath(first_root, "cases.csv"),
                 "launch" => launch])))
             return 0
         end
@@ -695,9 +854,18 @@ function main(arguments)
 
         guard = start_guard(args.guard_gb)
         open(log_path, "w") do log
-            args.from_files || (build_seconds = prepare_package(HERE, args.project, args.kept_code, log, guard))
+            if !args.from_files
+                build_seconds=tracked_setup(()->prepare_package(HERE,args.project,args.kept_code,log,guard),plan.pending,opts.mode)
+            end
+            if !args.keep_work
+                for (root,work) in zip(roots,workdirs)
+                    push!(scratch, reserve_scratch(root,work,!stages.in_turn))
+                end
+            end
             started = time()
-            status = run_child(launch, log; guard=guard, environment=environment)
+            status = tracked_child(launch,log,log_path,plan.costs,
+                fill(spec.sweeps*length(spec.intervals),length(args.names)),
+                plan.startup+(args.from_files ? plan.cold : plan.cold/2),opts.mode,guard,environment)
             seconds = seconds_since(started)
             if !args.from_files && status == 0
                 refresh = String[]
@@ -712,12 +880,15 @@ function main(arguments)
                         build_seconds = something(build_seconds, 0.0) + something(again, 0.0)
                     end
                 end
-                keep_seconds, kept_lines = keep_code(HERE, args.kept_code, trace, log, guard, refresh)
+                keep_seconds, kept_lines = keep_code(HERE,args.kept_code,trace,log,guard,refresh;
+                    mode=opts.mode,estimate=plan.cold>0 ? plan.cold/2 : NaN)
             end
         end
+    catch
+        args.dry_run || foreach((root,name) -> settle_replaced(root,name,false), roots, args.names)
+        rethrow()
     finally
         guard === nothing || (guard.active = false)
-        args.dry_run || foreach(settle_replaced, roots, args.names)
     end
 
     solves = Union{Nothing,Float64}[]
@@ -860,6 +1031,7 @@ function main(arguments)
     guarded = guarded_note(own)
     guarded === nothing || status != 0 || println("note: this database lacks flows the model counts on, and the ",
         "solver guards them itself: ", guarded, " (", joinpath(own, "guarded.txt"), ")")
+    accuracy_ok = falses(length(roots))
     for (number, (name, root)) in enumerate(zip(args.names, roots))
         accuracy = joinpath(root, "results", "collocation_accuracy.csv")
         isfile(accuracy) || continue
@@ -868,16 +1040,26 @@ function main(arguments)
         residual_column = findfirst(==("maximum_scaled_stage_residual"), header)
         interval_column = findfirst(==("interval"), header)
         (residual_column === nothing || interval_column === nothing) && continue
+        intervals_seen = 0
+        valid = true
         for line in lines[2:end]
             isempty(strip(line)) && continue
             fields = csv_fields(line)
+            if mode.reduced && (length(fields) < max(interval_column,residual_column) ||
+                    tryparse(Float64,fields[residual_column]) === nothing)
+                valid = false
+                break
+            end
             value = parse(Float64, fields[residual_column])
+            intervals_seen += 1
+            valid &= isfinite(value) && 0 <= value <= threshold && fields[interval_column] == string(intervals_seen)
             value > threshold || continue
             push!(unsettled, number)
             push!(refine, "needs refinement: run $name, interval $(fields[interval_column]), stage residual " *
                 "$(round(value; sigdigits=2)) above $threshold; confirm with a finer setting before using " *
                 "the results")
         end
+        accuracy_ok[number] = valid && intervals_seen == length(spec.intervals)
     end
     foreach(println, refine)
     # a run that stopped or did not settle: what its part of the log and the database point to, and the swap to try.
@@ -920,6 +1102,8 @@ function main(arguments)
     end
     foreach(println, kept_lines)
     compiled = length(compile_lines(trace))
+    # (the estimate and the choices of the launcher stand behind what says how the run went: at the head of the
+    # record they pushed its name and its exit code out of sight)
     record = JsonObject([
         "name" => args.names[1], "setting" => args.setting, "shock_path" => args.shock_paths[1],
         "welfare" => args.welfare,
@@ -932,6 +1116,7 @@ function main(arguments)
         "statements_collected" => collected, "model" => model_label(args.model_dir, HERE),
         "needs_refinement" => !isempty(refine), "extra_sweeps" => extra_taken[1],
         "behaviour_check" => behaviour[1], "solver_version" => solver_version(HERE),
+        "estimate" => estimate, "setup" => setup_info,
     ])
     welfare[1] === nothing || push!(record, "welfare_decomposition" => JsonObject(welfare[1]))
     subtotals[1] === nothing || push!(record, "subtotals" => JsonObject(subtotals[1]))
@@ -953,6 +1138,40 @@ function main(arguments)
             "keeps it beside the other if it is the better one (once; for GTAP 12b it takes as long as the ",
             "factor of the preparation did, 7 minutes on a fast machine and 30 on a 32 GB laptop, and 15.6 GB of ",
             "disk; runs then take an eighth to a quarter less time)")
+    accepted = status == 0 && !guard.stopped && isempty(refine) &&
+        accepted_batch(args, roots, solves, accuracy_ok, length(spec.intervals), behaviour, welfare, subtotals)
+    # (the time of a run in a session has no start of a process in it, which the history of later calls would miss)
+    if accepted && !args.collect && (args.from_files || plan.cold==0) && KEPT_SOLVER[] === nothing
+        record_times(plan,solves,seconds;log=log_path)
+    end
+    # The reduced factor has served when the solver process ended well.  What the checks of the run then say (an
+    # interval that needs refinement, a gap of the behaviour check) is a matter of the scenario and of the setting:
+    # every linear solve is tested on the full matrix, whichever factor preconditions it.  Such a run kept its factor
+    # from being stored and was solved a second time with the standard factor, to end as it had ended.
+    served = status == 0 && !guard.stopped
+    if mode.reduced
+        outcome = mode.cold ? finish_reduced_cache(staged,cache,served) : (served ? "reused" : "rejected")
+        pending[] = ""
+        push!(record,"reduced_factor"=>cache,"reduced_cache"=>outcome)
+    end
+    foreach((root,name) -> settle_replaced(root,name,accepted), roots, args.names)
+    cleanup = cleanup_runs(args, roots, scratch, accepted)
+    # passed_checks: the run ended, no interval needs refinement, and the checks that were asked for (of behaviour,
+    # of the welfare decomposition, of the groups of shocks) found nothing.  It decides what is cleared away.
+    push!(record, "passed_checks" => accepted, "cleanup" => cleanup)
+    if mode.reduced && !served && !guard.stopped
+        # A fresh worker releases every byte of the rejected factor before
+        # loading the ordinary one. Keep the failed attempt for diagnosis.
+        saved = mktempdir(first(workdirs);prefix="reduced_attempt_",cleanup=false)
+        cp(log_path,joinpath(saved,"solve.log"))
+        cp(joinpath(first_root,"configuration.json"),joinpath(saved,"configuration.json"))
+        write(joinpath(saved,"attempt.json"),json(record))
+        # a saved factor that the solver refuses is refused at every later call, and nothing but this names it
+        refused = !mode.cold && occursin(r"Reduced (checkpoint|matrix|factor)[^\n]*(failed|mismatch)", read(log_path, String))
+        println(stderr,"Reduced solve was not accepted. Checking the standard fallback. Attempt saved in ",saved,
+            refused ? ". The saved reduced factor in $cache was refused: delete that folder to have it made again" : "")
+        return main(arguments;retry=saved,attempt=record)
+    end
     println(json(record))
     flush(stdout)
     return status

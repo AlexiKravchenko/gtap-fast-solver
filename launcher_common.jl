@@ -400,6 +400,7 @@ mutable struct Guard
     process::Union{Nothing,Base.Process}
     stopped::Bool
     active::Bool
+    task::Union{Nothing,Task}       # the task that watches: it ends within two seconds of `active` being false
 end
 
 # The guard that was started last: a call that stops with an error leaves it running, which the build of the compiled
@@ -408,16 +409,16 @@ const LAST_GUARD = Ref{Union{Nothing,Guard}}(nothing)
 
 "Background task: reports falling free commit and stops the running child if it falls below the limit."
 function start_guard(limit::Real)
-    guard = LAST_GUARD[] = Guard(limit, 1.0e9, nothing, false, true)
-    @async while guard.active
+    guard = LAST_GUARD[] = Guard(limit, 1.0e9, nothing, false, true, nothing)
+    guard.task = @async while guard.active
         free = free_commit_gb()
         if free < guard.lowest - 2.0
             guard.lowest = free
-            println("free commit down to ", round(free; digits=1), " GB")
+            progress_notice("free commit down to ", round(free; digits=1), " GB")
             flush(stdout)
         end
         if free < guard.limit && guard.process !== nothing && process_running(guard.process)
-            println("free commit ", round(free; digits=1), " GB is below ", guard.limit, " GB: stopping Julia")
+            progress_notice("free commit ", round(free; digits=1), " GB is below ", guard.limit, " GB: stopping Julia")
             flush(stdout)
             guard.stopped = true
             kill(guard.process)
@@ -436,19 +437,50 @@ end
 # so that their methods are compiled; no process is started then: this function stands in for each child, leaves
 # the files that child would leave and gives its exit code.  Nothing in a call of a user.
 const CHILD_STAND_IN = Ref{Any}(nothing)
+# While a session is open (session.jl): the function that hands a run to the solver process that stays.  It gives the
+# exit code of the run, or nothing for a command that is to be started as a process of its own.
+const KEPT_SOLVER = Ref{Any}(nothing)
+include(joinpath(@__DIR__,"progress.jl"))
+
+"What the launcher says of a child process it has started."
+child_notice(program, pid, lifted) = progress_notice("power throttling switched off for ", program, " ", pid, ": ", lifted)
+
+"""
+What `work(stream)` writes to its stream, printed when it has ended, whether it ended well or with an error.  For a
+function whose method is compiled for the kind of stream it is given: the launcher's own output is a terminal for one
+user and a file or a pipe for another, and such a method was compiled again at every call (a tenth of a second for the
+reading of a scenario file).  The stream here is always of one kind.
+"""
+function printed_at_end(work)
+    said = IOBuffer()
+    try
+        return work(said)
+    finally
+        print(String(take!(said)))
+    end
+end
 
 """
 Run a command with its output (standard output and errors together) appended to the open log, opted out of power
 throttling and watched by the guard.  Returns the exit code; a failing child does not stop the launcher.
 """
 function run_child(parts::Vector{String}, log::IO; guard=nothing, environment=nothing)
-    CHILD_STAND_IN[] === nothing || return CHILD_STAND_IN[](parts)
-    flush(log)
+    # (the command is made before the stand-in is asked, and the stand-in says what is said of a child, so that both
+    # are compiled with the launcher)
     command = Cmd(parts)
     environment === nothing || (command = addenv(command, environment...))
+    if CHILD_STAND_IN[] !== nothing
+        child_notice(basename(parts[1]), Int32(0), false)
+        return CHILD_STAND_IN[](parts)
+    end
+    flush(log)
+    if KEPT_SOLVER[] !== nothing
+        status = KEPT_SOLVER[](parts, log, guard, environment)
+        status === nothing || return status
+    end
     process = run(pipeline(ignorestatus(command); stdout=log, stderr=log); wait=false)
     pid = getpid(process)
-    println("power throttling switched off for ", basename(parts[1]), " ", pid, ": ", lift_power_throttling(pid))
+    child_notice(basename(parts[1]), pid, lift_power_throttling(pid))
     flush(stdout)
     guard === nothing || (guard.process = process)
     wait(process)
@@ -643,6 +675,12 @@ function move_file(from::AbstractString, to::AbstractString)
     return nothing
 end
 
+"""
+The folder that holds a folder, also when its name is given with a separator at its end (`--kept-code D:\\work\\kept_code\\`):
+what belongs beside the folder then went inside it.
+"""
+beside(folder) = dirname(rstrip(abspath(folder), ['/', '\\']))
+
 "What a folder holds (without the file that Windows keeps the look of a folder in)."
 contents(folder) = isdir(folder) ? filter(name -> lowercase(name) != "desktop.ini", readdir(folder)) : String[]
 
@@ -765,7 +803,7 @@ function collect_statements(here, trace)
 end
 
 "Compile and keep the model code this run generated, if it left any (package\\keep.jl)."
-function keep_code(here, kept_code, trace, log, guard, refresh=String[])
+function keep_code(here, kept_code, trace, log, guard, refresh=String[]; mode="auto", estimate=NaN)
     package = joinpath(here, "package")
     pending = joinpath(kept_code, "pending")
     waiting = isdir(pending) && any(endswith(".jls"), readdir(pending))
@@ -776,7 +814,14 @@ function keep_code(here, kept_code, trace, log, guard, refresh=String[])
         kept_code]
     isempty(refresh) || push!(command, "--refresh=" * join(refresh, ","))
     push!(command, trace)
-    status, output = run_captured(command; guard=guard)
+    meter=start_progress("",[Float64(estimate)],[0],0.;mode,kind=:keep)
+    status=1
+    local output
+    try
+        status, output = run_captured(command; guard=guard)
+    finally
+        finish_progress(meter,status==0)
+    end
     write(log, output)
     flush(log)
     lines = [String(line) for line in split(replace(output, "\r\n" => "\n"), '\n') if startswith(line, "kept code:")]

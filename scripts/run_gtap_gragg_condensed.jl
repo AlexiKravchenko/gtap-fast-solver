@@ -851,6 +851,7 @@ function weighted_log_advance(
     scale::Float64,
 )
     length(derivatives) == length(weights) || error("Derivative/weight length mismatch")
+    compact = GTAPPardisoGMRES.compact_enabled()
     data = Dict{String,Vector{Float64}}()
     for header in keys(state.data)
         initial = state.data[header]
@@ -859,7 +860,8 @@ function weighted_log_advance(
             weight = scale * weights[index]
             iszero(weight) || BLAS.axpy!(weight, derivatives[index].data[header], increment)
         end
-        values = similar(initial)
+        # Each increment has its last use at its own position in the output.
+        values = compact ? increment : similar(initial)
         @inbounds for index in eachindex(initial)
             values[index] = initial[index] > 0.0 ?
                 initial[index] * exp(increment[index]) :
@@ -2744,6 +2746,8 @@ function gauss_collocation_interval(
         copy(initial_stage_states)
     end
     foreach(validate_state, stage_states)
+    compact = GTAPPardisoGMRES.compact_enabled()
+    compact && iszero(frozen_secant_correction) && (frozen_derivatives = nothing)
     convergence = NamedTuple[]
     acceleration_history = NamedTuple[]
     final_derivatives = nothing
@@ -2822,7 +2826,8 @@ function gauss_collocation_interval(
         )
         previous_history_entry = isempty(acceleration_history) ?
             nothing : last(acceleration_history)
-        push!(acceleration_history, history_entry)
+        # Only Anderson uses past states. The diagnostic table still needs the count.
+        push!(acceleration_history, compact && acceleration != "anderson" ? NamedTuple() : history_entry)
         length(acceleration_history) > anderson_depth && popfirst!(acceleration_history)
         acceleration_safeguarded = acceleration == "anderson" &&
             iteration >= anderson_start &&
@@ -2953,10 +2958,16 @@ function gauss_collocation_interval(
             (; frozen_secant_correction=Float64(frozen_secant_correction)),
         )
     end
-    endpoint = state_coordinate == "log" ?
-        weighted_log_advance(initial, final_derivatives, tableau.b, Float64(interval)) :
-        weighted_advance(initial, final_derivatives, tableau.b, Float64(interval))
-    validate_state(endpoint)
+    # The endpoint task already advanced and checked this state. Either correction
+    # changes the derivatives, in which case the new endpoint needs its own check.
+    if compact && !last(convergence).endpoint_accelerated && iszero(last(convergence).frozen_secant_correction)
+        endpoint = previous_endpoint_estimate
+    else
+        endpoint = state_coordinate == "log" ?
+            weighted_log_advance(initial, final_derivatives, tableau.b, Float64(interval)) :
+            weighted_advance(initial, final_derivatives, tableau.b, Float64(interval))
+        validate_state(endpoint)
+    end
     dense_output_sink === nothing || (dense_output_sink[] = GaussDenseOutput(
         Float64(interval),
         copy(tableau.c),
@@ -3203,29 +3214,53 @@ function early_factor_restore(args, resident_cache)
         keys(resident_cache.factors)) && return nothing
     key = (checkpoint_dir, artifact_dir, threads)
     return lock(EARLY_FACTOR_LOCK) do
-        get!(EARLY_FACTOR_RESTORES, key) do
-            Threads.@spawn begin
-                system, metadata = load_condensed_artifact(artifact_dir)
-                factor, restore_call, checkpoint_metadata = nothing, 0.0, nothing
-                seconds = @elapsed begin
-                    factor, restore_call, checkpoint_metadata = restore_factor_checkpoint(
-                        system,
-                        checkpoint_dir;
-                        artifact_id=metadata.artifact_id,
-                        threads=threads,
-                    )
-                end
-                (
-                    checkpoint_dir=checkpoint_dir,
+        # A restore left by a failed scenario still needs the new scenario's
+        # independent read. Share a read only within the call that started it.
+        if haskey(EARLY_FACTOR_RESTORES,key)
+            return (;task=EARLY_FACTOR_RESTORES[key], artifact=nothing, artifact_dir)
+        end
+        artifact = Threads.@spawn load_condensed_artifact(artifact_dir)
+        task = Threads.@spawn begin
+            system, metadata = await_artifact(artifact)
+            factor, restore_call, checkpoint_metadata = nothing, 0.0, nothing
+            seconds = @elapsed begin
+                factor, restore_call, checkpoint_metadata = restore_factor_checkpoint(
+                    system,
+                    checkpoint_dir;
                     artifact_id=metadata.artifact_id,
-                    factor=factor,
-                    restore_call=restore_call,
-                    checkpoint_metadata=checkpoint_metadata,
-                    seconds=seconds,
+                    threads=threads,
                 )
             end
+            (
+                checkpoint_dir=checkpoint_dir,
+                artifact_id=metadata.artifact_id,
+                factor=factor,
+                restore_call=restore_call,
+                checkpoint_metadata=checkpoint_metadata,
+                seconds=seconds,
+            )
         end
+        EARLY_FACTOR_RESTORES[key] = task
+        return (;task, artifact, artifact_dir)
     end
+end
+
+function await_artifact(task)
+    try
+        return fetch(task)
+    catch problem
+        problem isa TaskFailedException ? throw(problem.task.exception) : rethrow()
+    end
+end
+
+# Factor restore reads the immutable prepared matrix. Its consumer checks
+# those same entries against the freshly assembled native equations and
+# then detaches its own mutable baseline. No waiting on the factor itself.
+function setup_artifact(folder, early)
+    if early !== nothing && early.artifact !== nothing && early.artifact_dir == folder
+        return await_artifact(early.artifact)
+    end
+    return load_condensed_artifact(folder)
 end
 
 "What an early reading of the factor gave; if it failed, its error is raised as it was."
@@ -4323,7 +4358,8 @@ function main(cli_args=ARGS; resident_cache=nothing)
             if artifact_cache_hit
                 base_system, metadata = resident_cache.artifacts[artifact_dir]
             else
-                base_system, metadata = load_condensed_artifact(artifact_dir)
+                base_system, metadata = coefficient_provider == "native" ?
+                    setup_artifact(artifact_dir,early_restore) : load_condensed_artifact(artifact_dir)
                 # (database of a prepared folder) once for a folder in a process
                 coefficient_provider == "native" && refuse_prepared_for_another(artifact_dir, base_system, metadata,
                     native_baseline_system, basedata_path, parameter_path, native_sets_path)
@@ -4387,6 +4423,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                         resident_cache.artifacts[preconditioner_dir]
                 else
                     preconditioner_system, preconditioner_metadata =
+                        coefficient_provider == "native" ? setup_artifact(preconditioner_dir,early_restore) :
                         load_condensed_artifact(preconditioner_dir)
                     coefficient_provider == "native" && refuse_prepared_for_another(preconditioner_dir,
                         preconditioner_system, preconditioner_metadata, base_system, basedata_path, parameter_path,
@@ -4438,7 +4475,7 @@ function main(cli_args=ARGS; resident_cache=nothing)
                 restore_call = 0.0
             else
                 # (early restore) the reading that was started when the scenario began, if it is of this factor
-                early = early_restore === nothing ? nothing : collect_early_factor(early_restore)
+                early = early_restore === nothing ? nothing : collect_early_factor(early_restore.task)
                 if early !== nothing && early.checkpoint_dir == checkpoint_dir &&
                     early.artifact_id == preconditioner_metadata.artifact_id
                     factor, restore_call, checkpoint_metadata =

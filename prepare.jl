@@ -44,6 +44,10 @@ end
 
 @isdefined(COMPILED_LAUNCHER) || include(joinpath(@__DIR__, "launcher_common.jl"))
 include(joinpath(@__DIR__, "scripts", "gtap_shock_rules.jl"))
+include(joinpath(@__DIR__, "setup.jl"))
+include(joinpath(@__DIR__,"preparation_estimate.jl"))
+include(joinpath(@__DIR__,"aggregation_advice.jl"))
+include(joinpath(@__DIR__,"planning.jl"))
 
 # Run as it is (not as the compiled launcher), the file is glue that Julia should not optimise: compiled with
 # full optimisation, Julia spent 9 to 13 seconds on it at every call before the first line ran (measured for
@@ -64,8 +68,8 @@ const PACKAGE = joinpath(HERE, "package")
 # Where the database and the prepared files are: paths.toml beside this file (copy paths.example.toml), see
 # installation() in launcher_common.jl.  The model is the standard GTAP model that comes with the solver (folder
 # model\), unless a model folder of the user is named there or with --model-dir.
-const OPTIONS = ["scope", "out", "db", "model-dir", "project", "guard-gb", "factor-precision", "factor-form", "paths",
-    "kept-code", "collect-statements", "version", "help"]
+const OPTIONS = ["setup", "scope", "out", "db", "model-dir", "project", "guard-gb", "factor-precision", "factor-form", "paths",
+    "kept-code", "collect-statements", "version", "help", PLAN_OPTIONS...]
 
 const HELP = """
 julia prepare.jl standard --scope FILE [--out FOLDER] [options]     matrix, pattern and factor of the standard closure
@@ -75,6 +79,7 @@ julia prepare.jl factor   --scope FILE [--out FOLDER] [options]     one more fac
                                                                     prepared before version 1.6.0, or in the
                                                                     other precision
 
+$PLAN_HELP
   --scope FILE        scope file: the closure, a Shock line for every variable element that scenarios may shock,
                       and the Swap lines of a closure with swaps.  An experiment of RunGTAP (.exp) is one for itself
   --out FOLDER        folder to write (standard and factor: by default the folder that run_fast.jl reads)
@@ -102,6 +107,7 @@ given for one call instead:
                       Default: the standard GTAP model that comes with the solver (folder model\\)
   --version           print the version of the solver (file VERSION; CHANGELOG.md says what it added)
   --db FOLDER         basedata.har, default.prm, sets.har
+  --setup auto|generic|specialized|stock   choose preparation code (default auto)
   --kept-code FOLDER  folder of the compiled model code kept between runs (a small database is prepared with it)
   --project FOLDER    Julia project to take the package versions from, if the package has no Manifest.toml
   --collect-statements   after a change of the solver's scripts: add the methods that the preparation of a small
@@ -220,7 +226,7 @@ function double_factor_gb(log)
 end
 
 function main(arguments)
-    positional, options = read_options(arguments; flags=["help", "version", "collect-statements"], known=OPTIONS)
+    positional, options = read_options(arguments; flags=["help", "version", "collect-statements", PLAN_FLAGS...], known=OPTIONS)
     if haskey(options, "version")
         println("gtap-fast-solver ", solver_version(HERE))
         return 0
@@ -232,6 +238,7 @@ function main(arguments)
     length(positional) == 1 && positional[1] in ("standard", "closure", "factor") ||
         error("say what to prepare: standard, closure or factor (julia prepare.jl --help)")
     kind = positional[1]
+    opts=plan_options(options)
     kind == "closure" && haskey(options, "factor-precision") &&
         error("--factor-precision goes with standard or factor: a closure with swaps has no factor of its own")
     precision = choice(options, "factor-precision", FACTOR_PRECISIONS, "single")
@@ -250,7 +257,7 @@ function main(arguments)
     # shocks that a rule gives, as in an experiment of RunGTAP, are written out for this database; then the file is read as the
     # solver will read it: a statement it would not act on stops the call here, with its line
     given_scope = scope
-    scope = GTAPShockRules.plain_command_file(scope, db, joinpath(model, "gtapv7.tab"))
+    scope = printed_at_end(said -> GTAPShockRules.plain_command_file(scope, db, joinpath(model, "gtapv7.tab"); log=said))
     GTAPCommandFile.exogenous_names(scope)
     GTAPCommandFile.swap_statements(scope)
     GTAPCommandFile.shock_statements(scope; repeats=true)
@@ -272,19 +279,46 @@ function main(arguments)
         end
         # stops with what a model folder holds if a file is missing, or if its compiled files are not those of its
         # model file
-        model_files(model, HERE)
-        isfile(joinpath(out, "matrix", "artifact.complete")) &&
+        if opts.preview
+            for source in MODEL_SOURCES
+                isfile(joinpath(model,source)) || error("Missing model source $source in $model")
+            end
+        end
+        !opts.preview && isfile(joinpath(out, "matrix", "artifact.complete")) &&
             error("$out already holds a prepared matrix; choose another folder (nothing is overwritten)")
-        isfile(joinpath(out, "factor", "checkpoint.complete")) &&
+        !opts.preview && isfile(joinpath(out, "factor", "checkpoint.complete")) &&
             error("$out already holds a factor; choose another folder (nothing is overwritten)")
     end
-    kind != "closure" && isfile(joinpath(store, "checkpoint.complete")) &&
+    !opts.preview && kind != "closure" && isfile(joinpath(store, "checkpoint.complete")) &&
         error("$store already holds a factor in $precision precision by ", factor_form(out, name),
             " (nothing is overwritten)")
     # the compiled code of the model is kept for a small database, which needs a folder for it
-    small = small_database(db)
+    small = setup_default(db, model, HERE, choice(options, "setup", SETUP_MODES, "auto"))
     kept_code = one_path(options, "kept-code", places.kept_code)
     small && folder_or_stop(kept_code, "kept-code")
+    guard_limit=parse(Float64, one(options,"guard-gb","3.0"))
+    speed=initial_speed()
+    budget=preparation_estimate(db;speed=speed,generic=small,mode=kind,precision=precision)
+    pending=small && package_pending(HERE) ? 320.0*speed : 0.0
+    plan=merge(budget,(seconds=budget.seconds+pending,seconds_low=budget.seconds_low+0.5*pending,
+        seconds_high=budget.seconds_high+2*pending,pending=pending,
+        note=pending>0 ? "Includes a provisional first package build. Paging can extend the wait." : budget.note,
+        details=JsonObject(["time_scale"=>speed,"assembly_seconds"=>budget.assemble_seconds,
+            "factor_seconds"=>budget.factor_seconds,"possible_scratch_gib"=>budget.scratch_gib,
+            "compilation_seconds"=>pending])))
+    room=budgets(out)
+    extra=String[]
+    if kind!="closure" && form=="best" && budget.disk_gib<=room.disk<budget.scratch_gib
+        push!(extra,"An additional factor trial could need up to $(gib(budget.scratch_gib)) free.")
+    end
+    decision,estimate=select_plan(plan,opts,db,[scope],out,guard_limit;scope_only=true,model_dir=model,
+        available=room,extra_warnings=extra,advice_options=(;speed,precision,run=false,
+            welfare=false,reports=false,large_shock=false,groups=0,count=1))
+    if decision!=:run
+        println(json(JsonObject(["estimate_only"=>decision==:preview,"cancelled"=>decision==:stop,"estimate"=>estimate])))
+        return decision==:preview ? 0 : 2
+    end
+    kind=="factor" || model_files(model,HERE)
     tag = String(last(split(basename(tempname()), '_')))            # of this call alone
     if kind == "factor"
         # beside a matrix that is prepared: its check file has a name that a run reads, the logs take one that is free
@@ -311,7 +345,7 @@ function main(arguments)
     # the precision
     spare = kind == "standard" && !haskey(options, "factor-precision") ? factor_base("double") : ""
 
-    guard = start_guard(parse(Float64, one(options, "guard-gb", "3.0")))
+    guard = start_guard(guard_limit)
     # A small database (small_database, launcher_common.jl) is prepared through the solver package
     # (package\prepare_run.jl), with the code of the model in its generic form: compiled with the solver for the
     # standard model, kept for any other.  Nothing of the model is compiled or interpreted, which was nearly all
@@ -324,15 +358,15 @@ function main(arguments)
             joinpath(PACKAGE, "prepare_run.jl")] :
         [julia_program(), "--threads=4", "--startup-file=no", "--project=$PACKAGE", joinpath(PACKAGE, "prepare_worker.jl")]
     environment = small ? ["GTAP_GENERATED_CODE_GENERIC" => "1", "GTAP_COMPILED_CODE" => kept_code] : nothing
-    record = JsonObject(["prepared" => kind, "out" => out, "scope" => given_scope, "model" => model_label(model, HERE),
-        "solver_version" => solver_version(HERE)])
+    record = JsonObject(["prepared" => kind, "setup" => (small ? "generic" : "specialized"), "out" => out, "scope" => given_scope, "model" => model_label(model, HERE),
+        "solver_version" => solver_version(HERE),"estimate"=>estimate])
     status = 0
     build_seconds = keep_seconds = collected = nothing
     kept_lines = String[]
     # the solver package is built before the first step that runs through it (after a change of the scripts)
     function ensure_package(log)
         small || return nothing
-        built = prepare_package(HERE, project, kept_code, log, guard)
+        built = tracked_setup(()->prepare_package(HERE,project,kept_code,log,guard),pending,opts.mode)
         built === nothing || (build_seconds = something(build_seconds, 0.0) + built)
         return nothing
     end
@@ -354,7 +388,9 @@ function main(arguments)
             steps = small && kind == "standard" ?
                 vcat(["small", model, db, scope, out, precision, form, name, trial, tag], filter(!isempty, [spare])) :
                 ["assemble", model, db, scope, out]
-            status = run_child(vcat(worker, steps), log; guard=guard, environment=environment)
+            duration=small && kind=="standard" ? budget.seconds : budget.assemble_seconds
+            status=tracked_child(vcat(worker,steps),log,joinpath(out,"assemble.log"),[duration],[0],0.0,
+                opts.mode,guard,environment;kind=:assemble)
             push!(record, "assemble_exit" => status, "assemble_seconds" => seconds_since(started))
             if small && status == 0
                 if haskey(options, "collect-statements")
@@ -363,7 +399,7 @@ function main(arguments)
                 end
                 # the generic code of a model that is met for the first time is compiled and kept here, once
                 # for all small databases of that model, so that no run has to
-                keep_seconds, kept_lines = keep_code(HERE, kept_code, trace, log, guard)
+                keep_seconds, kept_lines = keep_code(HERE, kept_code, trace, log, guard;mode=opts.mode,estimate=17*speed)
             end
         end
     end
@@ -394,8 +430,8 @@ function main(arguments)
             open(own_logs[folder], "w") do log
                 ensure_environment(log)
                 ensure_package(log)
-                exit_code = run_child(vcat(worker, ["factor", scope, out, in_precision, as_form, folder, tag]), log;
-                    guard=guard, environment=environment)
+                exit_code=tracked_child(vcat(worker,["factor",scope,out,in_precision,as_form,folder,tag]),log,
+                    own_logs[folder],[budget.factor_seconds],[0],0.0,opts.mode,guard,environment;kind=:factor)
             end
             return exit_code
         end

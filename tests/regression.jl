@@ -1,9 +1,9 @@
 # Regression tests of gtap-fast-solver: faults that a review or a user found, each as a test that fails if the
 # fault comes back.  Julia only and no licensed data: everything runs on the 3 x 3 example of the repository.
 #
-#   julia tests\regression.jl             all of them, about a quarter of an hour (the solver package must be built: any
-#                                         call of a launcher builds it; six of the minutes compile the code of
-#                                         changed models)
+#   julia tests\regression.jl             all of them, about 40 minutes (the solver package must be built: any
+#                                         call of a launcher builds it; several of the minutes compile the code
+#                                         of changed models)
 #   julia tests\regression.jl compare     only the tests whose name holds one of the words given
 #
 # Three test files stand beside this one and are run by it, each as it is run alone: stage_accuracy.jl,
@@ -50,7 +50,8 @@
 #                   not the solver's; one that fails leaves the results of the earlier run where they can be found; a
 #                   dry run removes nothing, whatever it finds, and makes nothing of a model; a
 #                   folder that the solver did not write is left alone; what stops a call is found before any file
-#                   is touched; an option that the database does not allow is refused in words
+#                   is touched; an option that the database does not allow is refused in words; a run that ended
+#                   waits beside the one in replaced_run until the next run of the name has its results
 #   preparation     it touches nothing that the solver did not write, under whatever name of its own, and nothing that
 #                   comes into its folder meanwhile; a factor that fails its check is not there for a
 #                   run to take; one that passes takes its name though another program still reads a file of it, and
@@ -70,7 +71,15 @@
 #   behaviour check flows smaller than single precision holds are not taken for a gap; under a shock to the
 #                   efficiency of imports (ams) the imports are checked in effective units, and a wrong shock shows;
 #                   with ams made endogenous by a swap they are left out, and no gap is reported
-#   launcher        the exit code of a solver process that ended with -1 is passed on
+#   launcher        the exit code of a solver process that ended with -1 is passed on; an ordinary call compiles
+#                   little in the launcher process and writes nothing to the error stream; the launcher package
+#                   builds without a word; the allowance for a first build of the solver package does not make
+#                   a job a long one
+#   session         a run in a session has the results that it has alone, whatever ran before it; a command that is refused
+#                   and a run that stops do not end the session; a system that is not small gets a process of its own;
+#                   another database, and a folder prepared again while the session is open, are read afresh; a
+#                   command that follows the death of the solver process at once is run by another process; model
+#                   code that a session is the first to compile is kept with its compiled methods
 #   issue report    report_issue.jl withholds the base-year values that a diagnosis quotes
 
 const REPO = normpath(joinpath(@__DIR__, ".."))
@@ -1791,8 +1800,15 @@ test("run folder: a run that fails leaves the results of the earlier run of its 
         read(joinpath(waiting, "results", "julia_integrated_solution.csv"), String) == solution_of_before,
         "$what: the earlier run is not in replaced_run")
     if Sys.iswindows()
+        # An unattended call must first stop before it touches the existing run.
+        code, output = run_fast("kept", UNIEUSSA, "--guard-gb", "1000000")
+        expect(code == 2 && occursin("--accept-long-run", output) &&
+            occursin("\"cancelled\": true", closing(output)), "the capacity warning did not stop the run")
+        expect(!ispath(waiting) && read(joinpath(folder,"kept.cmf"),String)==command_file &&
+            read(joinpath(folder,"results","julia_integrated_solution.csv"),String)==solution_of_before,
+            "the forecast moved or changed the previous results")
         for _ in 1:2                                 # stopped by the guard, and then once more
-            code, output = run_fast("kept", UNIEUSSA, "--guard-gb", "1000000")
+            code, output = run_fast("kept", UNIEUSSA, "--guard-gb", "1000000", "--accept-long-run")
             expect(code != 0 && occursin("those of the earlier run of this name are kept in", output), "exit $code:\n" * last(output, 1200))
             kept("a run that was stopped")
             expect(!isfile(joinpath(folder, "results", "summary.csv")), "the results of before stand where those of the new run would")
@@ -1853,6 +1869,61 @@ test("run folder: the results of before are kept until those of the new run are 
     end
 end
 
+# With a run waiting in replaced_run, the run that had ended after it was removed as soon as the next run of the name
+# began: a run that then failed or was stopped had taken whole results, which no version before did.
+test("run folder: a run that ended waits beside the one in replaced_run until the next run has its results") do
+    isdefined(LauncherUnderTest, :settle_replaced) || Base.include(LauncherUnderTest, joinpath(REPO, "run_fast.jl"))
+    launcher(name, arguments...) = Base.invokelatest(Base.invokelatest(getglobal, LauncherUnderTest, name), arguments...)
+    quietly(name, arguments...) = redirect_stdout(() -> launcher(name, arguments...), devnull)
+    whole = "integrator,solution_rows,total_wall_seconds\ngauss,1,2.5\n"
+    folder = joinpath(WORK, "work", "settle_three")
+    results, waiting, attempt = joinpath(folder, "results"), joinpath(folder, "replaced_run"), joinpath(folder, "replaced_attempt")
+    left(text) = begin
+        mkpath(results)
+        write(joinpath(folder, "configuration.json"), "{\n  \"launcher\": \"run_fast.jl\"\n}\n")
+        write(joinpath(results, "julia_integrated_solution.csv"), HEADER * text)
+        write(joinpath(results, "summary.csv"), whole)
+    end
+    has(place, text) = (file = joinpath(place, "results", "julia_integrated_solution.csv"); isfile(file) && read(file, String) == HEADER * text)
+    where_they_are() = join([basename(place) * ": " * (isdir(joinpath(place, "results")) ? join(readdir(joinpath(place, "results")), " ") : "-")
+        for place in (folder, waiting, attempt)], "; ")
+    left("the first run\n")
+    quietly(:put_aside, folder, "settle")
+    left("the second run\n")
+    quietly(:settle_replaced, folder, "settle", false)              # it ended, and did not pass its checks
+    expect(has(waiting, "the first run\n") && has(folder, "the second run\n") && !ispath(attempt), "after the second run: " * where_they_are())
+    # a file of the second run that a program has open: nothing is taken, and the next call is not refused for what was left
+    if Sys.iswindows()
+        before = state_of(folder)
+        held = open(joinpath(results, "summary.csv"))
+        stopped = try quietly(:put_aside, folder, "settle"); "" catch problem; sprint(showerror, problem) end
+        close(held)
+        expect(occursin("cannot be moved", stopped) && state_of(folder) == before, "with a file open: $stopped; " * where_they_are())
+        quietly(:refuse_folder, folder, "settle")
+    end
+    # the third run does not end: neither run is taken, and not by a fourth that does not end either
+    for _ in 1:2
+        quietly(:put_aside, folder, "settle")
+        expect(has(waiting, "the first run\n") && has(attempt, "the second run\n"), "while the next run is made: " * where_they_are())
+        mkpath(results)
+        write(joinpath(results, "julia_integrated_solution.csv"), HEADER)       # (what a run that was stopped leaves)
+        quietly(:settle_replaced, folder, "settle", false)
+        expect(has(waiting, "the first run\n") && has(attempt, "the second run\n"), "after a run that did not end: " * where_they_are())
+        quietly(:refuse_folder, folder, "settle")
+    end
+    # a run that ends without passing its checks takes the place of the second; the first stays
+    quietly(:put_aside, folder, "settle")
+    left("the fifth run\n")
+    quietly(:settle_replaced, folder, "settle", false)
+    expect(has(waiting, "the first run\n") && !ispath(attempt) && has(folder, "the fifth run\n"), "after a run that ended: " * where_they_are())
+    # a run that passes its checks: nothing waits any more
+    quietly(:put_aside, folder, "settle")
+    expect(has(waiting, "the first run\n") && has(attempt, "the fifth run\n"), "while the last run is made: " * where_they_are())
+    left("the sixth run\n")
+    quietly(:settle_replaced, folder, "settle", true)
+    expect(!ispath(waiting) && !ispath(attempt) && has(folder, "the sixth run\n"), "after a run that passed: " * where_they_are())
+end
+
 # The option stopped with an error of Julia's on every database that has no region named usa, the example among them.
 test("run folder: the integrated reports of a database without the region usa are refused in words") do
     prepared()
@@ -1864,7 +1935,7 @@ end
 test("run folder: a run that the memory guard stopped is known as a run, and another takes its place") do
     prepared()
     code, output = call("run_fast.jl", "--name", "guard_1", "guard_2", "--scenario", TMSFSE, UNIEUSSA, "--scope", SCOPE,
-        "--paths", PATHS, "--setting", "reference", "--guard-gb", "1000000")
+        "--paths", PATHS, "--setting", "reference", "--guard-gb", "1000000", "--accept-long-run")
     Sys.iswindows() || return nothing            # the guard reads the memory of Windows only
     expect(code != 0 && occursin("stopped by the memory guard", output), "the guard did not stop the call, exit $code:\n" * last(output, 800))
     for name in ("guard_1", "guard_2")
@@ -2000,7 +2071,7 @@ test("preparation: a factor that fails its check is not there for a run to take"
         "the check was to fail, exit $(process.exitcode):\n" * last(output, 800))
     expect(occursin("factors marked as finished: 0", output), "the mark is there before the check:\n" * first(output, 600))
     marks = [joinpath(root, name) for (root, _, names) in walkdir(folder) for name in names if name == "checkpoint.complete"]
-    expect(isempty(marks) && !any(occursin("_being_made_"), readdir(folder)),
+    expect(isempty(marks) && !any(contains("_being_made_"), readdir(folder)),
         "left in the folder: " * join(vcat(marks, readdir(folder)), ", "))
     code, output = run_fast("weak_factor", TMSFSE, "--standard", folder, "--dry-run")
     expect(code != 0 && occursin("prepare the closure", output), "a dry run took it, exit $code:\n" * last(output, 800))
@@ -2034,7 +2105,7 @@ test("preparation: a factor in double precision takes the place of one in single
         expect(code == 0 && occursin("in single precision none passes its check solve; one in double precision does", output) &&
             occursin("\"factor_precision\": \"double\"", output), "$what, exit $code:\n" * last(output, 1500))
         expect(!ispath(joinpath(folder, "factor")) && isfile(joinpath(folder, "factor_double", "checkpoint.complete")) &&
-            !any(occursin("_being_made_"), readdir(folder)), "$what, in the folder: " * join(readdir(folder), ", "))
+            !any(contains("_being_made_"), readdir(folder)), "$what, in the folder: " * join(readdir(folder), ", "))
     end
     # a run takes the factor that is there, and one that is asked for has to be there
     folder = joinpath(WORK, "work", "prepared", "too_weak")
@@ -2173,7 +2244,8 @@ test("preparation: without a settings file, what is missing is said") do
     bare = joinpath(WORK, "bare")                   # a copy of the launchers without paths.toml
     mkpath(bare)
     foreach(name -> cp(joinpath(REPO, name), joinpath(bare, name); force=true),
-        ("prepare.jl", "launcher_common.jl", "VERSION", "scripts", "model"))
+        ("prepare.jl", "launcher_common.jl", "setup.jl", "progress.jl", "preparation_estimate.jl",
+            "planning.jl", "aggregation_advice.jl", "VERSION", "scripts", "model"))
     out = joinpath(WORK, "bare_prepared")
     command = Cmd(String[JULIA, "--startup-file=no", joinpath(bare, "prepare.jl"), "standard", "--scope", SCOPE,
         "--db", EXAMPLE, "--out", out])
@@ -2924,6 +2996,309 @@ test("launcher: the exit code of a solver process that ended with -1 is passed o
     # Windows gives 4294967295 for it, and the launcher stopped at its own exit with an InexactError
     code, output = test_file("windows_exit.jl")
     expect(code == 0, "tests\\windows_exit.jl, exit $code:\n" * last(output, 1500))
+end
+
+test("launcher: an ordinary call compiles little in the launcher process") do
+    # The launcher's own part of a call had grown by a second: Julia compiled 143 methods in it at every call (48 in
+    # version 2.1.2).  The workload that is compiled into the launcher package stopped short of the code that
+    # estimates a run and writes its record, ran other code for another kind of stream than a call has, and
+    # Julia kept none of the methods of its own library that the workload reached with types found at the call.
+    prepared()
+    trace = joinpath(WORK, "launcher_trace.txt")
+    out = joinpath(WORK, "call_output.txt")
+    command = Cmd(String[JULIA, "--startup-file=no", "--trace-compile=" * trace, joinpath(REPO, "run_fast.jl"), "--name",
+        "little", "--scenario", TMSFSE, "--scope", SCOPE, "--paths", PATHS])
+    compiled = 0
+    for _ in 1:2        # (the first call may be the one that builds the launcher package or keeps the code of the model)
+        rm(trace; force=true)
+        process = open(stream -> run(pipeline(ignorestatus(command); stdout=stream, stderr=stream)), out, "w")
+        expect(process.exitcode == 0, "the run failed:\n" * last(read(out, String), 1500))
+        compiled = isfile(trace) ? countlines(trace) : 0
+    end
+    expect(compiled <= 60, "the launcher process compiled $compiled methods in an ordinary call (35 when this test was " *
+        "written): the workload of launcher\\src\\GTAPLauncher.jl no longer goes through what a call goes through, or Julia " *
+        "no longer keeps what the workload compiles (keep_compiled, in the same file)")
+end
+
+# The estimate of a run was written to the error stream at every call, where version 2.1.2 wrote nothing unless
+# something was wrong.  Windows PowerShell makes an error of every line a program writes there once the stream is
+# redirected (2>&1), and a script that stops on errors stopped on a run that went well.
+test("launcher: a call that goes well writes nothing to the error stream") do
+    prepared()
+    said, errors = joinpath(WORK, "quiet_output.txt"), joinpath(WORK, "quiet_errors.txt")
+    for (script, arguments) in (("run_fast.jl", ("--name", "quiet", "--scenario", TMSFSE, "--scope", SCOPE, "--paths", PATHS)),
+            ("run_fast.jl", ("--scenario", TMSFSE, "--scope", SCOPE, "--paths", PATHS, "--estimate-only")),
+            ("prepare.jl", ("standard", "--scope", SCOPE, "--paths", PATHS, "--estimate-only")))
+        command = Cmd(String[JULIA, "--startup-file=no", joinpath(REPO, script), arguments...])
+        process = open(said, "w") do stream
+            open(errors, "w") do error_stream
+                run(pipeline(ignorestatus(command); stdout=stream, stderr=error_stream))
+            end
+        end
+        output = read(said, String)
+        expect(process.exitcode == 0, "$script $(join(arguments, ' ')): exit $(process.exitcode)\n" * last(output, 800) * read(errors, String))
+        expect(isempty(strip(read(errors, String))), "$script $(join(arguments, ' ')) wrote to the error stream: " * first(read(errors, String), 400))
+        expect(occursin("Estimated ", output) && startswith(last(split(strip(output), '\n')), "{"),
+            "$script $(join(arguments, ' ')): the estimate is not in the output, or the record does not close it:\n" * last(output, 600))
+    end
+end
+
+# The workload of the launcher package left a task waiting on a timer (the memory guard of a call, which sleeps two
+# seconds), and Julia said so at the first call after every update, in words that read like a fault.  Kept in a
+# global, such a task made the build fail: every call then compiled the launchers as scripts, and said nothing.
+test("launcher: its package builds without a word") do
+    out = joinpath(WORK, "build_output.txt")
+    code = "pushfirst!(LOAD_PATH, raw\"$(joinpath(REPO, "launcher"))\"); " *
+        "Base.compilecache(Base.PkgId(Base.UUID(\"2b01fda0-ab18-4007-afb7-9ab51bc9cf95\"), \"GTAPLauncher\")); " *
+        "using GTAPLauncher; print(\"failed in the workload: \", GTAPLauncher.WORKLOAD_FAILED)"
+    process = open(out, "w") do stream
+        run(pipeline(ignorestatus(Cmd(String[JULIA, "--startup-file=no", "-e", code])); stdout=stream, stderr=stream))
+    end
+    said = read(out, String)
+    expect(process.exitcode == 0 && endswith(strip(said), "failed in the workload: String[]"),
+        "the launcher package is not built, or its workload failed (exit $(process.exitcode)):\n" * last(said, 1200))
+    expect(strip(said) == "failed in the workload: String[]", "the build of the launcher package says:\n" * first(said, 1200))
+end
+
+# The first call after an installation is estimated with five minutes and more for a build of the solver package,
+# which the installation has made already.  On a machine with few threads that alone reached the ten minutes at
+# which a launcher asks, or stops where there is no terminal: at the first command of the guide.
+test("launcher: the allowance for a first build of the solver package does not make a job a long one") do
+    isdefined(LauncherUnderTest, :settle_replaced) || Base.include(LauncherUnderTest, joinpath(REPO, "run_fast.jl"))
+    launcher(name, arguments...) = Base.invokelatest(Base.invokelatest(getglobal, LauncherUnderTest, name), arguments...)
+    room = (ram=64.0, commit=64.0, disk=100.0)
+    plan(seconds, pending) = (seconds=seconds, ram_gib=1.0, commit_gib=2.0, disk_gib=0.1, pending=pending)
+    timed(warnings) = any(contains("warning threshold"), warnings)
+    expect(!timed(launcher(:plan_warnings, plan(700.0, 640.0), room, 600.0, 3.0)), "a job of a minute with a first build of the package is taken for a long one")
+    expect(timed(launcher(:plan_warnings, plan(700.0, 0.0), room, 600.0, 3.0)), "a job of 700 seconds is not taken for a long one")
+    expect(timed(launcher(:plan_warnings, plan(1300.0, 640.0), room, 600.0, 3.0)), "a job of 660 seconds beside the build is not taken for a long one")
+    expect(timed(launcher(:plan_warnings, (seconds=700.0, ram_gib=1.0, commit_gib=2.0, disk_gib=0.1), room, 600.0, 3.0)), "a plan that names no build is not judged by its seconds")
+end
+
+# The estimate of a run read the Subtotal statements of its scenario whatever --subtotals said, so that a file with
+# such a statement that the solver does not act on, which ran with --subtotals off, stopped the call.
+test("command files: with --subtotals off the Subtotal statements are left unread, by the estimate too") do
+    prepared()
+    scenario = joinpath(WORK, "subtotal_unread.cmf")
+    write(scenario, read(TMSFSE, String) * "\nSubtotal tms the tariffs ;\n")
+    code, output = run_fast("unread", scenario, "--subtotals", "off")
+    expect(code == 0, "with --subtotals off, exit $code:\n" * last(output, 1200))
+    code, output = run_fast("unread_on", scenario)
+    expect(code != 0 && occursin("has no equals sign", output), "without the option the statement is not refused, exit $code:\n" * last(output, 800))
+end
+
+# ----------------------------------------------------------------------------------------------------- the session
+
+"""
+A session of run_fast.jl with these options: `work` is given a function that sends one command and returns its exit code
+and what the session printed for it.  Returns the exit code of the session.
+"""
+function in_session(work, options...; paths=PATHS)
+    errors = joinpath(WORK, "session_errors.txt")
+    command = Cmd(String[JULIA, "--startup-file=no", joinpath(REPO, "run_fast.jl"), "--session", "--scope", SCOPE,
+        "--paths", paths, options...])
+    process = open(pipeline(ignorestatus(command); stderr=errors), "r+")
+    function send(line)
+        println(process, line)
+        said = String[]
+        while true
+            answer = readline(process)
+            isempty(answer) && eof(process) && throw(Failed("the session ended in: $line\n" * join(last(said, 5), '\n') *
+                "\n" * last(read(errors, String), 1500)))
+            done = match(r"^\{\"session\": \"done\", \"exit\": (-?\d+)", answer)
+            done === nothing || return parse(Int, done.captures[1]), join(said, '\n')
+            push!(said, answer)
+        end
+    end
+    try
+        work(send)
+        println(process, "quit")
+    finally
+        close(process.in)
+        wait(process)
+    end
+    return process.exitcode
+end
+
+"The files of two runs that hold results, byte for byte: the names of those that differ."
+differing_results(first_run, second_run, names) = filter(name -> read(joinpath(RUNS, first_run, "results", name)) !=
+    read(joinpath(RUNS, second_run, "results", name)), collect(names))
+
+test("session: a run has the results that it has alone, whatever ran before it") do
+    prepared()
+    solution_files = ("julia_integrated_solution.csv", "julia_gauss_updated.har", "behaviour_check.csv")
+    alone = ("s_uni" => (UNIEUSSA, "--welfare", "on"), "s_ref" => (TMSFSE, "--setting", "reference"), "s_acc" => (TMSFSE,))
+    for (name, arguments) in alone
+        code, output = run_fast(name * "_alone", arguments...)
+        expect(code == 0, "$name alone, exit $code:\n" * last(output, 800))
+    end
+    status = in_session("--calibrate", "off") do send
+        for (name, arguments) in (alone..., "s_fast" => (TMSFSE, "--setting", "fast"), "s_acc_again" => (TMSFSE,))
+            code, said = send("--name $name --scenario \"$(arguments[1])\" " * join(arguments[2:end], ' '))
+            expect(code == 0, "$name in the session, exit $code:\n" * last(said, 800))
+            expect(occursin(r"session: solver process \d+ started", said) == (name == "s_uni"),
+                "the solver was " * (name == "s_uni" ? "not started" : "started again") * " for $name:\n" * first(said, 600))
+        end
+    end
+    expect(status == 0, "the session ended with $status")
+    for (one, other) in ("s_uni" => "s_uni_alone", "s_ref" => "s_ref_alone", "s_acc" => "s_acc_alone", "s_acc_again" => "s_acc_alone")
+        names = one == "s_uni" ? (solution_files..., "welfare.har", "volume.har", "subtotals.csv", "welfare_subtotal_1.har") :
+            solution_files
+        differ = differing_results(one, other, names)
+        expect(isempty(differ), "$one and $other differ in " * join(differ, ", "))
+    end
+end
+
+test("session: a command that is refused and a run that stops end neither the session nor what follows them") do
+    prepared()
+    run_fast("s_plain", TMSFSE)
+    impossible = joinpath(WORK, "impossible.cmf")
+    write(impossible, "Shock tms(\"Food\",\"SSA\",\"EU\") = -100;\n")
+    status = in_session("--calibrate", "off") do send
+        for line in ("--name s_a --scenario nowhere.cmf", "--nome s_a", "--name 's_a",
+                "--session --name s_a --scenario \"$TMSFSE\"")
+            code, said = send(line)
+            expect(code != 0 && !occursin(r"solver process \d+ started", said), "$line, exit $code:\n$said")
+        end
+        code, said = send("--name s_a --scenario \"$TMSFSE\"")
+        expect(code == 0, "the first run, exit $code:\n" * last(said, 800))
+        code, said = send("--name s_stops --scenario \"$impossible\"")
+        expect(code != 0, "a shock of -100 per cent ended with 0")
+        expect(isfile(joinpath(RUNS, "s_stops", "results", "diagnosis.txt")), "the run that stopped has no diagnosis")
+        code, said = send("--name s_b --scenario \"$TMSFSE\"")
+        expect(code == 0 && occursin(r"solver process \d+ started", said), "the run after the stop, exit $code:\n" * last(said, 800))
+    end
+    expect(status != 0, "a session with commands that failed ended with 0")
+    for name in ("s_a", "s_b")
+        differ = differing_results(name, "s_plain", ("julia_integrated_solution.csv", "julia_gauss_updated.har"))
+        expect(isempty(differ), "$name and the run alone differ in " * join(differ, ", "))
+    end
+    for (option, value) in ("--name" => "x", "--scenario" => TMSFSE)
+        code, output = call("run_fast.jl", "--session", option, value)
+        expect(code == 2 && occursin("belongs in the line of a command", output), "--session $option, exit $code:\n$output")
+    end
+end
+
+test("session: a system that is not small gets a process of its own, with --stage-mode sequential too") do
+    prepared()
+    check = joinpath(WORK, "work", "prepared", "standard", "factor_check.toml")
+    text = read(check, String)
+    expect(occursin(r"unknowns = 716\b", text), "factor_check.toml does not give the unknowns")
+    line = "--name s_large --scenario \"$TMSFSE\" "
+    try
+        status = in_session("--calibrate", "off") do send
+            code, said = send(line)
+            expect(code == 0 && occursin(r"solver process \d+ started", said), "a small system, exit $code:\n" * last(said, 800))
+            write(check, replace(text, r"unknowns = 716\b" => "unknowns = 50000"))
+            code, said = send(line * "--stage-mode sequential")
+            expect(code == 0 && occursin("gets a process of its own", said), "50,000 unknowns, exit $code:\n" * last(said, 800))
+        end
+        expect(status == 0, "the session ended with $status")
+    finally
+        write(check, text)
+    end
+end
+
+test("session: another database, and one prepared again meanwhile, are read afresh") do
+    prepared()
+    folder = joinpath(WORK, "session_database")
+    settings = joinpath(WORK, "session_paths.toml")
+    write(settings, "database = '$folder'\nwork = '$(joinpath(WORK, "session_work"))'\nruns = '$RUNS'\n")
+    function prepare_other(change)
+        rm(joinpath(WORK, "session_work", "prepared"); recursive=true, force=true)
+        database_copy(folder; change=change)
+        code, output = call("prepare.jl", "standard", "--scope", SCOPE, "--paths", settings)
+        expect(code == 0, "the preparation of the copy, exit $code:\n" * last(output, 800))
+    end
+    values(name) = read(joinpath(RUNS, name, "results", "julia_integrated_solution.csv"), String)
+    prepare_other("basedata.har")
+    status = in_session("--calibrate", "off") do send
+        for (name, paths, started) in (("s_own", PATHS, true), ("s_other", settings, true), ("s_other_2", settings, false),
+                ("s_own_2", PATHS, true))
+            code, said = send("--name $name --scenario \"$TMSFSE\" --paths \"$paths\"")
+            expect(code == 0 && occursin(r"solver process \d+ started", said) == started, "$name, exit $code:\n" * last(said, 800))
+        end
+        code, said = send("--name s_other_3 --scenario \"$TMSFSE\" --paths \"$settings\"")
+        expect(code == 0, "s_other_3, exit $code:\n" * last(said, 800))
+        # a file that the solver has read is not as it was
+        touch(joinpath(folder, "default.prm"))
+        code, said = send("--name s_touched --scenario \"$TMSFSE\" --paths \"$settings\"")
+        expect(code == 0 && occursin("started again", said), "s_touched, exit $code:\n" * last(said, 800))
+        # the same folders with another database in them
+        expect(first(send("release")) == 0, "the solver process was not released")
+        prepare_other(nothing)
+        code, said = send("--name s_changed --scenario \"$TMSFSE\" --paths \"$settings\"")
+        expect(code == 0 && occursin(r"solver process \d+ started", said), "s_changed, exit $code:\n" * last(said, 800))
+    end
+    expect(status == 0, "the session ended with $status")
+    expect(values("s_own") == values("s_own_2") == values("s_changed"), "the example has other results after another database")
+    expect(values("s_other") == values("s_other_2") == values("s_other_3") == values("s_touched") != values("s_own"),
+        "the changed database does not have results of its own")
+end
+
+# The launcher asked Julia whether the solver process was there, and Julia knows of a process what it heard at the
+# launcher's last wait.  A command that came at once after the process had died, under a name that had not been run
+# before (the launcher then prints nothing, and so does not wait, before it sends the run), went to a process that
+# was gone: exit 1, no results, and a diagnosis that asked the user for a report.  The command after it was served.
+test("session: a command that follows the death of the solver process at once is run by another process") do
+    prepared()
+    code, output = run_fast("s_dead_alone", TMSFSE)
+    expect(code == 0, "the run alone, exit $code:\n" * last(output, 800))
+    status = in_session("--calibrate", "off") do send
+        code, said = send("--name s_dead_before --scenario \"$TMSFSE\"")
+        named = match(r"session: solver process (\d+) started", said)
+        expect(code == 0 && named !== nothing, "the first run, exit $code:\n" * last(said, 800))
+        pid = String(named.captures[1])
+        run(pipeline(ignorestatus(Sys.iswindows() ? `taskkill /F /PID $pid` : `kill -9 $pid`); stdout=devnull, stderr=devnull))
+        code, said = send("--name s_dead_after --scenario \"$TMSFSE\"")
+        expect(code == 0 && occursin(r"session: solver process \d+ started", said),
+            "the command after the death of the solver process, exit $code:\n" * last(said, 800))
+    end
+    expect(status == 0, "the session ended with $status")
+    differ = differing_results("s_dead_after", "s_dead_alone", ("julia_integrated_solution.csv", "julia_gauss_updated.har"))
+    expect(isempty(differ), "the run after the death of the solver process and the run alone differ in " * join(differ, ", "))
+end
+
+# A session started its solver process without Julia's trace of what it compiles, and that trace is what the launcher
+# hands to the step that keeps the model code.  Code that a session was the first to compile was kept without its
+# compiled methods, and every process after it compiled the code again: on GTAP 12b at 10 x 65, 43 to 45 seconds at
+# the start of every session in place of 8, until an ordinary call had been made.  Here the 3 x 3 with its code as
+# written (--setup specialized: what a database above the limit for a small one gets) and a store that holds nothing.
+test("session: model code that a session is the first to compile is kept with its compiled methods") do
+    prepared()
+    kept = joinpath(WORK, "session_kept_code")
+    rm(kept; recursive=true, force=true)
+    compiled = Int[]
+    "How many methods the closing record of a run says it compiled (0 for none), or nothing if it does not say."
+    function methods_compiled(said)
+        found = match(r"\"methods_compiled_in_run\": (\d+|null)", said)
+        return found === nothing ? nothing : something(tryparse(Int, found.captures[1]), 0)
+    end
+    for number in 1:2
+        name = "s_compiles_$number"
+        status = in_session("--calibrate", "off", "--setup", "specialized", "--kept-code", kept) do send
+            code, said = send("--name $name --scenario \"$TMSFSE\"")
+            expect(code == 0, "$name, exit $code:\n" * last(said, 800))
+            if number == 1
+                ahead = match(r"kept code: package \S+: (\d+) functions, (\d+) methods compiled ahead", said)
+                expect(ahead !== nothing, "the code that the first run compiled was not kept:\n" * last(said, 800))
+                expect(parse(Int, ahead.captures[2]) > 0, "the code was kept without its compiled methods: " * ahead.match)
+            end
+            count = methods_compiled(said)
+            expect(count !== nothing && count > 0, "$name: the closing record does not say how many methods the run compiled")
+            push!(compiled, count)
+            trace = joinpath(RUNS, name, "compile_trace.txt")
+            expect(isfile(trace) && filesize(trace) > 0, "$name has no compile trace in its folder")
+            # the same run once more compiles next to nothing, and its own trace says so
+            code, said = send("--name $(name)_again --scenario \"$TMSFSE\"")
+            again = methods_compiled(said)
+            expect(code == 0 && again !== nothing && again < count ÷ 4,
+                "$(name)_again, exit $code: $(again) methods compiled after $count in the run before it")
+        end
+        expect(status == 0, "session $number ended with $status")
+    end
+    expect(compiled[2] < compiled[1], "the process that found the code kept compiled $(compiled[2]) methods, the one " *
+        "that was the first to compile it $(compiled[1])")
 end
 
 # ----------------------------------------------------------------------------------------------- the issue report

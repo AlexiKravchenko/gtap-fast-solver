@@ -101,14 +101,16 @@ function append_runner_overrides!(scenario_args, raw_overrides)
     return scenario_args
 end
 
-function batch_main(args=ARGS)
+# `kept`: the matrices and factors that a session keeps from one call to the next (run_session, package\src); without
+# it they live as long as the call.
+function batch_main(args=ARGS, kept=nothing)
     manifest, common = split_batch_args(args)
     isfile(manifest) || error("Batch manifest does not exist: $manifest")
     rows = collect(CSV.File(manifest))
     isempty(rows) && error("Batch manifest has no scenarios: $manifest")
     manifest_stem = splitext(basename(manifest))[1]
     timings_path = joinpath(dirname(manifest), "$(manifest_stem)_batch_timings.csv")
-    cache = ResidentSolverCache()
+    cache = kept === nothing ? ResidentSolverCache() : kept
     completed = NamedTuple[]
     try
         for (index, row) in enumerate(rows)
@@ -153,7 +155,7 @@ function batch_main(args=ARGS)
         settle_early_factor_restores()
         # the tables of a scenario that stopped, whose last rows the files do not hold yet
         write_waiting_tables()
-        close_resident_cache!(cache)
+        kept === nothing && close_resident_cache!(cache)
     end
     return 0
 end

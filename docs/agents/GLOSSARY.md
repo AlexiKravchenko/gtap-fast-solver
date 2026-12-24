@@ -75,5 +75,6 @@ code and the documents. See [AGENTS.md](../../AGENTS.md) for orientation.
 | **Guard (of missing flows)** | What the solver does by itself for a database in which a region does not export a commodity: the ratio `PW_PM` of the pair is 1, and its export summaries (`vxwfob`, `pxw`, `qxw`), whose equations have no coefficient left, do not change. Said by the preparation and every run (`guarded`). |
 | **Behaviour check** | After a run, the CES demand equations in levels evaluated at the end state; largest gap printed. A warning light, not a proof. |
 | **Kept code** | Generated model code compiled once into `GTAPKept_<id>` packages in `<work>\kept_code` and loaded by later runs. |
+| **Session** | `run_fast.jl --session`: one solver process kept loaded with the model, the matrix and the factor, which takes its commands from standard input, one a line (`session.jl`). |
 | **Identity (of a prepared folder)** | The hash of model, sets, Julia minor version and solver code a prepared folder belongs to (ARCHITECTURE.md). |
 | **Memory guard** | The launchers stop a child process when free commit charge falls below `--guard-gb` (Windows). |

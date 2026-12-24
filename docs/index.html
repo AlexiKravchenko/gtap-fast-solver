@@ -131,7 +131,7 @@
     <span class="chip">Package: <b>github.com/AlexiKravchenko/gtap-fast-solver</b></span>
     <span class="chip">Platform: <b>Windows 10/11, PowerShell</b></span>
     <span class="chip">Needs: <b>Julia only</b> (the current release)</span>
-    <span class="chip">Solver version: <b>2.1.3</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
+    <span class="chip">Solver version: <b>3.0.0</b> (<a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md">change log</a>)</span>
   </div>
 </header>
 
@@ -330,7 +330,7 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
   </style>
   <!-- release panel -->
   <rect class="panel" x="20" y="16" width="480" height="298" rx="10"/>
-  <text class="rtit" x="40" y="54">Version 2.1.3</text>
+  <text class="rtit" x="40" y="54">Version 3.0.0</text>
   <rect class="badge" x="186" y="36" width="58" height="24" rx="12"/>
   <text class="btxt" x="198" y="53">Latest</text>
   <text class="pmut" x="40" y="82">What the version added …</text>
@@ -338,7 +338,7 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
   <text class="ptit" x="40" y="128">▾ Assets</text>
   <!-- highlighted row -->
   <rect class="hot" x="34" y="144" width="300" height="38" rx="8"/>
-  <text class="plink" x="46" y="168">📦&nbsp; gtap-fast-solver-2.1.3.zip</text>
+  <text class="plink" x="46" y="168">📦&nbsp; gtap-fast-solver-3.0.0.zip</text>
   <text class="pmut" x="272" y="168">1.4 MB</text>
   <line class="sep" x1="34" y1="198" x2="486" y2="198"/>
   <text class="ptxt" x="46" y="224">📄&nbsp; Source code (zip)</text>
@@ -357,9 +357,9 @@ There are two equally good ways to get it. <b>Option A</b> needs no extra softwa
 
 <ol>
   <li>Open the <a href="https://github.com/AlexiKravchenko/gtap-fast-solver/releases/latest">latest release</a> of the repository in any browser.</li>
-  <li>Under <b>Assets</b>, click <code>gtap-fast-solver-2.1.3.zip</code> (the number is that of the version).</li>
+  <li>Under <b>Assets</b>, click <code>gtap-fast-solver-3.0.0.zip</code> (the number is that of the version).</li>
   <li>In your Downloads folder, right-click the file → <b>Extract&nbsp;All…</b> and extract to
-      <b>a local disk</b>, for example to <code>C:\</code>, which gives <code>C:\gtap-fast-solver-2.1.3</code>.</li>
+      <b>a local disk</b>, for example to <code>C:\</code>, which gives <code>C:\gtap-fast-solver-3.0.0</code>.</li>
 </ol>
 
 <div class="warn"><b>Put the folder on a local disk, not inside OneDrive / Google Drive / Dropbox.</b>
@@ -372,7 +372,7 @@ files at start-up and writes many files per run. <code>C:\gtap-fast-solver</code
 <span class="ps">PS C:\&gt;</span> <span class="in">cd gtap-fast-solver</span></pre></div>
 
 <h3>What you should now have</h3>
-<pre class="tree"><span class="d">C:\gtap-fast-solver\</span>          <span class="c">(or C:\gtap-fast-solver-2.1.3 if extracted from the ZIP)</span>
+<pre class="tree"><span class="d">C:\gtap-fast-solver\</span>          <span class="c">(or C:\gtap-fast-solver-3.0.0 if extracted from the ZIP)</span>
 ├─ <span class="star">run_fast.jl</span>          <span class="c">← the launcher: runs one or more scenarios</span>
 ├─ <span class="star">prepare.jl</span>           <span class="c">← one-time preparation of a database / closure</span>
 ├─ <span class="star">compare_runs.jl</span>      <span class="c">← compares two runs result by result</span>
@@ -594,11 +594,12 @@ if the launcher reports it cannot find <code>basedata.har</code>, give the full 
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out">power throttling switched off for julia.exe 26636: true
+<span class="out">Estimated 00:04  (00:02 to 00:09)    3 × 3    RAM 1.25 GiB    Commit 4.25 GiB    Disk 2.71 MiB
+power throttling switched off for julia.exe 26636: true
 factor: the factor by rows has 3 perturbed pivots and its check solve needs 3 iterations, the factor by columns 2: the factor by columns is kept
 {"prepared": "standard", "out": "C:\\gtap33_work\\prepared\\standard",
  "scope": "example_3x3\\scope_3x3.cmf", "model": "built-in",
- "solver_version": "2.1.3",
+ "solver_version": "3.0.0",
  <mark>"assemble_exit": 0</mark>, "assemble_seconds": 3.2, "matrix_complete": true,
  "factor_precision": "single", "factor_form": "columns", "factor_folder": "factor",
  <mark>"factor_exit": 0</mark>, "factor_seconds": 0.0, <mark>"factor_complete": true</mark>}</span></pre></div>
@@ -608,6 +609,10 @@ factor: the factor by rows has 3 perturbed pivots and its check solve needs 3 it
   <code>assemble_exit: 0</code>, <code>factor_exit: 0</code> and <code>factor_complete: true</code>
   mean the preparation succeeded. Your timings will differ.</span></div>
 </div>
+
+<p>The first line is the launcher's estimate of the time, the memory and the disk. At the very first call it
+is minutes too long, because it allows for building the solver, which step 3 has done already; that call takes
+under a minute.</p>
 
 <p>Nearly all of the ~4 seconds is Julia starting and loading the solver: the code of the standard model
 comes compiled with the solver, so nothing is compiled for your database. On this tiny model the matrix itself has
@@ -626,12 +631,13 @@ the rate falls from 13.0 to 1.7 per cent.</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name tmsfse --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
-<span class="out"><mark>behaviour check: 150 values of the demand equations in levels, largest gap -4.3e-5 per cent (imports by source: quantity, mnfcs|row|row), 0 above 0.01</mark>
+<span class="out">Estimated 00:04  (00:02 to 00:08)    3 × 3    RAM 1.06 GiB    Commit 2.61 GiB    Disk 2.12 MiB
+<mark>behaviour check: 150 values of the demand equations in levels, largest gap -4.3e-5 per cent (imports by source: quantity, mnfcs|row|row), 0 above 0.01</mark>
 {"name": "tmsfse", "setting": "accurate", ... <mark>"exit": 0</mark>,
  "process_seconds": 3.4, <mark>"solve_seconds": 0.208</mark>,
  "results": "C:\\gtap33_work\\runs\\tmsfse\\results",
  ... "model": "built-in",
- <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "2.1.3"}</span></pre></div>
+ <mark>"needs_refinement": false</mark>, "extra_sweeps": 0, ... "solver_version": "3.0.0"}</span></pre></div>
 
 <ul>
   <li><code>"exit": 0</code> and <code>"needs_refinement": false</code> — the run succeeded and
@@ -908,13 +914,17 @@ entries. This is the default settings file, so the full-database commands below 
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>
-<span class="out">power throttling switched off for julia.exe ...: true
+<span class="out">Estimated 09:48  (05:23 to 23:24)    163 × 65    RAM 21.41 GiB    Commit 28.12 GiB    Disk 18.31 GiB
+power throttling switched off for julia.exe ...: true
 {"prepared": "standard", "out": "D:\\gtap_work\\prepared\\standard",
  "scope": "scenarios\\scope_standard.cmf", "model": "built-in",
  <mark>"assemble_exit": 0</mark>, "assemble_seconds": ..., "matrix_complete": true,
  "factor_precision": "single", <mark>"factor_exit": 0</mark>, "factor_seconds": ...,
  <mark>"factor_complete": true</mark>}</span></pre></div>
 
+<p>The first line is the launcher's own estimate of the time, the memory and the disk. On a machine
+slower than the one of this guide it reaches ten minutes, and the launcher then asks before it starts:
+type <code>P</code> and press Enter.</p>
 <p>What happens: the model's matrix for the full database (51.8 million values) is assembled and
 <b>factorized once</b> — about 9 minutes and 19 GB of disk in all. This is the one-time cost that
 makes every later run fast; it is never repeated for this database. Check the same three fields as in step A2.</p>
@@ -934,13 +944,14 @@ first run is the <b>EU–Thailand FTA</b> under the standard closure:</p>
 
 <div class="cmd"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>Windows PowerShell</div>
 <pre><span class="ps">PS C:\gtap-fast-solver&gt;</span> <span class="in">julia run_fast.jl --name eu_tha --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf</span>
-<span class="out">kept code: 32 new functions, ... s in all      <span class="lbl">&larr; first run of this database only (~1 min, kept)</span>
+<span class="out">Estimated 01:44  (00:52 to 03:02)    163 × 65    RAM 34.02 GiB    Commit 45.42 GiB    Disk 0.16 GiB
+kept code: 32 new functions, ... s in all      <span class="lbl">&larr; first run of this database only (~1 min, kept)</span>
 {"name": "eu_tha", "setting": "accurate", ... <mark>"exit": 0</mark>,
  "process_seconds": ..., "solve_seconds": ...,
  "results": "D:\\gtap_work\\runs\\eu_tha\\results", "model": "built-in"}</span></pre></div>
 
 <p>On the benchmark machine (a 64 GB laptop, Core Ultra 9 185H) this scenario takes <b>about a minute
-and a half</b> from the command to its end at the default <code>accurate</code> setting (90 to 91 seconds, 73 of them the solve), and 68 seconds at <code>fast</code> — the first run of a database
+and a half</b> from the command to its end at the default <code>accurate</code> setting (90 seconds, 72 of them the solve), and 67 seconds at <code>fast</code> — the first run of a database
 about a minute more, while the model's generated code is compiled and kept.</p>
 
 <p>Results land in <code>D:\gtap_work\runs\eu_tha\results\</code> — the same files as in step A5,
@@ -949,7 +960,7 @@ variable the condensed system keeps, including <code>ev</code>, the welfare chan
 the name of an earlier one takes its place, so give a run you want to keep a name of its own. Only files
 that the solver wrote are replaced; a file of yours in the folder stays. If the new run is refused, stops or is
 cut off, the results of the earlier one are in <code>replaced_run</code>, in the folder of the run, until a later run
-of that name has ended.</p>
+of that name has ended and passed its checks.</p>
 
 <h3 id="check"><span class="sb">B6</span>Check the run</h3>
 <p>For every new kind of scenario or database, run the same scenario once at the
@@ -1063,13 +1074,46 @@ the matrix out.</figcaption>
   <li><b>Check once</b> against <code>--setting reference</code> as in B6.</li>
 </ol>
 
-<h3><span class="sb">B8</span>Useful variations</h3>
+<h3 id="variations"><span class="sb">B8</span>Useful variations</h3>
+<p>Add <code>--estimate-only</code> to a preparation or scenario command to check the wait and
+available memory and disk space. The launcher asks before a run estimated at ten minutes or more
+or when resources may be short. Type P and press Enter to proceed, A where it is offered to save
+a proposed aggregation for review, or Enter alone to cancel. Without a terminal (a script) such a
+call stops at once; <code>--accept-long-run</code> goes on after review.
+The terminal shows progress and updates the time left as the solver works.</p>
+<p>If RAM or Windows commit is short, the launcher can build and reuse a smaller factor
+beside the standard preparation's work files. Use <code>--memory-mode reduced --estimate-only</code>
+to preview the time and extra disk space. This requires the built-in model and a standard
+single-precision row factor. Use <code>--memory-mode standard</code> to keep the ordinary solve.</p>
+<p>With a saved reduced factor, automatic mode can overlap stages when memory allows.
+For the smallest working set use <code>--memory-mode reduced</code>. To preview overlapping
+stages with that factor add <code>--stage-mode batched --estimate-only</code>.</p>
+<p>Once all scenarios pass their checks, the launcher removes its temporary stage files and
+empty worker directories. It keeps the settings, logs, results and files needed for later runs.
+Add <code>--keep-work</code> to keep the temporary files for debugging.</p>
 <div class="cardgrid">
   <div class="card"><h4>Several scenarios, one process (saves start-up)</h4>
+    <p style="font-size:14px">For a long series of similar scenarios, give the total planned with
+    <code>--expected-runs</code>. The launcher can time the choices on this machine before the first
+    result and keep the measurements for later runs. <code>--calibrate off</code> skips the timing
+    trial and stored profiles. The <code>setup</code> entry in the final report explains the choice.</p>
     <p style="font-size:14px">Each scenario after the first costs only its solve + ~2 s:</p>
     <code style="display:block;white-space:pre-wrap;font-size:12.5px">julia run_fast.jl --name gbr_ind aus_ind `
   --scenario scenarios\gbr_ind_standard.cmf scenarios\aus_ind_standard.cmf `
   --scope scenarios\scope_standard.cmf</code>
+  </div>
+  <div class="card"><h4>One scenario after another on a small database (the solver stays loaded)</h4>
+    <p style="font-size:14px">On a small database nearly all the time of a call is Julia starting and
+    loading the solver. A session does both once. After its first line it reads one command a line, with the
+    options of <code>run_fast.jl</code>, and after each prints a line of JSON that a program can wait
+    for; a further scenario takes 0.15 seconds on the 3×3 example. <code>quit</code> ends it. The README
+    has the rest under <i>Run a scenario</i>.</p>
+    <code style="display:block;white-space:pre-wrap;font-size:12.5px">julia run_fast.jl --session `
+  --scope example_3x3\scope_3x3.cmf `
+  --paths paths_3x3.toml
+--name cut10 --scenario example_3x3\tmsfse.cmf
+--name eu --scenario example_3x3\unieussa.cmf
+quit</code>
   </div>
   <div class="card"><h4>A closure with swaps (e.g. rigid factor markets)</h4>
     <p style="font-size:14px">The <code>Swap</code> lines go in the scope file and are repeated in each
@@ -1364,6 +1408,7 @@ julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file
 <span class="in">julia run_fast.jl --name tmsfse_ref --setting reference --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>
 <span class="in">julia compare_runs.jl C:\gtap33_work\runs\tmsfse C:\gtap33_work\runs\tmsfse_ref</span>
 <span class="in">julia run_fast.jl --name tmsfse_welfare --scenario example_3x3\tmsfse.cmf --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml --welfare on</span>   <span class="lbl"># + what brought the EV: welfare.har</span>
+<span class="in">julia run_fast.jl --session --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml</span>   <span class="lbl"># the solver stays loaded: then one command a line (--name ... --scenario ...), quit to end</span>
 
 <span class="lbl"># ---- full GTAP 12b (paths.toml: database='C:\gtap\gtap12b', work='D:\gtap_work')</span>
 <span class="in">julia prepare.jl standard --scope scenarios\scope_standard.cmf</span>                      <span class="lbl"># once, ~9 min</span>
@@ -1394,11 +1439,11 @@ the paper describes. What has been added:</p>
   <tr><td><b>Your own model</b></td><td>The solver condenses a changed model file itself (<a href="#own-model">route C</a>).</td></tr>
   <tr><td><b>Safeguards</b></td><td>More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, a diagnosis of a failed run with the closure swap to try, and a guard for a database in which a region does not export a commodity (<a href="#trouble">Troubleshooting</a>).</td></tr>
   <tr><td><b>What brought a result</b></td><td><code>--welfare on</code> splits each region's EV into its sources, down to each tax on each flow (<a href="#welfare">A7</a>); <code>Subtotal</code> statements split every result by group of shocks (<a href="#groups">A8</a>).</td></tr>
-  <tr><td><b>Small databases</b></td><td>An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database.</td></tr>
+  <tr><td><b>Small databases</b></td><td>An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database. A session keeps the solver loaded between scenarios (<a href="#variations">B8</a>).</td></tr>
   <tr><td><b>Smaller machines</b></td><td>Aggregation of the database in Julia (<a href="#aggregate">B1a</a>); the full database also runs on 32&nbsp;GB (<a href="#lowmem">B2</a>).</td></tr>
 </table>
 <p>The EU–Thailand case of the paper on GTAP&nbsp;12b, from the command to its end, on the paper's benchmark
-laptop: <b>90 to 91 seconds</b> at the <code>accurate</code> setting against 184 to 186 in the paper, and 68
+laptop: <b>90 seconds</b> at the <code>accurate</code> setting against 184 to 186 in the paper, and 67
 seconds at <code>fast</code> against 131 to 139. On a 32&nbsp;GB laptop (not in the paper): about 5 minutes
 against 12½. Then and now, no result is outside the yardstick against the reference setting. The repository's
 <a href="https://github.com/AlexiKravchenko/gtap-fast-solver/blob/main/CHANGELOG.md"><code>CHANGELOG.md</code></a>
@@ -1419,7 +1464,7 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
 <code>model/README.md</code>).</p>
 
 <footer>
-  <p><b>About this guide.</b> It describes version 2.1.3 of the solver. Every route was followed as
+  <p><b>About this guide.</b> It describes version 3.0.0 of the solver. Every route was followed as
   written in a fresh copy of the package, and the terminal output shown is that of real runs, with the
   paths adapted to the folder names used here. The times are measured values from the benchmark
   machine, a Windows 11 laptop with an Intel Core Ultra 9 185H and 64 GB. The method, the benchmark
@@ -1427,6 +1472,9 @@ Base as well, as the Center for Global Trade Analysis asks (the model's referenc
   README of the repository is the reference for every command and option, and its
   <code>CHANGELOG.md</code> says what each version added. AI coding agents working on the package
   start from <code>AGENTS.md</code>.</p>
+  <p><b>Contributors.</b> Vincentius Kurniawan (vinskrw) wrote the
+  session of <code>run_fast.jl</code> (<code>--session</code>), which keeps the solver loaded between
+  commands.</p>
   <p><b>Licence and data.</b> The package's code is MIT-licensed. The model files in
   <code>model/</code> are GTAP's (published by the Center for Global Trade Analysis as a public
   download); the 3×3 database is the teaching aggregation shipped publicly with RunGTAP; the GTAP

@@ -22,7 +22,8 @@ what has been added since is summarised [below](#since-the-working-paper).
   step by step, with screenshots and the output to expect: a set-up done once, then one of three
   routes — run the demo, use the standard model on your database, or make a model of your own.
 - **This page** is the reference: every command and option.
-- **Version 2.1.3.** [CHANGELOG.md](CHANGELOG.md) says what each version added.
+- **Version 3.0.0.** [CHANGELOG.md](CHANGELOG.md) says what each version added, and what version 3 changed
+  for the commands of version 2.
 
 ## Requirements
 
@@ -47,9 +48,9 @@ what has been added since is summarised [below](#since-the-working-paper).
 
 Measured on a laptop with an Intel Core Ultra 9 185H and 64 GB, from the command to its end. For the
 two small databases nearly all of that is Julia starting and loading the solver: the solve itself
-takes 0.2 to 0.4 seconds, and a further scenario of the same call 0.04 to 0.2. A small database (a
-`basedata.har` under 1 MB) waits for no compiler: the code of the standard model is compiled with
-the solver, so its preparation and its first run take what every later run takes. The full database
+takes 0.2 to 0.4 seconds, and a further scenario of the same call 0.04 to 0.2. A session keeps the solver
+loaded between scenarios that come one after another ([Run a scenario](#run-a-scenario)). For a small database the launcher normally uses generic code. Most of it
+is compiled with the solver. See [Choosing a setup](#choosing-a-setup) for larger batches. The full database
 also runs on 32 GB, about three times slower
 ([below](#the-full-database-on-32-gb)); with less memory, [aggregate it](#your-own-aggregation). Run
 one solve at a time.
@@ -135,6 +136,112 @@ Other statements have one form: `Shock variable("element", ...) = number ;` for 
 component shocked twice and a scenario with an `Exogenous` list other than the base closure.
 Statements about the solution method and about files are left alone.
 
+## Estimate the wait and check the machine
+
+Add `--estimate-only` to a preparation or a scenario command. The launcher reads the database
+dimensions, expanded shocks and available resources. It starts no trial, preparation or solve.
+With the paths set for the full database, try
+
+```powershell
+julia prepare.jl standard --scope scenarios\scope_standard.cmf --estimate-only
+julia run_fast.jl --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf --estimate-only
+```
+
+A scenario preview needs no run name. Without a prepared factor it includes an allowance for
+preparing the standard model. You still run `prepare.jl` separately. The estimated time covers
+the requested batch, including any planned calibration. The range is a planning allowance.
+The first estimate uses measured reference cases and a short memory copy on this machine.
+Repeat estimates can use recent timings of similar runs. First compilation, other work on the
+machine, paging, changes to the model and extra sweeps can take the time outside the range.
+The first call after an installation is estimated with five minutes and more for building the
+solver package, which the installation has done already: it takes under a minute, and that
+allowance does not count towards the warning below.
+
+Every preparation and every run prints its estimate first and then goes on by itself, unless the
+estimate carries a warning: the central estimate reaches **10 minutes** (`--long-minutes`), there may
+be too little free RAM, Windows commit or disk space, or the drive cannot be checked. RAM and commit
+are overlapping limits. Keep the guard allowance free in addition to the estimated commit: a run on a
+small database is estimated at 2.6 GiB of commit, though the solver has half a gigabyte of memory in
+use, and with the 3 GB of the guard it asks for 5.6 GiB free.
+
+With a warning the launcher asks, at a terminal: type **P** and press Enter to proceed, **A** where it
+is offered to save `proposal.agg` and stop, or Enter alone to cancel. Where there is no terminal (a
+script, a scheduled task, the shell of an AI agent) it does not wait: it stops with exit status 2 and
+`"cancelled": true` in its closing record. `--accept-long-run` goes on without the question in both
+cases; the memory guard and the numerical checks stay in force. A warning and the question go to the
+error stream. An estimate without a warning is ordinary output.
+
+### Fit a scenario into less memory
+
+The default `--memory-mode auto` checks the standard run against available RAM and Windows
+commit, including the commit guard. When the standard plan exceeds either budget, the
+launcher can use a smaller preconditioner. The first build uses one active stage at a time.
+On a later run with a saved reduced factor, automatic mode can overlap the three stages
+if the ordinary schedule would also overlap them and the revised RAM and commit estimates
+fit. Otherwise it checks the lower-memory sequential plan and warns if capacity is short.
+
+Prepare the standard closure once, using a single-precision factor stored by rows.
+For an existing compatible preparation, use the same paths file. To preview the cost of
+building the second factor and then run with it, use
+
+```powershell
+julia run_fast.jl --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf --memory-mode reduced --estimate-only
+julia run_fast.jl --name small_memory --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf --memory-mode reduced
+```
+
+The first reduced run builds a second factor from the prepared matrix. Allow space for
+both factors. Once the batch passes its checks the second factor stays in
+`reduced_factors\` beside `kept_code\`. Each new worker verifies the saved handle, reconstructs
+the omitted variables and checks a residual on the original matrix. The closing JSON record
+reports the mode under `setup.memory_mode` and whether the cache was built or reused under
+`reduced_cache`. The stored factors contain information from the database. Keep them on
+trusted storage with the same access restrictions as the preparation.
+
+For the lowest memory use choose `--memory-mode reduced` (sequential stages, 8G heap
+hint). With a saved reduced factor on a large model, try `--memory-mode reduced
+--stage-mode batched --estimate-only` to see the cost of overlapping the work (12G hint).
+Each stage uses its own current matrix. They share one factor, so a linear solve can run
+while the next matrix is assembled. The heap hint guides Julia's garbage collection and
+does not cap the process. Override it with `--heap-hint`.
+
+When the solver process fails with the reduced factor, the attempt keeps its diagnostic log and
+the launcher tries once more with the standard factor and sequential stages, after checking the
+memory for it. Where that does not fit, the call ends with exit status 2 and the record of the
+attempt. A run that ended is not solved again: what its checks say does not depend on the factor.
+A saved reduced factor that the solver refuses is named in the message; delete its folder and it is
+made again. A memory-guard stop ends the call. Use `--memory-mode standard` to bypass the reduced
+path.
+
+Automatic reduction is limited to the built-in model, the standard closure and more than
+10,000 unknowns. With memory selection on auto, a double-precision or column factor,
+an explicit batched schedule or `--calibrate now` keeps the ordinary path.
+Explicit reduced mode permits a smaller test
+case and reports incompatible settings. The reduced factor does not lower the cost of
+initially preparing the standard model. If preparation exceeds the machine's resources,
+use an aggregation or prepare on a larger compatible machine.
+
+For a proposed aggregation without a prompt, use
+
+```powershell
+julia run_fast.jl --scenario scenarios\eu_tha_standard.cmf --scope scenarios\scope_standard.cmf --suggest-map proposal.agg
+```
+
+The map keeps the regions and sectors named by active shocks, swaps and subtotal selectors,
+the margin sectors and all endowments separate. A preparation protects the whole scope,
+including zero shocks. Remaining places are ranked by equal weights on shares of baseline
+value added and trade with the named economies, using world trade if none are named. The
+proposal checks space for a fresh standard preparation and the batch. A map marked **For
+review only** may still exceed the available resources. A broad shock may leave no reduction.
+Review the pooled groups. Aggregation can change the answers, even for the named economies.
+Use [Your own aggregation](#your-own-aggregation) to create a separate database. Check the
+shock files, rebuild the scope for its labels and preview again before preparing it.
+
+During a run the terminal shows the current phase, percentage, time elapsed and approximate
+time left in that phase. For the solve it covers all scenarios in the batch, adjusting the
+estimate as sweeps finish. A progress bar ends when its worker exits. Check the final report
+for acceptance. `--progress on` prints occasional progress lines in a redirected log. The
+closing JSON and the configuration of each run include the initial `estimate`.
+
 ## Prepare the database (once)
 
 ```powershell
@@ -196,11 +303,25 @@ condensed model keeps), the options of the run to `configuration.json` beside th
 `solve.log`. For a large database the first run after a preparation also compiles the code written
 for the model, about a minute, and keeps it.
 
+After every scenario in a call finishes and passes its checks, `run_fast.jl` removes the
+`stage.har` it created for each scenario and its empty temporary directories. If a run stops,
+needs refinement or lacks a complete result, the whole batch keeps its scratch files. Add
+`--keep-work` to retain them for debugging. The closing JSON record reports `cleanup.status`
+and `cleanup.bytes_removed`. The estimate still includes the disk space needed during the solve.
+
+Cleanup leaves the command files, batch manifest, settings, log, results and any checkpoints
+in place. Keep the original database, model and shock files for replication. Later runs can
+reuse the preparation, closure corrections, compiled code and machine timings. If a scenario's
+`work` folder already contains files, the solver uses a fresh subfolder recorded in `cases.csv`.
+
 A run under the name of an earlier one takes its place, so give a run you want to keep a name of its
-own. The files of the earlier run wait in `<name>\replaced_run` until the new run has its results whole, and are
-then removed; if it is refused, stopped or cut off, they stay there. This keeps one earlier run, not a
-history. Only files that the solver wrote are replaced: a file of yours in
-the folder stays, and a call that would write over files of another origin stops. A dry run removes nothing.
+own. The earlier files wait in `<name>\replaced_run` until a run of the name has ended and passed its
+checks (`"passed_checks": true` in its closing record), through stops and through attempts that still
+need refinement. Such an attempt has whole results too: when the next run of the name begins it waits in
+`<name>\replaced_attempt`, and goes when that run has its results. A call that fails takes nothing
+away. A run that passes releases what waits, even with `--keep-work`. Only files that the solver wrote
+are replaced: a file of yours in the folder stays, and a call that would write over files of another
+origin stops. A dry run removes nothing.
 
 A closure with swaps names its prepared folder:
 
@@ -219,6 +340,36 @@ files are paired in order:
 ```powershell
 julia run_fast.jl --name gbr_ind aus_ind --scenario scenarios\gbr_ind_standard.cmf scenarios\aus_ind_standard.cmf --scope scenarios\scope_standard.cmf
 ```
+
+**One scenario after another on a small database.** When the next scenario depends on the last one, or
+comes from another program, a session keeps the solver loaded between the commands. It reads them from
+standard input, one a line, with the options of `run_fast.jl`; options given with `--session` hold for
+every command that does not give them itself:
+
+```powershell
+julia run_fast.jl --session --scope example_3x3\scope_3x3.cmf --paths paths_3x3.toml
+--name cut10 --scenario example_3x3\tmsfse.cmf
+--name cut10_fast --scenario example_3x3\tmsfse.cmf --setting fast
+quit
+```
+
+The first command takes half a second longer than a call of its own. Those after it are free of the start
+of Julia and the loading of the solver: a further command takes 0.15 seconds on the 3 × 3 example, 0.25 on
+GTAP 12b at 10 × 10, and 1.4 on GTAP 12b at 10 regions × 65 sectors (29,071 unknowns). Checks, files and
+results are those of separate calls; the estimate printed before a run is that of a call too. After each
+command a line of JSON says that it is done (`{"session": "done", "exit": 0, "seconds": 0.35}`), which a
+program can wait for.
+
+- `quit`, or the end of the input, ends the session. An empty line and a line that begins with `#` are passed
+  over. A path with a blank goes between quotation marks.
+- A command that is refused, or a run that stops, does not end the session.
+- The solver process is started again when a file it has read is no longer as it was, for another database,
+  and when it has gone.
+- It holds files of the prepared folder open, and memory (2 GB of commit charge at 10 × 10, 0.5 GB of it in
+  use). `release` ends it and leaves the session open: do so before you delete a prepared folder, which
+  Windows would otherwise delete only in part.
+- A model of 50,000 unknowns or more, or a run with `--stage-mode batched` or the reduced factor, gets a process
+  of its own for every command, as without a session.
 
 ### The welfare decomposition
 
@@ -294,12 +445,44 @@ a trade flow nearly vanish. That the parts add up does not show it; the comparis
 `reference` setting does, which takes in the parts of both runs (next section). The launcher says so
 by itself where a quantity moves too fast within an interval for its parts to be settled.
 
+### Choosing a setup
+
+The launcher chooses how to prepare a standard database from its
+dimensions and the memory available. The single-process preparation uses generic code on small and
+medium aggregations. For larger databases the matrix and factor are made separately. The code for a
+run can be chosen independently of how the database was prepared.
+
+For a series of similar scenarios, pass `--expected-runs N` with the first run. Count that run as well.
+If omitted, the launcher uses the number of scenarios on this command. This is a planning hint.
+It does not duplicate the requested results. A short job without a profile uses the initial choice.
+A long job may pay for a timing trial before producing results. Use `--calibrate off` to exclude
+trials and stored profiles or `--setup stock` to use the original file-size rule.
+
+A trial runs the same representative scenario on both code paths in temporary folders. It drops one
+warm-up per path and measures three repeats per workload class. Near the stage threshold it also
+tries both schedules. This can take a long time and use substantial disk space on the full database.
+The launcher checks memory and scratch space first. It keeps the initial setup unless the solutions
+pass the exact comparison and the slowest times of the alternative beat the fastest times of the
+initial setup by more than 5 per cent across the batch. Calibration is confined to the standard
+model and closure with the behaviour check on and ordinary outputs. The single-thread policy and
+all numerical checks stay in force. A dry run starts no trial.
+
+The closing JSON and each configuration have a `setup` entry giving the choice and reason.
+The timing files in `kept_code/calibration_v1` are local to the machine, database, solver build,
+factor and settings. They contain timings, work counts and identifiers, without shock values or
+solution arrays. The profiles expire after 30 days. Changing CPU affinity selects a separate
+profile. Set `GTAP_RESOURCE_CLASS` to distinguish power modes or quotas that the launcher cannot
+detect. Use `--calibrate now` to measure again. See the [implementation notes](docs/agents/ARCHITECTURE.md)
+for the scope of the timing rules.
+
 ## Check a run
 
 Three things say whether a run can be used.
 
 **1. The launcher's closing lines.** The last line is a JSON record with `"exit": 0` and
-`"needs_refinement": false` for a good run. When the residual of an interval is still above 0.005
+`"needs_refinement": false` for a good run; `"passed_checks": true` says in one word that the run
+ended, that no interval needs refinement, and that the checks it was asked for (of behaviour, of the
+welfare decomposition, of the groups of shocks) found nothing. When the residual of an interval is still above 0.005
 after the sweeps of the setting, the interval is swept again, up to three more times
 (`--extra-sweeps`). If it still ends above the limit, the launcher prints `needs refinement`: the
 calculation finished, but do not use the results until a finer setting confirms them.
@@ -374,6 +557,17 @@ power of a tariff.
 
 | Option | Default | What it does |
 |---|---|---|
+| `--setup` | `auto` | Both launchers. `generic` or `specialized` fixes the code path. `stock` uses the previous rule. Explicit choices bypass profiling. |
+| `--estimate-only` | off | Both launchers. Show the time and space estimate and stop. |
+| `--long-minutes` | `10` | Both launchers. Warn when the estimate reaches this many minutes. |
+| `--accept-long-run` | off | Both launchers. Go on after a warning of time or resources without the question. Where there is no terminal, a call with a warning stops without it. |
+| `--progress` | `auto` | Both launchers. Show live terminal progress. Use `on` for logs or `off` to hide the meter. |
+| `--suggest-map` | none | Both launchers. Save the proposed aggregation to a new .agg file and stop. |
+| `--calibrate` | `auto` | `now` requests a new local timing trial. `off` bypasses trials and setup profiles. Duration estimates can still use local history. |
+| `--expected-runs` | batch size | Number of similar scenarios planned including this batch. |
+| `--stage-mode` | `auto` | `sequential` or `batched` fixes stage scheduling above the one-thread range. |
+| `--memory-mode` | `auto` | Choose by available RAM and commit. `reduced` requests the smaller cached factor. `standard` keeps the ordinary factor. |
+| `--session` | off | Read commands from standard input and keep the solver loaded between them ([Run a scenario](#run-a-scenario)). |
 | `--setting` | `accurate` | `accurate` = 4 intervals × 3 sweeps; `fast` = 4 × 2 with looser linear solves, about a quarter less time and slightly less exact; `reference` = 8 intervals × up to 6 sweeps, the finer run the other two are judged by. |
 | `--shock-path` | `geometric` | How a shock moves from 0 to its full size: `geometric` grows the shocked level at a constant rate; `level` moves it in a straight line in levels. The main results agree either way; what is added up along the path (the welfare decomposition, results by group of shocks, price indexes under very large shocks) depends on it. `--welfare on` and a scenario with groups take `level` unless this option says otherwise. |
 | `--welfare` | `off` | `on`: what brought each region's EV: `welfare.har`, `volume.har`, every `cnt*` variable and the check of their sums ([The welfare decomposition](#the-welfare-decomposition)). |
@@ -388,6 +582,7 @@ power of a tariff.
 | `--guard-gb` | `3.0` | The launcher stops a run when free memory (commit charge) falls below this many GB. |
 | `--paths` | `paths.toml` | Another settings file for one call. |
 | `--model-dir` | `model/` | A model folder of your own for one call. |
+| `--keep-work` | off | Keep the temporary state and stage directories after a successful solve. |
 | `--dry-run` | — | Writes the command files and the settings of the run, starts nothing, and makes nothing of a model of your own. Refused under the name of a run that is there. |
 | `--version` | — | Prints the version of the solver. |
 
@@ -434,8 +629,11 @@ and lists the rules.
 ## The full database on 32 GB
 
 The full GTAP 12b database runs on a laptop with 32 GB (Intel Core i7-6700HQ, 4 cores, Windows 10;
-measured with version 1.8.1 on Julia 1.11), with the commands of this page and no option changed:
-about three times slower than on the benchmark machine, with the same results.
+measured with version 1.8.1 on Julia 1.11), with the commands of this page:
+about three times slower than on the benchmark machine, with the same results. The launcher sees
+by itself that such a machine is short of memory for that run: it says so, asks, and takes the route
+of [Fit a scenario into less memory](#fit-a-scenario-into-less-memory). `--memory-mode standard
+--accept-long-run` gives the run that was measured here; the other route is not in the table.
 
 | | 32 GB laptop | 64 GB benchmark machine |
 |---|---:|---:|
@@ -552,8 +750,15 @@ julia run_fast.jl --name mine ... 2>&1 | Tee-Object error.txt
 julia report_issue.jl --command "julia run_fast.jl --name mine ..." --error-file error.txt --run D:\gtap_work\runs\mine
 ```
 
-Three things the diagnosis does not cover:
+Five things the diagnosis does not cover:
 
+- **A call that ends at once with exit status 2 and `"cancelled": true`**: its estimate carried a
+  warning and there was no terminal to ask at. The warning says what it is; `--accept-long-run` goes
+  on ([Estimate the wait and check the machine](#estimate-the-wait-and-check-the-machine)).
+- **Folders `building_*` in `<work>\reduced_factors`, or `solve_*` in the `work` folder of a run**: the
+  first is left by a run that was stopped from the keyboard while it made the second factor, the others
+  hold the temporary files of runs of the name that did not pass their checks. Nothing reads them
+  again; delete them when no run is going on.
 - **The PARDISO wrapper does not load**: `packages/PardisoILP64/deps/deps.jl` must exist (it is in
   the repository). If Julia still cannot find MKL, run
   `julia --project=package -e "using Pkg; Pkg.build()"` and try again.
@@ -574,7 +779,7 @@ Three things the diagnosis does not cover:
 | `compare_runs.jl` | Compares two runs, result by result. |
 | `aggregate.jl` | Aggregates a GTAP Data Base to the regions, sectors and endowments you choose. |
 | `report_issue.jl` | Drafts a problem report for GitHub issues. |
-| `launcher_common.jl`, `paths.example.toml` | Shared helpers of the launchers; the template of the settings file. |
+| `launcher_common.jl` and the other `.jl` files beside the launchers, `paths.example.toml` | Parts of the launchers: their shared helpers, and a file for each of their further tasks (`session.jl` is the session); the template of the settings file. |
 | `launcher/` | `run_fast.jl`, `prepare.jl` and `compare_runs.jl` as a Julia package, which Julia compiles once, so that a call does not wait for the compiler. |
 | `scripts/`, `package/` | The solver, and the same code wrapped as a Julia package so that compiled code is kept between runs. |
 | `packages/PardisoILP64/` | PARDISO wrapper (Pardiso.jl 1.1.2 for MKL with 64-bit integers). |
@@ -583,7 +788,7 @@ Three things the diagnosis does not cover:
 | `scenarios/` | Full-database scenario and scope files: three FTAs, each under the standard closure and a closure with swapped factor-market variables. |
 | `aggregations/` | A worked aggregation of GTAP 12b to 10 regions × 10 sectors, with its scope and scenarios. |
 | `replication/` | The technical paper's replication set: the source tables behind its numbers and the scripts of two experiments. |
-| `tests/` | Regression tests on the small example: `julia tests\regression.jl`, about ten minutes, with the three test files that it runs; two checks for changes of the solver's own code. |
+| `tests/` | Regression tests on the small example: `julia tests\regression.jl`, about 40 minutes, with the three test files that it runs; two checks for changes of the solver's own code. |
 | `docs/` | The installation guide (`index.html`) and, in `agents/`, guides for AI coding agents. |
 | `AGENTS.md`, `CLAUDE.md` | Where AI coding agents (Codex, Claude Code, Copilot and others) start. |
 | `VERSION`, `CHANGELOG.md`, `CITATION.cff`, `LICENSE` | The version, what each version added, how to cite, the licence. |
@@ -601,16 +806,17 @@ added:
 | **Your own model** | The solver condenses a changed `gtapv7.tab` itself ([Using your own model](#using-your-own-model)). |
 | **Safeguards** | More sweeps for an interval that has not settled, a check of the end state against the demand equations in levels, a diagnosis of a failed run with the closure swap to try, and a guard for a database in which a region does not export a commodity ([Check a run](#check-a-run), [Troubleshooting](#troubleshooting)). |
 | **What brought a result** | `--welfare on` splits each region's EV into its sources, down to each tax on each flow ([The welfare decomposition](#the-welfare-decomposition)); `Subtotal` statements split every result by group of shocks ([Results by group of shocks](#results-by-group-of-shocks)). |
-| **Small databases** | An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database. |
-| **Smaller machines** | Aggregation of the database in Julia ([Your own aggregation](#your-own-aggregation)); the full database also runs on 32 GB. |
+| **Small databases** | An aggregated database is prepared in four seconds and a scenario on it takes four from the command, 0.2 to 0.4 of them the solve: the code of the standard model is compiled with the solver, not once for every database. A session keeps the solver loaded between scenarios ([Run a scenario](#run-a-scenario)). |
+| **Smaller machines** | Aggregation of the database in Julia ([Your own aggregation](#your-own-aggregation)); the full database also runs on 32 GB, and where memory is short the launcher solves a large database with a second, smaller factor ([Fit a scenario into less memory](#fit-a-scenario-into-less-memory)). |
+| **Before a long job** | An estimate of time, memory and disk before every preparation and run, and a question before a job of ten minutes or one that the machine may be short for ([Estimate the wait and check the machine](#estimate-the-wait-and-check-the-machine)). |
 | **For AI coding agents** | `AGENTS.md` and `docs/agents/`. |
 
 The EU–Thailand case of the paper on GTAP 12b, from the command to its end:
 
 | | At the time of the paper | Now |
 |---|---:|---:|
-| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 90 to 91 seconds |
-| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 68 seconds |
+| A run at `accurate`, benchmark laptop (the paper's figures) | 184 to 186 seconds | 90 seconds |
+| A run at `fast`, benchmark laptop (the paper's figures) | 131 to 139 seconds | 67 seconds |
 | A run at `accurate`, a 32 GB laptop (not in the paper) | 12.5 minutes | about 5 minutes |
 
 Then and now, no result is outside the yardstick against the reference setting.
@@ -629,7 +835,7 @@ prepared before 2.0.1. Prepare these again.
 
 ## How to cite
 
-If you use this solver in your work, please cite the technical paper that documents it:
+If you use this solver in your work, please cite the technical paper that documents its method:
 
 > Kravchenko, A. (2026). *A fast Julia solver for the GTAP model: Speed and accuracy on the full
 > GTAP 12b Data Base* (Trade, Investment and Innovation Working Paper Series, ESCAP/2-WP/177).
@@ -650,9 +856,21 @@ If you use this solver in your work, please cite the technical paper that docume
 }
 ```
 
-GitHub's **Cite this repository** button gives the same reference without the series number. Please
-cite the GTAP model and Data Base as well, as the Center for Global Trade Analysis asks;
+GitHub's **Cite this repository** button gives the same reference without the series number.
+
+To cite the software itself, with the version you used:
+
+> Kravchenko, A. (2026). *gtap-fast-solver: a fast Julia solver for the standard GTAP model* (version
+> 3.0.0) [Computer software]. With the session of `run_fast.jl` (`--session`) contributed by Vincentius
+> Kurniawan (vinskrw).
+
+Please cite the GTAP model and Data Base as well, as the Center for Global Trade Analysis asks;
 `model/README.md` gives the model's reference.
+
+## Contributors
+
+- **Vincentius Kurniawan** (vinskrw) wrote the session of `run_fast.jl` (`--session`), which keeps the
+  solver loaded between commands.
 
 ## Licence and data
 
